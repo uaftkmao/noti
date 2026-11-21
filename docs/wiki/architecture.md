@@ -1,0 +1,116 @@
+# 架构与开发
+
+本文描述当前 `main` 的运行结构、边界和验收方法。历史重构记录不再作为现状说明。
+
+## 一、运行全景
+
+```text
+QQ/NapCat ─┐
+微信/钉钉 ├─> adapters ─> application/domain ─> SQLite + attachments
+学习通    ─┘                                  │
+                                               ├─> Web/API + calendar.ics
+                                               └─> push/webhook/LLM (按配置)
+```
+
+- `main.py` 是命令行入口，`main.py run` 启动接收、服务和网页能力。
+- `noticehub/adapters/` 对接外部来源和通道。
+- `noticehub/application/` 编排用例，`noticehub/domain/` 放领域规则。
+- `noticehub/infrastructure/` 管理 SQLite 等基础设施，`noticehub/ports/` 定义边界。
+- `noticehub/webapp.py` 实现 HTTP 处理；`noticehub/routes.py` 是集中路由表；`noticehub/web_static/` 是前端资源。
+- `packaging/`、`android/` 和 `tools/` 分别承载桌面出货、安卓外壳与维护脚本。
+
+默认网页端口是 `8766`。NapCat OneBot HTTP 通常在本机 `3001`，但以 `.env` 或自动探测结果为准。
+
+## 二、核心调用链
+
+### 消息进入
+
+1. 来源适配器读取或接收消息。
+2. 订阅白名单先过滤；未订阅的群不进入后续识别。
+3. 规则与可选 LLM 判断是否为通知/待办，抽取摘要和截止时间。
+4. SQLite 保存消息、任务、投递状态；附件写入 `data/attachments/`。
+5. 服务按配置生成推送、网页视图和日历订阅。
+
+### 网页请求
+
+1. `ThreadingHTTPServer` 接收请求。
+2. `do_GET` / `do_POST` 通过 `routes.py` 找到处理方法。
+3. 非公开接口校验 token 或 HttpOnly 会话 Cookie。
+4. 处理方法调用配置、存储、接入或更新模块并返回 JSON/静态资源。
+
+当前路由基线由代码动态计算，不在文档手抄固定数字：
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 -c "import noticehub.routes as r; print(len(r.GET_ROUTES), len(r.POST_ROUTES), len(r.GET_PATTERN_ROUTES), len(r.POST_PATTERN_ROUTES))"
+```
+
+完整接口与返回形状见 [HTTP 接口参考](reference/api.md)。
+
+## 三、POST 重试与幂等
+
+客户端对 POST 请求可发送 `Idempotency-Key`，格式为 8–128 个字母、数字、点、下划线、冒号或短横线。服务按“客户端 IP + 路径 + key”识别同一次逻辑操作：
+
+- 首次请求执行真实副作用；
+- 同 key 的并发请求等待首次结果，不并行执行副作用；
+- 完成结果在进程内保留 120 秒，重复请求直接重放相同状态码、响应头和响应体；
+- 首次执行异常中止时释放 key，让等待者可以接手执行；
+- 缓存最多 256 条，进程重启后清空。
+
+客户端必须为每一次新的逻辑操作生成新 key，不能对不同请求体复用同一个 key。这一层解决“服务已执行但响应连接被系统中止”导致的盲重试重复写入；它不替代业务自身的长期幂等约束。
+
+## 四、数据与安全边界
+
+| 数据 | 默认位置 |
+| --- | --- |
+| SQLite | `data/digest.sqlite3` |
+| 附件 | `data/attachments/` |
+| 快照 | `data/snapshots/` |
+| 配置 | `.env` |
+| 日志 | `logs/` |
+
+- 数据默认留在本机；配置 LLM、推送或公网隧道后，相应数据会发送到用户选择的第三方。
+- 页面令牌只用于建立会话，交换后使用 HttpOnly Cookie 并从地址栏移除。
+- 数据库启动时检查完整性，异常库会隔离后重建；每日快照默认保留 7 份。
+- NapCat、微信内存取钥和公网隧道都涉及第三方平台风险，必须由用户明确启用。
+
+## 五、更新与发布边界
+
+更新器实现了签名清单、受信域名、SHA-256、补丁号、安装锁和回滚。当前仓库为私有仓库，`uaftkmao` 名下没有公开 Release 或 Gitee 镜像，所以默认公开更新源为空，应用内更新当前不可用。
+
+`release/update-manifest.json` 是旧发布链留下的已签名历史记录。签名覆盖清单内容，不能把其中 URL 单独改成新身份。恢复发布必须重新构建资产、配置当前签名私钥、生成新清单并通过发布门禁。
+
+## 六、配置兼容
+
+新配置优先使用 `NOTICEHUB_*`。旧的 `QQ_DIGEST_*` 仍兼容，启动时会提示迁移。常用设置由网页写回 `.env`；并发、超时和实验开关通常要编辑 `.env` 并重启。
+
+配置字段和生效方式见 [配置](config.md) 与 `.env.example`。
+
+## 七、开发与验收
+
+修改前先沿调用链确认入口、上游调用者、下游依赖和现有测试。修改后至少验证成功路径、失败路径和相邻模块，不能以“服务能启动”代替行为验证。
+
+本项目本地验收规则：
+
+1. 确认没有另一套项目 Python 正在运行；
+2. 将 `TEMP` / `TMP` 指向仓库内 `nh-tmp`；
+3. 明确列出测试模块运行，不使用本地 `unittest discover`；
+4. 同一验收组连续运行两次，两个进程退出码都必须为 0；
+5. 页面行为由 HTTP/浏览器测试验证，打包产物还要跑托盘冒烟；
+6. 推送 `main` 后等待 GitHub Actions 的 `ci-green` 汇总通过。
+
+示例：
+
+```powershell
+$env:TEMP = (Resolve-Path .\nh-tmp)
+$env:TMP = $env:TEMP
+.\.venv\Scripts\python.exe -m unittest tests.test_main tests.test_receiver tests.test_service tests.test_store tests.test_webapp -v
+```
+
+发布前还要运行 `tools/gate.ps1`。在没有公开清单时，只能将 `-SkipManifestCheck` 用于非发布的本地代码门禁；它不能证明发布资产可用。
+
+## 八、当前已知边界
+
+- macOS 未适配；保留脚本不等于已支持。
+- Linux 没有 Windows 托盘、本机微信/钉钉读取和完整自动更新。
+- 没有官方 API 的来源会受网页或客户端版本变化影响。
+- HTTP 处理模块体积较大，后续重构另行规划；本轮不改变其业务划分。
