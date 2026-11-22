@@ -1148,6 +1148,7 @@ def _key_still_valid(storage: Path, key: bytes, target_db: Any = None) -> bool:
 def resolve_key(
     storage: Path, key: Any = None, logger: Any = None, target_db: Any = None,
     progress: Optional[Callable[[str], None]] = None,
+    allow_scan_with_manual: bool = False,
 ) -> Optional[bytes]:
     """按目标库返回密钥：手填/显式 key/缓存均先校验，失败后扫描内存。
 
@@ -1165,22 +1166,25 @@ def resolve_key(
             _cache_key(storage, manual, target_db)
             log.info("使用 .env 里手填的微信密钥")
             return manual
-        db_path = _target_db(storage, target_db)
-        if db_path is None or not db_path.exists():
-            # 数据目录/目标库还没找到：这不是密钥的错，报目录问题，别误导用户换密钥。
-            message = (
-                "还没找到微信数据目录或目标数据库：先确认微信已登录、数据目录能探测到"
-                "（可用 NOTICEHUB_WECHAT_DIR 手动指定），目录就位后手填密钥才会生效"
-            )
-            _record_key_failure(message, "no_database")
-            raise WechatScanError(message, "no_database")
-        if _storage_busy_reason(db_path):
-            # 库被微信自己占着时读不到首页，看起来像「密钥不对」，其实用户什么都不用改。
-            _record_key_failure(STORAGE_BUSY_MESSAGE, "storage_busy")
-            raise WechatScanError(STORAGE_BUSY_MESSAGE, "storage_busy")
-        message = "NOTICEHUB_WECHAT_KEY 填的密钥解不开当前微信数据库：确认它是这台机器上当前登录账号的 32 字节 raw key"
-        _record_key_failure(message, "bad_manual_key")
-        raise ValueError(message)
+        if not allow_scan_with_manual:
+            db_path = _target_db(storage, target_db)
+            if db_path is None or not db_path.exists():
+                # 数据目录/目标库还没找到：这不是密钥的错，报目录问题，别误导用户换密钥。
+                message = (
+                    "还没找到微信数据目录或目标数据库：先确认微信已登录、数据目录能探测到"
+                    "（可用 NOTICEHUB_WECHAT_DIR 手动指定），目录就位后手填密钥才会生效"
+                )
+                _record_key_failure(message, "no_database")
+                raise WechatScanError(message, "no_database")
+            if _storage_busy_reason(db_path):
+                # 库被微信自己占着时读不到首页，看起来像「密钥不对」，其实用户什么都不用改。
+                _record_key_failure(STORAGE_BUSY_MESSAGE, "storage_busy")
+                raise WechatScanError(STORAGE_BUSY_MESSAGE, "storage_busy")
+            message = "NOTICEHUB_WECHAT_KEY 填的密钥解不开当前微信数据库：确认它是这台机器上当前登录账号的 32 字节 raw key"
+            _record_key_failure(message, "bad_manual_key")
+            raise ValueError(message)
+        # allow_scan_with_manual：手填 key 只作为提示。微信 4.1.x 起 message_N.db /
+        # contact.db 可能各自一把 key，这里继续走按库缓存/扫描，不能因为一把不匹配就整条链路失败。
     cache_id = _key_cache_id(storage, target_db)
     with _KEY_CACHE_LOCK:
         cached = _KEY_CACHE.get(cache_id)
@@ -1189,6 +1193,10 @@ def resolve_key(
     found = _find_key(storage, log, target_db, progress) if progress else _find_key(storage, log, target_db)
     if found:
         _cache_key(storage, found, target_db)
+    elif manual is not None and allow_scan_with_manual:
+        message = "NOTICEHUB_WECHAT_KEY 填的密钥解不开当前微信数据库：确认它是这台机器上当前登录账号的 32 字节 raw key"
+        _record_key_failure(message, "bad_manual_key")
+        raise ValueError(message)
     return found
 
 
@@ -1376,7 +1384,13 @@ def group_names(storage_dir: Any = None, key: Any = None) -> dict[str, str]:
     if not contact.exists():
         log.warning("未找到 contact/contact.db（%s）", contact)
         return {}
-    resolved = resolve_key(storage, key, log, target_db=contact)
+    try:
+        resolved = resolve_key(storage, key, log, target_db=contact, allow_scan_with_manual=True)
+        if resolved is None and key is not None:
+            resolved = resolve_key(storage, None, log, target_db=contact, allow_scan_with_manual=True)
+    except (WechatScanError, ValueError) as exc:
+        log.warning("读取微信群名的密钥不可用：%s", exc)
+        return {}
     if not resolved:
         log.warning("未取得密钥，无法读取微信群名")
         return {}
@@ -1419,7 +1433,15 @@ def fetch_messages(
     for index, db_path in enumerate(selected_paths, 1):
         if progress:
             progress(f"打开微信分片 {index}/{len(selected_paths)}：{db_path.name}")
-        resolved = resolve_key(storage, key, log, target_db=db_path)
+        try:
+            resolved = resolve_key(storage, key, log, target_db=db_path, allow_scan_with_manual=True)
+            if resolved is None and key is not None:
+                resolved = resolve_key(storage, None, log, target_db=db_path, allow_scan_with_manual=True)
+        except (WechatScanError, ValueError) as exc:
+            log.warning("解析 %s 的密钥失败：%s", db_path.name, exc)
+            if failed_shards is not None:
+                failed_shards.append(db_path.name)
+            continue
         if not resolved:
             if failed_shards is not None:
                 failed_shards.append(db_path.name)
@@ -1441,7 +1463,7 @@ def fetch_messages(
     return records
 
 
-def _safe_group_names(storage: Path, key: bytes, logger: Any) -> dict[str, str]:
+def _safe_group_names(storage: Path, key: Optional[bytes], logger: Any) -> dict[str, str]:
     try:
         return group_names(storage, key=key)
     except Exception as exc:  # group_names 自身已兜底，这里再保一层
@@ -1532,7 +1554,7 @@ class WeChatLocalReader:
         self._closing = False
         self._key: Optional[bytes] = None
         self._since = int(time.time())
-        self._signatures: dict[str, tuple[int, int, int, int, int, int]] = {}
+        self._signatures: dict[Path, tuple[int, int, int, int, int, int]] = {}
         self._rowids: dict[str, dict[str, int]] = {}
         enabled = bool(self.groups)
         defaults = {
@@ -1649,7 +1671,7 @@ class WeChatLocalReader:
             self.start_scan()
             self._stop.wait(self.interval_seconds)
 
-    def _file_signatures(self, storage: Path) -> dict[str, tuple[int, ...]]:
+    def _file_signatures(self, storage: Path) -> dict[Path, tuple[int, ...]]:
         signatures = {}
         for path in _message_dbs(storage):
             try:
@@ -1667,7 +1689,7 @@ class WeChatLocalReader:
                     sidecar_stat.st_size if sidecar_stat else 0,
                     getattr(sidecar_stat, "st_ino", 0) if sidecar_stat else 0,
                 ))
-            signatures[path.name] = (
+            signatures[path] = (
                 db_stat.st_mtime_ns, db_stat.st_size, getattr(db_stat, "st_ino", 0),
                 *sidecars,
             )
@@ -1682,27 +1704,24 @@ class WeChatLocalReader:
         current_signatures = self._file_signatures(storage)
         if not current_signatures:
             raise RuntimeError("未找到微信消息数据库分片")
-        changed = [storage / name for name, signature in current_signatures.items()
-                   if self._signatures.get(name) != signature]
+        changed = [path for path, signature in current_signatures.items()
+                   if self._signatures.get(path) != signature]
         removed = set(self._signatures) - set(current_signatures)
-        for name in removed:
-            self._rowids.pop(name, None)
+        for path in removed:
+            self._rowids.pop(path.name, None)
         if not changed:
             self._set_scan_stage("数据库未变化，跳过")
             self.logger.info("微信本地库无变化，跳过解密和消息扫描。")
             return 0
         for path in changed:
-            previous, current = self._signatures.get(path.name), current_signatures[path.name]
+            previous, current = self._signatures.get(path), current_signatures[path]
             if previous and (current[1] < previous[1] or current[2] != previous[2]):
                 self._rowids.pop(path.name, None)
                 self.logger.info("微信消息分片已重置，回退为时间范围扫描：%s", path.name)
-        if self._key is None:
-            self._set_scan_stage("首次扫描微信进程内存查找解密密钥")
-            self._key = resolve_key(storage, None, self.logger, progress=self._set_scan_stage)
-        if self._key is None:
-            raise RuntimeError("未能从微信本地进程取得数据库密钥")
+        # 微信 4.1.x 起 message_N.db / contact.db 可能各自使用独立密钥：
+        # 不在读取器上缓存单把 key，交给 group_names/fetch_messages 按目标库解析（内部按库缓存）。
         self._set_scan_stage("读取微信群名")
-        names = _safe_group_names(storage, self._key, self.logger)
+        names = _safe_group_names(storage, None, self.logger)
         rowid_updates: dict[str, dict[str, int]] = {}
         since_by_db = {path.name: self._rowids.get(path.name, {}) for path in changed}
         rowid_fallback = False
@@ -1716,12 +1735,27 @@ class WeChatLocalReader:
         self._set_scan_stage(f"解密微信消息分片（{len(changed)} 个有变化）")
         failed_shards: list[str] = []
         records = fetch_messages(
-            storage, self.groups, key=self._key, since_ts=self._since, logger=self.logger,
+            storage, self.groups, key=None, since_ts=self._since, logger=self.logger,
             db_paths=changed, since_rowids=since_by_db, rowid_updates=rowid_updates,
             progress=report_progress, names=names, failed_shards=failed_shards,
         )
-        if self._file_signatures(storage) != current_signatures:
-            raise RuntimeError("微信数据库扫描期间发生变化，将在下轮重新读取")
+        # 扫描期间微信仍在写库是很常见的（尤其活跃分片）。这里不再整轮报错：
+        # 已读到的消息照常交付；发生变化的分片签名/rowid 不推进，下一轮重读，
+        # 避免因为一次并发写入把整轮消息都卡掉（下游按 msg_id 去重）。
+        post_signatures = self._file_signatures(storage)
+        changed_during = {
+            path.name for path, signature in current_signatures.items()
+            if post_signatures.get(path) != signature
+        }
+        if changed_during:
+            for name in changed_during:
+                if name not in failed_shards:
+                    failed_shards.append(name)
+                rowid_updates.pop(name, None)
+            self.logger.warning(
+                "微信数据库在扫描期间发生变化，相关分片下轮重读：%s",
+                "、".join(sorted(changed_during)),
+            )
         delivered = 0
         newest = self._since
         delivery_failed = False
@@ -1740,9 +1774,9 @@ class WeChatLocalReader:
         if not rowid_fallback:
             # 失败分片的签名留在原地，下一轮仍判为「有变化」，重试同一批分片。
             merged = dict(self._signatures)
-            for name, signature in current_signatures.items():
-                if name not in failed_shards:
-                    merged[name] = signature
+            for path, signature in current_signatures.items():
+                if path.name not in failed_shards:
+                    merged[path] = signature
             self._signatures = merged
             if failed_shards:
                 self.logger.warning(
@@ -1750,7 +1784,7 @@ class WeChatLocalReader:
                 )
         else:
             self.logger.warning("微信消息表无法按 rowid 增量定位，保留全量扫描以避免漏消息。")
-        if records:
+        if records and not changed_during:
             self._since = newest
         self.logger.info("微信本地库扫描结束：%d 条消息，耗时 %.1f 秒", delivered, time.monotonic() - started)
         return delivered
