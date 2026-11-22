@@ -23,6 +23,7 @@
 - [接入大模型 API](guides/api-integration.md)
 - [WorkBuddy 登录](guides/workbuddy-llm.md)
 - [NapCat 状态契约](reference/api-napcat-status.md)
+- [微信本地库与多密钥](development/wechat-localdb.md)
 - [发公告](development/announcements.md)
 - [界面规范](development/ui-taste.md)
 - [更新日志](changelog.md)

@@ -86,9 +86,10 @@ Linux 以用户级 systemd 服务运行，NapCat 需自行部署，没有 Window
 ```powershell
 .\.venv\Scripts\python.exe main.py doctor
 .\.venv\Scripts\python.exe -m unittest tests.test_main tests.test_receiver tests.test_service tests.test_store tests.test_webapp -v
+.\packaging\build.ps1
 ```
 
-测试约束、架构、路由和发布边界见 [架构与开发](docs/wiki/architecture.md)。变更记录见 [更新日志](docs/wiki/changelog.md)。
+微信本地库多密钥、分片路径和本地部署步骤见 [微信本地库与多密钥](docs/wiki/development/wechat-localdb.md)。测试约束、架构、路由和发布边界见 [架构与开发](docs/wiki/architecture.md)。变更记录见 [更新日志](docs/wiki/changelog.md)。
 
 ## License
 
