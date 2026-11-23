@@ -63,6 +63,11 @@ GET_ROUTES: dict[str, tuple[str, bool]] = {
     '/api/update': ('_route_get_api_update', False),  # GET
     '/api/wechat/groups': ('_route_get_api_wechat_groups', False),  # GET
     '/api/wechat/status': ('_route_get_api_wechat_status', False),  # GET
+    '/api/wecom/status': ('_route_get_api_wecom_status', False),  # GET
+    '/api/wecom/personas': ('_route_get_api_wecom_personas', False),  # GET
+    '/api/wecom/kb/documents': ('_route_get_api_wecom_kb_documents', False),  # GET
+    '/api/wecom/memory': ('_route_get_api_wecom_memory', False),  # GET
+    '/wecom/ai/callback': ('_route_get_wecom_ai_callback', True),  # GET
     '/calendar': ('_route_get_calendar', False),  # GET
     '/calendar.ics': ('_route_get_calendar_ics', False),  # GET
     '/floatball': ('_route_get_floatball', False),  # GET
@@ -118,6 +123,15 @@ POST_ROUTES: dict[str, tuple[str, bool]] = {
     '/api/update/download': ('_route_post_api_update_download', False),  # POST
     '/api/update/rollback': ('_route_post_api_update_rollback', False),  # POST
     '/api/wechat/scan': ('_route_post_api_dingtalk_scan', False),  # POST
+    '/api/wecom/test': ('_route_post_api_wecom_test', False),  # POST
+    '/api/wecom/personas': ('_route_post_api_wecom_personas', False),  # POST
+    '/api/wecom/kb/documents': ('_route_post_api_wecom_kb_documents', False),  # POST
+    '/api/wecom/kb/search': ('_route_post_api_wecom_kb_search', False),  # POST
+    '/api/wecom/kb/sync': ('_route_post_api_wecom_kb_sync', False),  # POST
+    '/api/wecom/memory/clear': ('_route_post_api_wecom_memory_clear', False),  # POST
+    '/api/wecom/chat/test': ('_route_post_api_wecom_chat_test', False),  # POST
+    '/api/wecom/config': ('_route_post_api_wecom_config', False),  # POST
+    '/wecom/ai/callback': ('_route_post_wecom_ai_callback', True),  # POST
 }
 
 # 前缀/模式路由：path 不是字面量，按前缀匹配。这些也必须登记在表里，别偷偷写回 if。

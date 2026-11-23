@@ -29,6 +29,7 @@ __all__ = [
     "IMPORTANCE_BY_CATEGORY",
     "analyse_records",
     "build_digest",
+    "build_digest_v2",
     "classify_task_item",
     "evidence_sentence",
     "filter_recent_duplicates",
@@ -169,6 +170,8 @@ class Digest:
     groups: list[str] = field(default_factory=_EMPTY_LIST)
     id: int = 0
     omitted_count: int = 0
+    # 生成这份摘要的算法版本；旧路径为空，v2 写 "rules-v2.2"。
+    algorithm: str = ""
 
     @property
     def has_focus(self) -> bool:
@@ -428,7 +431,8 @@ def urgent_analyses(
     """够格「立刻推送」的那一小撮：紧急、有实质内容、四十八小时内要办。"""
     if not bool(getattr(settings, "urgent_immediate", True)):
         return []
-    moment = now or now_local()
+    base_now = now or now_local()
+    moment = base_now if base_now.tzinfo is not None else base_now.replace(tzinfo=dt.timezone(dt.timedelta(hours=8)))
     horizon = moment + dt.timedelta(hours=48)
     result: list[dict[str, Any]] = []
     for analysis in analyses:
@@ -546,6 +550,22 @@ def _refine_with_model(
         # 配置缺失不是可重试故障：重试也变不出密钥，只会把消息一直推迟。
         return items, False, "未配置 DASHSCOPE_API_KEY", False
 
+    if bool(getattr(settings, "llm_smart_routing", False)):
+        from .domain import ai_policy
+
+        try:
+            refined, stats = ai_policy.refine_items(items, settings)
+        except Exception as error:  # noqa: BLE001 - 智能路由失败必须回退旧路径
+            LOGGER.warning("AI 智能路由失败，回退本地规则：%s", error)
+            return items, False, str(error), bool(llm_should_retry(error))
+        if stats.error and not stats.applied:
+            return items, False, stats.error, True
+        LOGGER.info(
+            "AI 智能路由：候选 %d / 发送 %d / 缓存 %d / 调用 %d / 应用 %d / 拒绝 %d",
+            stats.candidates, stats.sent, stats.cache_hits, stats.calls, stats.applied, stats.rejected,
+        )
+        return list(refined), bool(stats.calls or stats.cache_hits), "", False
+
     try:
         refined = qq_digest.refine_with_dashscope(
             items,
@@ -576,9 +596,24 @@ def build_digest(
 
     `group_names` 是群号→群名的映射，调用方能从库里读到就传进来；摘要模块自己不读库。
     """
+    if bool(getattr(settings, "rules_v2_enabled", False)):
+        return build_digest_v2(
+            settings,
+            records,
+            kind=kind,
+            now=now,
+            history=history,
+            group_names=group_names,
+        )
     names = _group_names(settings, group_names)
     moment = now or now_local()
-    rows = [dict(record) for record in records]
+    rows = []
+    for record in records:
+        row = dict(record)
+        row["text"] = str(row.get("text") or row.get("content") or "")
+        row["message_id"] = str(row.get("message_id") or row.get("msg_id") or "")
+        row["ts"] = row.get("ts") or row.get("received_at") or ""
+        rows.append(row)
     analyses = analyse_records(rows)
     if str(kind) == "urgent":
         analyses = urgent_analyses(analyses, settings, now=moment)
@@ -632,6 +667,118 @@ def build_digest(
         omitted_count=omitted,
     )
     return finalize_digest(digest, settings, group_names=group_names)
+
+
+def _v2_user(settings: Any):
+    from .domain import rules_v2
+
+    return rules_v2.UserProfile(
+        grade=str(getattr(settings, "self_grade", "") or "2024"),
+        college=str(getattr(settings, "self_college", "") or "工商管理学院"),
+        class_name=str(getattr(settings, "self_class_name", "") or "工商242"),
+        roles=tuple(getattr(settings, "self_roles", ()) or ("团员", "入党积极分子", "学员")),
+    )
+
+
+def _v2_item(event: Any, now: dt.datetime) -> dict[str, Any]:
+    """rules_v2 事件 → 老 Digest 能消费的条目。"""
+    from .domain import rules_v2
+
+    event_class = rules_v2.final_class(event)
+    category = "urgent" if event_class == "A" else "action" if event_class == "B" else "info"
+    timestamp = qq_digest.parse_timestamp(str(event.first_ts or "")) or now
+    if getattr(timestamp, "tzinfo", None) is not None:
+        timestamp = timestamp.astimezone().replace(tzinfo=None)
+    sender = event.senders[0] if event.senders else "群成员"
+    group = event.groups[0] if event.groups else ""
+    message = qq_digest.Message(
+        timestamp=timestamp,
+        sender=sender,
+        text=str(event.evidence or ""),
+        source=group,
+    )
+    role_lines = [f"如果你是{label}：{text}" for label, text in rules_v2._role_variants(event)]
+    return {
+        "message": message,
+        "msg_id": event.source_ids[0] if event.source_ids else "",
+        "group_id": "",
+        "group_name": group,
+        "event_id": event.event_id,
+        "event_class": event_class,
+        "event_status": event.status,
+        "needs_review": event.needs_review,
+        "source_ids": list(event.source_ids),
+        "category": category,
+        "importance": 5 if event_class == "A" else 4 if event_class == "B" else 2,
+        "score": event.priority,
+        "summary": rules_v2.one_line(event, now),
+        "action": event.action if event_class in {"A", "B"} else "",
+        "audience": "、".join(event.audience),
+        "condition": "；".join(event.eligibility),
+        "details": role_lines,
+        "evidence": event.evidence,
+        "deadline_dt": event.deadline.value,
+    }
+
+
+def build_digest_v2(
+    settings: Any,
+    records: Iterable[Mapping[str, Any]],
+    *,
+    kind: str = "window",
+    now: dt.datetime | None = None,
+    history: Sequence[Mapping[str, Any]] | None = None,
+    group_names: Mapping[str, Any] | None = None,
+) -> Digest:
+    """规则 v2 的摘要入口：事件层 → A/B/C/D 分节 → 老 Digest 结构。"""
+    del history  # 事件层自己去重；保留参数是为了和 build_digest 同签名
+    from .domain import rules_v2
+
+    base_now = now or now_local()
+    moment = base_now if base_now.tzinfo is not None else base_now.replace(tzinfo=dt.timezone(dt.timedelta(hours=8)))
+    rows = []
+    for record in records:
+        row = dict(record)
+        row["text"] = str(row.get("text") or row.get("content") or "")
+        row["message_id"] = str(row.get("message_id") or row.get("msg_id") or "")
+        row["ts"] = row.get("ts") or row.get("received_at") or ""
+        rows.append(row)
+    user = _v2_user(settings)
+    events, _profiles = rules_v2.analyse(rows, user, now=moment)
+    current = rules_v2.select_current(events, now=moment)
+    max_items = max(0, _as_int(getattr(settings, "max_items", 30), 30))
+    ordered = sorted(
+        [event for event in current if rules_v2.final_class(event) != "E"],
+        key=lambda event: (-rules_v2.priority_of(event, moment), event.deadline.value or dt.datetime.max.replace(tzinfo=dt.timezone.utc)),
+    )
+    items = [_v2_item(event, moment) for event in ordered[:max_items]]
+
+    groups: list[str] = []
+    for record in rows:
+        name = _first_text(record.get("group_name"), record.get("group_id"))
+        if name and name not in groups:
+            groups.append(name)
+    first_stamp = qq_digest.parse_timestamp(rows[0].get("received_at")) if rows else base_now
+    body = rules_v2.render_push_text(
+        current,
+        now=moment,
+        max_items=max_items,
+        message_count=len(rows),
+    )
+    digest = Digest(
+        kind=str(kind),
+        window_start=first_stamp or moment,
+        window_end=base_now,
+        items=items,
+        message_ids=[str(record.get("msg_id") or "") for record in rows],
+        message_count=len(rows),
+        groups=groups,
+        body=body,
+        summary=rules_v2.one_line(ordered[0], moment)[:26] if ordered else "",
+        html="",
+        algorithm=f"rules-v{rules_v2.RULES_VERSION}",
+    )
+    return digest
 
 
 def finalize_digest(

@@ -3719,6 +3719,175 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
             return True
         return False
 
+    # ---------------------------------------------------------------- 企业微信机器人
+
+    def _wecom_service(self):
+        service = getattr(self.server, "wecom_service", None)  # type: ignore[attr-defined]
+        if service is None:
+            from noticehub.wecom.service import WeComService
+
+            service = WeComService(self.server.settings)  # type: ignore[attr-defined]
+            self.server.wecom_service = service  # type: ignore[attr-defined]
+        return service
+
+    def _route_get_wecom_ai_callback(self, path: str) -> None:
+        query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query, keep_blank_values=True, max_num_fields=8)
+        status, body = self._wecom_service().verify_url(query)
+        self._reply(status, body.encode("utf-8"), "text/plain; charset=utf-8", "no-store")
+
+    def _route_post_wecom_ai_callback(self, path: str) -> None:
+        length = int(self.headers.get("Content-Length") or 0)
+        raw = self.rfile.read(length) if length > 0 else b""
+        query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query, keep_blank_values=True, max_num_fields=8)
+        status, body = self._wecom_service().handle_callback(query, raw)
+        self._reply(status, body.encode("utf-8"), "text/plain; charset=utf-8", "no-store")
+
+    def _route_get_api_wecom_status(self, path: str) -> None:
+        self._json(200, {"ok": True, **self._wecom_service().status()})
+
+    def _route_get_api_wecom_personas(self, path: str) -> None:
+        query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query, max_num_fields=4)
+        user_id = (query.get("user_id") or [""])[0]
+        if not user_id:
+            self._json(400, {"ok": False, "error": "缺少 user_id"})
+            return
+        self._json(200, {"ok": True, "persona": self._wecom_service().store.get_persona(user_id)})
+
+    def _route_get_api_wecom_kb_documents(self, path: str) -> None:
+        query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query, max_num_fields=4)
+        user_id = (query.get("user_id") or [""])[0]
+        docs = self._wecom_service().store.list_documents(user_id)
+        self._json(200, {"ok": True, "documents": docs})
+
+    def _route_get_api_wecom_memory(self, path: str) -> None:
+        query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query, max_num_fields=4)
+        user_id = (query.get("user_id") or [""])[0]
+        if not user_id:
+            self._json(400, {"ok": False, "error": "缺少 user_id"})
+            return
+        self._json(200, {"ok": True, "memories": self._wecom_service().store.list_memories(user_id)})
+
+    def _route_post_api_wecom_test(self, path: str) -> None:
+        service = self._wecom_service()
+        result = service.status()
+        self._json(200, {"ok": True, "status": result})
+
+    def _route_post_api_wecom_personas(self, path: str) -> None:
+        payload = self._read_payload()
+        if payload is None:
+            return
+        user_id = str(payload.get("user_id") or "").strip()
+        prompt = str(payload.get("system_prompt") or "").strip()
+        if not user_id or not prompt:
+            self._json(400, {"ok": False, "error": "缺少 user_id 或 system_prompt"})
+            return
+        persona = self._wecom_service().store.set_persona(user_id, prompt)
+        self._json(200, {"ok": True, "persona": persona})
+
+    def _route_post_api_wecom_kb_documents(self, path: str) -> None:
+        payload = self._read_payload()
+        if payload is None:
+            return
+        user_id = str(payload.get("user_id") or "").strip()
+        title = str(payload.get("title") or "").strip()
+        content = str(payload.get("content") or "")
+        if not user_id or not title or not content.strip():
+            self._json(400, {"ok": False, "error": "缺少 user_id/title/content"})
+            return
+        result = self._wecom_service().kb.add_text(user_id, title, content, source_type="upload")
+        self._json(200, {"ok": True, **result})
+
+    def _route_post_api_wecom_kb_search(self, path: str) -> None:
+        payload = self._read_payload()
+        if payload is None:
+            return
+        user_id = str(payload.get("user_id") or "").strip()
+        query = str(payload.get("query") or "").strip()
+        if not user_id or not query:
+            self._json(400, {"ok": False, "error": "缺少 user_id/query"})
+            return
+        self._json(200, {"ok": True, "results": self._wecom_service().kb.search(user_id, query)})
+
+    def _route_post_api_wecom_kb_sync(self, path: str) -> None:
+        payload = self._read_payload()
+        if payload is None:
+            return
+        user_id = str(payload.get("user_id") or "").strip()
+        count = self._wecom_service().kb.sync_notices(user_id)
+        self._json(200, {"ok": True, "chunks": count})
+
+    def _route_post_api_wecom_memory_clear(self, path: str) -> None:
+        payload = self._read_payload()
+        if payload is None:
+            return
+        user_id = str(payload.get("user_id") or "").strip()
+        if not user_id:
+            self._json(400, {"ok": False, "error": "缺少 user_id"})
+            return
+        count = self._wecom_service().store.clear_memories(user_id, scope=str(payload.get("scope") or ""))
+        self._json(200, {"ok": True, "removed": count})
+
+    def _route_post_api_wecom_chat_test(self, path: str) -> None:
+        payload = self._read_payload()
+        if payload is None:
+            return
+        user_id = str(payload.get("user_id") or "test_user").strip()
+        text = str(payload.get("text") or "").strip()
+        chat_id = str(payload.get("chat_id") or "").strip()
+        if not text:
+            self._json(400, {"ok": False, "error": "缺少 text"})
+            return
+        reply = self._wecom_service().test_chat(text, user_id=user_id, chat_id=chat_id)
+        self._json(200, {"ok": True, "reply": reply})
+
+    def _route_post_api_wecom_config(self, path: str) -> None:
+        payload = self._read_payload()
+        if payload is None:
+            return
+        settings = self.server.settings  # type: ignore[attr-defined]
+        from noticehub.config import update_env_file
+        from pathlib import Path
+
+        mapping = {
+            "wecom_ai_enabled": "NOTICEHUB_WECOM_AI_ENABLED",
+            "wecom_ai_token": "NOTICEHUB_WECOM_AI_TOKEN",
+            "wecom_ai_aes_key": "NOTICEHUB_WECOM_AI_AES_KEY",
+            "wecom_ai_bot_name": "NOTICEHUB_WECOM_AI_BOT_NAME",
+            "wecom_corp_id": "NOTICEHUB_WECOM_CORP_ID",
+            "wecom_agent_id": "NOTICEHUB_WECOM_AGENT_ID",
+            "wecom_secret": "NOTICEHUB_WECOM_SECRET",
+            "wecom_webhook_url": "NOTICEHUB_WECOM_WEBHOOK_URL",
+        }
+        updates: dict[str, str] = {}
+        for field, env_name in mapping.items():
+            if field not in payload:
+                continue
+            value = payload.get(field)
+            if field == "wecom_ai_enabled":
+                text = "1" if value else "0"
+            else:
+                text = str(value or "").strip()
+            if field in {"wecom_ai_token", "wecom_ai_aes_key", "wecom_secret"} and not text:
+                continue
+            updates[env_name] = text
+        if not str(getattr(settings, "env_file", "") or ""):
+            self._json(400, {"ok": False, "error": "当前没有 .env，无法保存"})
+            return
+        result = update_env_file(Path(settings.env_file), updates)
+        if not result.get("ok"):
+            self._json(500, {"ok": False, "error": str(result.get("error") or "保存失败")})
+            return
+        for field, env_name in mapping.items():
+            if env_name not in updates:
+                continue
+            value = updates[env_name]
+            if field == "wecom_ai_enabled":
+                setattr(settings, field, value == "1")
+            else:
+                setattr(settings, field, value)
+        self.server.wecom_service = None  # type: ignore[attr-defined]
+        self._json(200, {"ok": True, "restart_required": True, "updated": sorted(updates)})
+
     def do_GET(self) -> None:  # noqa: N802 - 基类命名
         path = urllib.parse.urlparse(self.path).path.rstrip("/") or "/"
         if self._respond_if_throttled():
@@ -5099,6 +5268,9 @@ class TaskWebServer:
             "settings": self.settings,
             "token": self.token,
             "meta_provider": self.meta_provider,
+            # 企微服务在 service 启动阶段构造好，这里必须转发给 HTTP 层；
+            # 漏掉会让每个回调/状态请求都新建一份 WeComService，反复加载嵌入模型并撞企微超时。
+            "wecom_service": getattr(self, "wecom_service", None),
             "qq_group_refresh_owner": self,
             "catchup_preferences": {
                 "catchup_enabled": bool(self.settings.catchup_enabled),

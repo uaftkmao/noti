@@ -12,7 +12,9 @@ hiddenimports = [
 ]
 datas = []
 binaries = []
-for package in ("PIL", "pypdfium2"):
+# fastembed/onnxruntime 负责本地嵌入，docx 负责 Word 解析；这三个不 collect 就会在打包版里
+# 直接 ImportError，表现成「嵌入不可用，降级 FTS」和「docx 上传失败」。
+for package in ("PIL", "pypdfium2", "fastembed", "onnxruntime", "docx"):
     try:
         d, b, h = collect_all(package)
     except ImportError:

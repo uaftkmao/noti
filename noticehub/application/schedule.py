@@ -57,9 +57,12 @@ def tick(now: dt.datetime | None = None, *, service: Any) -> list[Digest]:
         host._retry()
         return produced
 
-    analyses = analyse_records(records)
+    analyses = [] if bool(getattr(host.settings, "rules_v2_enabled", False)) else analyse_records(records)
     history = host.store.recent_item_texts(hours=host.settings.dedupe_hours)
-    urgent = urgent_analyses(analyses, host.settings, now=stamp)
+    # 规则 v2 统一走事件层；旧 urgent 路径会和 v2 的 A/B/C/D 打架，启用 v2 时不再单独跑。
+    urgent = [] if bool(getattr(host.settings, "rules_v2_enabled", False)) else urgent_analyses(
+        analyses, host.settings, now=stamp
+    )
     if urgent:
         urgent_ids = {item["msg_id"] for item in urgent}
         subset = [record for record in records if record["msg_id"] in urgent_ids]
@@ -151,6 +154,9 @@ def sync_tasks(host: Any, digest: Digest) -> list[dict[str, Any]]:
         return []
     changed: list[dict[str, Any]] = []
     for item in digest.items:
+        # 规则 v2：只有 A/B 才是待办；C 可选、D 知悉不建任务。
+        if str(item.get("event_class") or "") not in {"", "A", "B"}:
+            continue
         # 先合并事件再判门槛：否则「没有 deadline 的纯信息」在 is_task_eligible 就被筛掉了。
         event_level = host._merge_extracted_event(item)
         if not is_task_eligible(item, host.settings):

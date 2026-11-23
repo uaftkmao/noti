@@ -120,6 +120,19 @@ def build_settings(
         wechat_group_aliases=parse_aliases(env_value(source, "WECHAT_GROUP_ALIASES")),
         wechat_key=env_value(source, "WECHAT_KEY", "").strip(),
         wechat_dir=env_value(source, "WECHAT_DIR", "").strip(),
+        wecom_ai_enabled=parse_bool(env_value(source, "WECOM_AI_ENABLED", "0"), False),
+        wecom_ai_token=env_value(source, "WECOM_AI_TOKEN", "").strip(),
+        wecom_ai_aes_key=env_value(source, "WECOM_AI_AES_KEY", "").strip(),
+        wecom_ai_bot_name=env_value(source, "WECOM_AI_BOT_NAME", "小助手").strip() or "小助手",
+        wecom_wake_words=tuple(split_list(env_value(source, "WECOM_WAKE_WORDS", "小助手,群务通")) or ("小助手", "群务通")),
+        wecom_corp_id=env_value(source, "WECOM_CORP_ID", "").strip(),
+        wecom_agent_id=env_value(source, "WECOM_AGENT_ID", "").strip(),
+        wecom_secret=env_value(source, "WECOM_SECRET", "").strip(),
+        wecom_webhook_url=env_value(source, "WECOM_WEBHOOK_URL", "").strip(),
+        wecom_allowed_users=tuple(split_list(env_value(source, "WECOM_ALLOWED_USERS"))),
+        wecom_allowed_groups=tuple(split_list(env_value(source, "WECOM_ALLOWED_GROUPS"))),
+        wecom_embedding_model=env_value(source, "WECOM_EMBEDDING_MODEL", "BAAI/bge-small-zh-v1.5").strip()
+        or "BAAI/bge-small-zh-v1.5",
         group_aliases=parse_aliases(env_value(source, "GROUP_ALIASES")),
         quiet_groups=split_list(env_value(source, "QUIET_GROUPS")),
         immediate_groups=split_list(env_value(source, "IMMEDIATE_GROUPS")),
@@ -134,9 +147,19 @@ def build_settings(
         dashscope_model=env_value(source, "LLM_MODEL", "qwen-plus").strip() or "qwen-plus",
         dashscope_endpoint=env_value(source, "LLM_ENDPOINT", default_dashscope_endpoint).strip()
         or default_dashscope_endpoint,
+    llm_fast_model=env_value(source, "LLM_FAST_MODEL", "").strip(),
         llm_backend=env_value(source, "LLM_BACKEND", "auto").strip().lower() or "auto",
         codebuddy_cli=env_value(source, "CODEBUDDY_CLI").strip(),
         llm_enabled=parse_bool(env_value(source, "LLM", "1"), True),
+    llm_smart_routing=parse_bool(env_value(source, "LLM_SMART_ROUTING", "0"), False),
+    llm_ai_max_items=max(1, parse_int(env_value(source, "LLM_AI_MAX_ITEMS", "12"), 12)),
+    llm_ai_max_calls=max(1, parse_int(env_value(source, "LLM_AI_MAX_CALLS", "1"), 1)),
+    llm_ai_prompt_chars=max(
+        2000, parse_int(env_value(source, "LLM_AI_PROMPT_CHARS", "6000"), 6000)
+    ),
+    llm_ai_cache_hours=max(
+        1, parse_int(env_value(source, "LLM_AI_CACHE_HOURS", "72"), 72)
+    ),
         include_raw=parse_bool(env_value(source, "INCLUDE_RAW", "0"), False),
         llm_max_retries=max(0, parse_int(env_value(source, "LLM_MAX_RETRIES", "2"), 2)),
         llm_retry_backoff=max(
@@ -231,6 +254,7 @@ def build_settings(
         floatball_enabled=parse_bool(env_value(source, "FLOATBALL_ENABLED", "0"), False),
         community_telemetry=parse_bool(env_value(source, "COMMUNITY_TELEMETRY", "0"), False),
         lab_rules=parse_bool(env_value(source, "LAB_RULES", "1"), True),
+        rules_v2_enabled=parse_bool(env_value(source, "RULES_V2", "0"), False),
         self_qq=env_value(source, "SELF_QQ").strip(),
         self_nickname=env_value(source, "SELF_NICKNAME").strip(),
         http_timeout=max(5, parse_int(env_value(source, "HTTP_TIMEOUT", "15"), 15)),

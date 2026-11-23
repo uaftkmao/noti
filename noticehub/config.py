@@ -274,6 +274,20 @@ class Settings:
     # 微信存储位置（.env: NOTICEHUB_WECHAT_DIR）：用户改过微信的存储位置时，让他在设置页填一次，
     # 不用改文件也不用重启（保存即生效）。
     wechat_dir: str = ""
+
+    # 企业微信智能机器人（主通道）+ 自建应用（主动提醒兜底）
+    wecom_ai_enabled: bool = False
+    wecom_ai_token: str = ""
+    wecom_ai_aes_key: str = ""
+    wecom_ai_bot_name: str = "小助手"
+    wecom_wake_words: tuple[str, ...] = ("小助手", "群务通")
+    wecom_corp_id: str = ""
+    wecom_agent_id: str = ""
+    wecom_secret: str = ""
+    wecom_webhook_url: str = ""
+    wecom_allowed_users: tuple[str, ...] = ()
+    wecom_allowed_groups: tuple[str, ...] = ()
+    wecom_embedding_model: str = "BAAI/bge-small-zh-v1.5"
     group_aliases: Mapping[str, str] = field(default_factory=dict)
     quiet_groups: tuple[str, ...] = ()
     immediate_groups: tuple[str, ...] = ()
@@ -289,10 +303,19 @@ class Settings:
     dashscope_api_key: str = ""
     dashscope_model: str = "qwen-plus"
     dashscope_endpoint: str = DEFAULT_DASHSCOPE_ENDPOINT
+    llm_fast_model: str = ""
     llm_backend: str = "auto"
     codebuddy_cli: str = ""
     llm_enabled: bool = True
     include_raw: bool = False
+
+    # AI 接入策略：默认关闭「智能路由」，开启后只把规则层拿不准的事件送给模型。
+    # 这样既保留旧行为可回退，也能在新版本里按需降低 token 成本。
+    llm_smart_routing: bool = False
+    llm_ai_max_items: int = 12
+    llm_ai_max_calls: int = 1
+    llm_ai_prompt_chars: int = 6000
+    llm_ai_cache_hours: int = 72
 
     # LLM 失败重试与降级：先原地重试，仍失败则推迟这一批，超过上限才回退本地规则。
     llm_max_retries: int = 2
@@ -385,6 +408,9 @@ class Settings:
     # 自动整理规则（原「实验室」四项里唯一留开关的一个）：默认开，关掉后收消息
     # 不再按规则进待办。界面在「提醒与订阅 → 自动整理规则」卡顶部。
     lab_rules: bool = True
+
+    # 规则 v2（事件层）：默认关，保证旧行为可回滚；打开后走 A/B/C/D 分节和事件合并。
+    rules_v2_enabled: bool = False
 
     # 社区在线数上报（向公网汇总「同时在线几台」，不涉及任何消息内容）。默认关：
     # 用户没主动开就一个字节都不外发。
@@ -506,6 +532,10 @@ class Settings:
             )
         if self.catchup_enabled and not self.napcat_api_token:
             issues.append("已启用历史补采但未设置 NapCat API Token，补采会失败。")
+        if self.wecom_ai_enabled and (not self.wecom_ai_token or not self.wecom_ai_aes_key):
+            issues.append("已启用企业微信智能机器人，但缺少 Token / EncodingAESKey。")
+        if self.wecom_ai_enabled and not self.dashscope_api_key:
+            issues.append("企业微信机器人已启用，但没有聊天模型密钥；机器人只能回固定提示。")
         return issues
 
     @property

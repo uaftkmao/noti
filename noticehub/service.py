@@ -122,6 +122,8 @@ class DigestService:
         self._dingtalk_reader: DingTalkLocalReader | None = None
         self._wechat_reader: WeChatLocalReader | None = None
         self._chaoxing_reader: ChaoxingReader | None = None
+        self._wecom_service: Any = None
+        self._wecom_reminder_thread: threading.Thread | None = None
 
         self._stop_event = threading.Event()
         self._supervisor: threading.Thread | None = None
@@ -318,6 +320,7 @@ class DigestService:
         self._start_dingtalk_reader()
         self._start_chaoxing_reader()
         self._start_wechat_reader()
+        self._start_wecom()
         self._start_attachments()
         self._start_web()
         if self.settings.catchup_enabled:
@@ -423,6 +426,8 @@ class DigestService:
             web.dingtalk_reader_provider = lambda: self._dingtalk_reader
             web.wechat_reader_provider = lambda: self._wechat_reader
             web.start_scan = self.start_scan
+            web.wecom_service = self._wecom_service
+            web.wecom_reminder_loop = self._wecom_reminder_loop
             web.start()
             self._web = web
         except Exception:  # noqa: BLE001 - 待办台起不来不影响收消息
@@ -435,6 +440,67 @@ class DigestService:
             target=self._supervise_loop, name="service-supervisor", daemon=True
         )
         self._supervisor.start()
+
+    def _start_wecom(self) -> None:
+        if not (
+            bool(getattr(self.settings, "wecom_ai_enabled", False))
+            or (
+                getattr(self.settings, "wecom_corp_id", "")
+                and getattr(self.settings, "wecom_secret", "")
+                and getattr(self.settings, "wecom_agent_id", "")
+            )
+        ):
+            return
+        try:
+            from .wecom.service import WeComService
+
+            self._wecom_service = WeComService(self.settings)
+            self.logger.info("企业微信机器人已加载：%s", self._wecom_service.status())
+            # 嵌入模型首次加载可能下载 90MB；必须后台预热，否则第一条企微消息
+            # 会把 5 秒回调超时耗在下载上。加载期间检索自动走 FTS。
+            threading.Thread(
+                target=self._wecom_service.embedder.warmup,
+                name="wecom-embed-warmup",
+                daemon=True,
+            ).start()
+            thread = threading.Thread(
+                target=self._wecom_reminder_loop,
+                name="wecom-reminder",
+                daemon=True,
+            )
+            thread.start()
+            self._wecom_reminder_thread = thread
+            threading.Thread(
+                target=self._wecom_index_loop,
+                name="wecom-kb-index",
+                daemon=True,
+            ).start()
+        except Exception:  # noqa: BLE001 - 企微失败不能阻断其它采集
+            self.logger.exception("企业微信机器人启动失败")
+            self._wecom_service = None
+
+    def _wecom_reminder_loop(self) -> None:
+        while not self._stop_event.is_set():
+            if self._wecom_service is not None:
+                try:
+                    self._wecom_service.send_due_reminders(self.now())
+                except Exception:  # noqa: BLE001
+                    self.logger.exception("企业微信提醒轮询失败")
+            if self._stop_event.wait(30):
+                break
+
+    def _wecom_index_loop(self) -> None:
+        # 首次延迟，避免和启动抢 CPU；之后每 6 小时增量同步通知/待办。
+        if self._stop_event.wait(10):
+            return
+        while not self._stop_event.is_set():
+            if self._wecom_service is not None:
+                try:
+                    self._wecom_service.kb.sync_notices("")
+                except Exception:  # noqa: BLE001
+                    self.logger.exception("企业微信知识库同步失败")
+            if self._stop_event.wait(6 * 3600):
+                break
 
     def _supervise_loop(self) -> None:
         while not self._stop_event.wait(SUPERVISOR_INTERVAL_SECONDS):
@@ -478,6 +544,10 @@ class DigestService:
         self._stop_component("钉钉读取器", self._dingtalk_reader, "stop")
         self._stop_component("学习通读取器", self._chaoxing_reader, "stop")
         self._stop_component("微信读取器", self._wechat_reader, "stop")
+        thread = self._wecom_reminder_thread
+        if thread is not None and thread.is_alive():
+            thread.join(timeout=3)
+        self._wecom_reminder_thread = None
         self._dingtalk_reader = None
         self._wechat_reader = None
         self._chaoxing_reader = None
