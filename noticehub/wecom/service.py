@@ -47,12 +47,23 @@ class WeComService:
             # 企微回调有超时；聊天链路别等满默认 60 秒。
             timeout=max(10, min(25, int(getattr(settings, "llm_timeout", 60) or 60))),
         )
+        # 预算参数来自配置（管理页可调）；测试里的假 settings 没有这个属性的按默认值走。
+        budget = getattr(settings, "wecom_budget", None)
+        if not isinstance(budget, dict):
+            budget = {}
         self.engine = ChatEngine(
             self.store,
             self.llm,
             self.kb,
             bot_name=str(getattr(settings, "wecom_ai_bot_name", "") or "小助手"),
             wake_words=tuple(getattr(settings, "wecom_wake_words", ()) or ("小助手", "群务通")),
+            context_messages=int(budget.get("context_messages", 10)),
+            memory_private=int(budget.get("memory_private", 6)),
+            memory_group=int(budget.get("memory_group", 8)),
+            kb_chunks=int(budget.get("kb_chunks", 4)),
+            kb_chunk_chars=int(budget.get("kb_chunk_chars", 500)),
+            max_tokens=int(budget.get("max_tokens", 800)),
+            tool_rounds=int(budget.get("tool_rounds", 3)),
         )
         self.responder: WeComAIResponder | None = None
         token = str(getattr(settings, "wecom_ai_token", "") or "").strip()
@@ -90,6 +101,19 @@ class WeComService:
         bot_id = (bot_id or str(getattr(self.settings, "wecom_bot_id", "") or "")).strip()
         secret = (secret or str(getattr(self.settings, "wecom_bot_secret", "") or "")).strip()
         return WeComLongConnection.test_credentials(bot_id, secret)
+
+    def reload_budget(self) -> None:
+        """把上下文/检索预算重新灌进引擎（改完立即生效，不用重启、不断长连接）。"""
+        budget = getattr(self.settings, "wecom_budget", None)
+        if not isinstance(budget, dict):
+            return
+        self.engine.context_messages = int(budget.get("context_messages", 10))
+        self.engine.memory_private = int(budget.get("memory_private", 6))
+        self.engine.memory_group = int(budget.get("memory_group", 8))
+        self.engine.kb_chunks = int(budget.get("kb_chunks", 4))
+        self.engine.kb_chunk_chars = int(budget.get("kb_chunk_chars", 500))
+        self.engine.max_tokens = int(budget.get("max_tokens", 800))
+        self.engine.tool_rounds = int(budget.get("tool_rounds", 3))
 
     def verify_url(self, query: Mapping[str, list[str]]) -> tuple[int, str]:
         if self.responder is None:
@@ -188,6 +212,7 @@ class WeComService:
                         raise RuntimeError("自建应用未配置，长连接也不在线，无法私聊提醒")
                 self.store.mark_reminder_sent(int(task["id"]))
                 result["ok"] = True
+                self.last_error = ""
             except Exception as error:  # noqa: BLE001
                 result["error"] = str(error)[:200]
                 self.last_error = result["error"]
@@ -202,6 +227,7 @@ class WeComService:
             "mode": str(getattr(self.settings, "wecom_effective_mode", "callback") or "callback"),
             "longconn_ready": self.longconn is not None,
             "longconn": dict(self.longconn.status) if self.longconn is not None else {},
+            "budget": dict(getattr(self.settings, "wecom_budget", {}) or {}),
             "app_configured": self.app_client.ready,
             "group_webhook_configured": self.group_webhook.ready,
             "llm_configured": self.llm.available,

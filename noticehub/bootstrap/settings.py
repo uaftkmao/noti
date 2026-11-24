@@ -134,6 +134,13 @@ def build_settings(
         wecom_bot_id=env_value(source, "WECOM_BOT_ID", "").strip(),
         wecom_bot_secret=env_value(source, "WECOM_BOT_SECRET", "").strip(),
         wecom_mode=(env_value(source, "WECOM_MODE", "auto").strip().lower() or "auto"),
+        wecom_context_messages=parse_int(env_value(source, "WECOM_CONTEXT_MESSAGES", "10"), 10),
+        wecom_memory_private=parse_int(env_value(source, "WECOM_MEMORY_PRIVATE", "6"), 6),
+        wecom_memory_group=parse_int(env_value(source, "WECOM_MEMORY_GROUP", "8"), 8),
+        wecom_kb_chunks=parse_int(env_value(source, "WECOM_KB_CHUNKS", "4"), 4),
+        wecom_kb_chunk_chars=parse_int(env_value(source, "WECOM_KB_CHUNK_CHARS", "500"), 500),
+        wecom_max_tokens=parse_int(env_value(source, "WECOM_MAX_TOKENS", "800"), 800),
+        wecom_tool_rounds=parse_int(env_value(source, "WECOM_TOOL_ROUNDS", "3"), 3),
         wecom_embedding_model=env_value(source, "WECOM_EMBEDDING_MODEL", "BAAI/bge-small-zh-v1.5").strip()
         or "BAAI/bge-small-zh-v1.5",
         group_aliases=parse_aliases(env_value(source, "GROUP_ALIASES")),

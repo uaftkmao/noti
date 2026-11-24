@@ -3851,7 +3851,7 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
         if payload is None:
             return
         settings = self.server.settings  # type: ignore[attr-defined]
-        from noticehub.config import update_env_file
+        from noticehub.config import WECOM_BUDGET_RANGES, update_env_file
         from pathlib import Path
 
         mapping = {
@@ -3867,6 +3867,22 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
             "wecom_bot_secret": "NOTICEHUB_WECOM_BOT_SECRET",
             "wecom_mode": "NOTICEHUB_WECOM_MODE",
         }
+        budget_env = {
+            name: "NOTICEHUB_WECOM_" + name.upper()
+            for name in WECOM_BUDGET_RANGES
+        }
+        credential_fields = {
+            "wecom_ai_enabled",
+            "wecom_ai_token",
+            "wecom_ai_aes_key",
+            "wecom_corp_id",
+            "wecom_agent_id",
+            "wecom_secret",
+            "wecom_webhook_url",
+            "wecom_bot_id",
+            "wecom_bot_secret",
+            "wecom_mode",
+        }
         updates: dict[str, str] = {}
         for field, env_name in mapping.items():
             if field not in payload:
@@ -3879,6 +3895,16 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
             if field in {"wecom_ai_token", "wecom_ai_aes_key", "wecom_secret", "wecom_bot_secret"} and not text:
                 continue
             updates[env_name] = text
+        for name, env_name in budget_env.items():
+            key = f"wecom_{name}"
+            if key not in payload:
+                continue
+            low, high, default = WECOM_BUDGET_RANGES[name]
+            try:
+                number = int(payload.get(key))
+            except (TypeError, ValueError):
+                number = default
+            updates[env_name] = str(max(low, min(high, number)))
         if not str(getattr(settings, "env_file", "") or ""):
             self._json(400, {"ok": False, "error": "当前没有 .env，无法保存"})
             return
@@ -3894,8 +3920,20 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
                 setattr(settings, field, value == "1")
             else:
                 setattr(settings, field, value)
-        self.server.wecom_service = None  # type: ignore[attr-defined]
-        self._json(200, {"ok": True, "restart_required": True, "updated": sorted(updates)})
+        for name, env_name in budget_env.items():
+            if env_name in updates:
+                setattr(settings, f"wecom_{name}", int(updates[env_name]))
+        need_restart = bool(credential_fields & set(payload))
+        service = getattr(self.server, "wecom_service", None)  # type: ignore[attr-defined]
+        if service is not None:
+            # 预算类改动直接热更新到引擎，不重建服务，长连接不受影响。
+            try:
+                service.reload_budget()
+            except Exception:  # noqa: BLE001 - 热更新失败不影响保存结果
+                pass
+        if need_restart:
+            self.server.wecom_service = None  # type: ignore[attr-defined]
+        self._json(200, {"ok": True, "restart_required": need_restart, "updated": sorted(updates)})
 
     def do_GET(self) -> None:  # noqa: N802 - 基类命名
         path = urllib.parse.urlparse(self.path).path.rstrip("/") or "/"

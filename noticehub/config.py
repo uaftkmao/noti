@@ -250,6 +250,18 @@ def parse_aliases(value: Any) -> dict[str, str]:
     return aliases
 
 
+"""上下文/检索预算的取值范围：(下限, 上限, 默认)。管理页保存和运行时夹紧共用一份。"""
+WECOM_BUDGET_RANGES: dict[str, tuple[int, int, int]] = {
+    "context_messages": (2, 50, 10),
+    "memory_private": (0, 30, 6),
+    "memory_group": (0, 30, 8),
+    "kb_chunks": (0, 20, 4),
+    "kb_chunk_chars": (100, 4000, 500),
+    "max_tokens": (100, 4000, 800),
+    "tool_rounds": (1, 10, 3),
+}
+
+
 @dataclass
 class Settings:
     appid: str = ""
@@ -293,6 +305,14 @@ class Settings:
     wecom_bot_id: str = ""
     wecom_bot_secret: str = ""
     wecom_mode: str = "auto"   # auto：有 Bot ID 优先长连接，否则回调；也可强制 longconn / callback
+    # 上下文与检索预算：以前写死在 ChatEngine 里，现在开放给用户在后台调。
+    wecom_context_messages: int = 10   # 最近 N 条原文进上下文
+    wecom_memory_private: int = 6      # 私聊时检索的私有记忆条数
+    wecom_memory_group: int = 8        # 群聊时额外带上的群记忆条数
+    wecom_kb_chunks: int = 4           # 知识库命中的片段数
+    wecom_kb_chunk_chars: int = 500    # 每条片段截断的字数
+    wecom_max_tokens: int = 800        # 单轮回复的输出上限
+    wecom_tool_rounds: int = 3         # 工具调用循环次数上限
     group_aliases: Mapping[str, str] = field(default_factory=dict)
     quiet_groups: tuple[str, ...] = ()
     immediate_groups: tuple[str, ...] = ()
@@ -560,6 +580,22 @@ class Settings:
         if mode in {"longconn", "callback"}:
             return mode
         return "longconn" if self.wecom_longconn_ready else "callback"
+
+    @property
+    def wecom_budget(self) -> dict[str, int]:
+        """夹紧后的上下文/检索预算：手填 999999 会把 token 烧光，这里兜底。"""
+
+        def _clamp(value: Any, low: int, high: int, default: int) -> int:
+            try:
+                number = int(value)
+            except (TypeError, ValueError):
+                return default
+            return max(low, min(high, number))
+
+        return {
+            name: _clamp(getattr(self, f"wecom_{name}", default), low, high, default)
+            for name, (low, high, default) in WECOM_BUDGET_RANGES.items()
+        }
 
     @property
     def llm_active(self) -> bool:
