@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import logging
+import re
 import threading
 import time
 from typing import Any
@@ -225,6 +226,20 @@ class WeComLongConnection:
             return
         if event is None:
             return
+        if event.is_group:
+            # 长连接模式下企微只把「@机器人」的群消息推过来，平台已经做过过滤；
+            # 这里不再按字面量找「@机器人名」——@ 可能被平台渲染成结构化字段，
+            # 按文本匹配会把正常提问误丢。私聊不需要判断。
+            event.mentioned = True
+            # @ 后面可能跟窄空格或零宽字符，command 匹配前统一清掉开头的 @token。
+            if event.text.startswith("@"):
+                event.text = re.sub(r"^@[^\s\u2005\u200b]*[\s\u2005\u200b]*", "", event.text).strip()
+            LOGGER.info(
+                "群消息到达：chat=%s… user=%s 字数=%d",
+                (event.chat_id or "")[:8],
+                event.user_id,
+                len(event.text),
+            )
         if event.is_group and not self.engine._should_answer_group(event):  # noqa: SLF001
             return
         loop = asyncio.get_running_loop()
