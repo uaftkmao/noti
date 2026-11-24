@@ -13,7 +13,7 @@ QQ 群、钉钉、微信群和学习通里的作业、考试、报名与截止�
 
 [安装与升级](docs/wiki/install.md) · [日常使用](docs/wiki/use.md) · [HTTP API](docs/wiki/reference/api.md) · [安卓 App](docs/wiki/guides/android-app.md) · [NapCat 安装](docs/wiki/guides/napcat-setup.md) · [代码结构](docs/ARCHITECTURE.md) · [企业微信机器人](docs/wecom-bot.md)
 
-> 当前维护基线为 `1.2.0`。仓库目前是私有仓库，尚未在当前维护者名下发布 Windows 压缩包、APK 或公开更新清单；有仓库权限的人可从源码运行。旧发布地址只作为历史记录，不是当前下载源。
+> 当前维护基线为 `1.3.0`。仓库目前是私有仓库，尚未在当前维护者名下发布 Windows 压缩包、APK 或公开更新清单；有仓库权限的人可从源码运行。旧发布地址只作为历史记录，不是当前下载源。
 
 </div>
 
@@ -102,6 +102,6 @@ MIT License。历史作者归属以 [LICENSE](LICENSE) 为准；仓库身份迁�
 
 notice-hub turns selected group notifications into local tasks and calendar events. It supports QQ via NapCat, DingTalk, WeChat and Chaoxing, while keeping its SQLite data on the host by default.
 
-The current maintenance baseline is `1.2.0`. This repository is private and has no public release artifacts or public update feed under the current maintainer. Users with repository access can run it from source using Python 3.12+. Historical release URLs are provenance only, not current download sources.
+The current maintenance baseline is `1.3.0`. This repository is private and has no public release artifacts or public update feed under the current maintainer. Users with repository access can run it from source using Python 3.12+. Historical release URLs are provenance only, not current download sources.
 
 See [installation](docs/wiki/install.md), [daily use](docs/wiki/use.md), [API reference](docs/wiki/reference/api.md), and [architecture](docs/wiki/architecture.md).
