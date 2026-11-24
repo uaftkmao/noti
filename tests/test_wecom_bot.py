@@ -101,6 +101,38 @@ class WeComCryptoTests(unittest.TestCase):
         self.assertEqual(event.text, "我明天有什么待办")
 
 
+class WeComLongConnTests(unittest.TestCase):
+    """长连接：模式判定与状态结构，不真的联网。"""
+
+    def test_effective_mode(self):
+        from unittest.mock import MagicMock
+
+        from noticehub.config import Settings
+
+        settings = Settings()
+        settings.wecom_mode = "auto"
+        self.assertEqual(settings.wecom_effective_mode, "callback")
+        settings.wecom_bot_id = "aib1"
+        settings.wecom_bot_secret = "sec"
+        self.assertEqual(settings.wecom_effective_mode, "longconn")
+        settings.wecom_mode = "callback"
+        self.assertEqual(settings.wecom_effective_mode, "callback")
+        self.assertTrue(settings.wecom_longconn_ready)
+
+    def test_status_shape(self):
+        from unittest.mock import MagicMock
+
+        from noticehub.wecom.longconn import WeComLongConnection
+
+        conn = WeComLongConnection("aib1", "sec", MagicMock())
+        self.assertTrue(conn.ready)
+        self.assertFalse(conn.alive)
+        self.assertEqual(conn.status["state"], "idle")
+        conn_empty = WeComLongConnection("", "", MagicMock())
+        self.assertFalse(conn_empty.ready)
+        self.assertFalse(conn_empty.start())
+
+
 class WeComStoreTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

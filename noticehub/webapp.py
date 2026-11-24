@@ -3857,6 +3857,9 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
             "wecom_agent_id": "NOTICEHUB_WECOM_AGENT_ID",
             "wecom_secret": "NOTICEHUB_WECOM_SECRET",
             "wecom_webhook_url": "NOTICEHUB_WECOM_WEBHOOK_URL",
+            "wecom_bot_id": "NOTICEHUB_WECOM_BOT_ID",
+            "wecom_bot_secret": "NOTICEHUB_WECOM_BOT_SECRET",
+            "wecom_mode": "NOTICEHUB_WECOM_MODE",
         }
         updates: dict[str, str] = {}
         for field, env_name in mapping.items():
@@ -3867,7 +3870,7 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
                 text = "1" if value else "0"
             else:
                 text = str(value or "").strip()
-            if field in {"wecom_ai_token", "wecom_ai_aes_key", "wecom_secret"} and not text:
+            if field in {"wecom_ai_token", "wecom_ai_aes_key", "wecom_secret", "wecom_bot_secret"} and not text:
                 continue
             updates[env_name] = text
         if not str(getattr(settings, "env_file", "") or ""):

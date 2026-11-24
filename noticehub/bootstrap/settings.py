@@ -131,6 +131,9 @@ def build_settings(
         wecom_webhook_url=env_value(source, "WECOM_WEBHOOK_URL", "").strip(),
         wecom_allowed_users=tuple(split_list(env_value(source, "WECOM_ALLOWED_USERS"))),
         wecom_allowed_groups=tuple(split_list(env_value(source, "WECOM_ALLOWED_GROUPS"))),
+        wecom_bot_id=env_value(source, "WECOM_BOT_ID", "").strip(),
+        wecom_bot_secret=env_value(source, "WECOM_BOT_SECRET", "").strip(),
+        wecom_mode=(env_value(source, "WECOM_MODE", "auto").strip().lower() or "auto"),
         wecom_embedding_model=env_value(source, "WECOM_EMBEDDING_MODEL", "BAAI/bge-small-zh-v1.5").strip()
         or "BAAI/bge-small-zh-v1.5",
         group_aliases=parse_aliases(env_value(source, "GROUP_ALIASES")),

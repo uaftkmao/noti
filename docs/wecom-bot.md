@@ -26,6 +26,20 @@ NOTICEHUB_WECOM_ALLOWED_GROUPS=
 NOTICEHUB_WECOM_EMBEDDING_MODEL=BAAI/bge-small-zh-v1.5
 ```
 
+## 两种接入方式
+
+企业微信智能机器人创建时「API 配置」里能选两种连接方式，本项目都支持：
+
+| 方式 | 需要什么 | 配置项 |
+|---|---|---|
+| **使用长连接**（推荐） | Bot ID + Secret，**不需要公网** | `NOTICEHUB_WECOM_BOT_ID` / `NOTICEHUB_WECOM_BOT_SECRET` |
+| 使用回调 | Token + EncodingAESKey + 公网 HTTPS 域名 | `NOTICEHUB_WECOM_AI_TOKEN` / `NOTICEHUB_WECOM_AI_AES_KEY` |
+
+`NOTICEHUB_WECOM_MODE`：`auto`（默认，填了 Bot ID 就走长连接）/ `longconn` / `callback`。
+
+长连接走 `wss://openws.work.weixin.qq.com`，客户端主动连出去，30 秒心跳，断线指数退避重连。
+认证失败（853000）通常是 Secret 抄错或已重置：去机器人详情页重新点「获取」生成一个再填。
+
 ## 回调地址
 
 管理页会显示：

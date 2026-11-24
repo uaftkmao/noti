@@ -288,6 +288,11 @@ class Settings:
     wecom_allowed_users: tuple[str, ...] = ()
     wecom_allowed_groups: tuple[str, ...] = ()
     wecom_embedding_model: str = "BAAI/bge-small-zh-v1.5"
+    # 智能机器人长连接（API 模式 → 使用长连接）：只需要 Bot ID + Secret，
+    # 不需要公网回调地址；与 URL 回调的 Token/AESKey 是两套凭证。
+    wecom_bot_id: str = ""
+    wecom_bot_secret: str = ""
+    wecom_mode: str = "auto"   # auto：有 Bot ID 优先长连接，否则回调；也可强制 longconn / callback
     group_aliases: Mapping[str, str] = field(default_factory=dict)
     quiet_groups: tuple[str, ...] = ()
     immediate_groups: tuple[str, ...] = ()
@@ -532,11 +537,29 @@ class Settings:
             )
         if self.catchup_enabled and not self.napcat_api_token:
             issues.append("已启用历史补采但未设置 NapCat API Token，补采会失败。")
-        if self.wecom_ai_enabled and (not self.wecom_ai_token or not self.wecom_ai_aes_key):
-            issues.append("已启用企业微信智能机器人，但缺少 Token / EncodingAESKey。")
+        if self.wecom_ai_enabled and not (self.wecom_longconn_ready or self.wecom_callback_ready):
+            issues.append(
+                "已启用企业微信智能机器人，但长连接（Bot ID + Secret）和回调（Token + EncodingAESKey）都没配齐。"
+            )
         if self.wecom_ai_enabled and not self.dashscope_api_key:
             issues.append("企业微信机器人已启用，但没有聊天模型密钥；机器人只能回固定提示。")
         return issues
+
+    @property
+    def wecom_longconn_ready(self) -> bool:
+        return bool(self.wecom_bot_id and self.wecom_bot_secret)
+
+    @property
+    def wecom_callback_ready(self) -> bool:
+        return bool(self.wecom_ai_token and self.wecom_ai_aes_key)
+
+    @property
+    def wecom_effective_mode(self) -> str:
+        """实际用哪条通道：显式 longconn/callback 优先，auto 时按凭证判定。"""
+        mode = (self.wecom_mode or "auto").strip().lower()
+        if mode in {"longconn", "callback"}:
+            return mode
+        return "longconn" if self.wecom_longconn_ready else "callback"
 
     @property
     def llm_active(self) -> bool:

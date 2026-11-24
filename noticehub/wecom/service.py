@@ -15,6 +15,7 @@ from noticehub.chat.llm import ChatLLM
 
 from .client import WeComAIResponder, WeComAppClient, WeComGroupWebhook
 from .crypto import WeComCrypto, WeComCryptoError, parse_encrypted_json, parse_message_json
+from .longconn import WeComLongConnection
 from .models import WeComEvent, normalize_ai_bot_event
 from .store import WeComStore
 
@@ -58,6 +59,11 @@ class WeComService:
         aes_key = str(getattr(settings, "wecom_ai_aes_key", "") or "").strip()
         if token and aes_key:
             self.responder = WeComAIResponder(token, aes_key, bot_name=self.engine.bot_name)
+        bot_id = str(getattr(settings, "wecom_bot_id", "") or "").strip()
+        bot_secret = str(getattr(settings, "wecom_bot_secret", "") or "").strip()
+        self.longconn: WeComLongConnection | None = None
+        if bot_id and bot_secret:
+            self.longconn = WeComLongConnection(bot_id, bot_secret, self.engine)
         self.app_client = WeComAppClient(
             str(getattr(settings, "wecom_corp_id", "") or ""),
             str(getattr(settings, "wecom_secret", "") or ""),
@@ -69,6 +75,15 @@ class WeComService:
     @property
     def enabled(self) -> bool:
         return bool(getattr(self.settings, "wecom_ai_enabled", False))
+
+    def start_channels(self) -> None:
+        """按配置拉起长连接；回调模式由 HTTP 路由直接处理，不需要额外启动。"""
+        if self.longconn is not None and self.longconn.ready:
+            self.longconn.start()
+
+    def stop_channels(self) -> None:
+        if self.longconn is not None:
+            self.longconn.stop()
 
     def verify_url(self, query: Mapping[str, list[str]]) -> tuple[int, str]:
         if self.responder is None:
@@ -172,6 +187,9 @@ class WeComService:
         return {
             "enabled": self.enabled,
             "ai_configured": self.responder is not None,
+            "mode": str(getattr(self.settings, "wecom_effective_mode", "callback") or "callback"),
+            "longconn_ready": self.longconn is not None,
+            "longconn": dict(self.longconn.status) if self.longconn is not None else {},
             "app_configured": self.app_client.ready,
             "group_webhook_configured": self.group_webhook.ready,
             "llm_configured": self.llm.available,

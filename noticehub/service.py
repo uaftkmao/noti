@@ -444,6 +444,7 @@ class DigestService:
     def _start_wecom(self) -> None:
         if not (
             bool(getattr(self.settings, "wecom_ai_enabled", False))
+            or bool(getattr(self.settings, "wecom_longconn_ready", False))
             or (
                 getattr(self.settings, "wecom_corp_id", "")
                 and getattr(self.settings, "wecom_secret", "")
@@ -456,6 +457,7 @@ class DigestService:
 
             self._wecom_service = WeComService(self.settings)
             self.logger.info("企业微信机器人已加载：%s", self._wecom_service.status())
+            self._wecom_service.start_channels()
             # 嵌入模型首次加载可能下载 90MB；必须后台预热，否则第一条企微消息
             # 会把 5 秒回调超时耗在下载上。加载期间检索自动走 FTS。
             threading.Thread(
@@ -544,6 +546,11 @@ class DigestService:
         self._stop_component("钉钉读取器", self._dingtalk_reader, "stop")
         self._stop_component("学习通读取器", self._chaoxing_reader, "stop")
         self._stop_component("微信读取器", self._wechat_reader, "stop")
+        if self._wecom_service is not None:
+            try:
+                self._wecom_service.stop_channels()
+            except Exception:  # noqa: BLE001 - 关长连接失败不影响其它组件退出
+                self.logger.exception("企业微信长连接停止失败")
         thread = self._wecom_reminder_thread
         if thread is not None and thread.is_alive():
             thread.join(timeout=3)

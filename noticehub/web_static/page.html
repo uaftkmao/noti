@@ -1359,6 +1359,9 @@ html[data-theme=dark] .notice-open:hover{background:var(--paper-sink)}
 .login-choice legend{color:var(--faint);font-size:var(--fs-2)}
 .login-choice label{display:inline-flex;align-items:center;gap:var(--space-1);margin-right:var(--space-3);font-size:var(--fs-3)}
 .login-note{color:var(--faint);font-size:var(--fs-2)}
+/* 扫码登录前置条件：同号双端会卡在「等待确认」，这条必须在二维码上面，不能藏在说明末尾。 */
+.login-warn{margin:0 0 12px;padding:9px 12px;border-left:3px solid var(--warn);background:color-mix(in srgb,var(--warn) 12%,transparent);color:var(--ink);font-size:var(--fs-3);line-height:1.6}
+.login-warn strong{color:var(--warn)}
 .status-slot{position:relative;display:grid}
 .status-slot>*{grid-area:1/1;min-width:0}
 /* 黄框高度锁定：fit 占位必须和 #status 一字一像素地同排版（同为 --fs-3/1.65、同换行规则），
@@ -1935,6 +1938,7 @@ html[data-theme=dark] .journey-step[data-state=current]{background:var(--paper-s
             <div class="connect-actions"><div class="connect-actions-primary"><button id="auto-setup" class="btn ghost" type="button" hidden title="第一次用点这个：下载安装 NapCat、启动引擎并显示登录二维码">一键接入</button><button id="go" class="btn primary" type="button" hidden aria-label="启动 NapCat 并登录" title="只启动引擎并确认登录状态；不会退出电脑版 QQ">启动并登录</button><button id="napcat-connect" class="btn primary" type="button" hidden title="手动起的 NapCat 在跑、群务台连不上它的接口时点这个：按 3001 → 3000 → NapCat 自己配置里的端口逐个试，连上就把地址记下来">帮我连上它</button></div><div class="connect-actions-secondary"><button id="refresh-qr" class="btn" type="button" hidden title="二维码过期或看不清时重新获取一张">刷新二维码</button><button id="restart-napcat" class="btn" type="button" hidden title="引擎卡住、二维码一直不变时点这个：停掉本安装的 NapCat 再启动一次，需要用手机重新扫码">重启引擎</button></div></div>
             <p id="qq-next-step" class="setting-note" role="status" hidden></p>
             <div id="napcat-connect-help" class="setting-note" role="status" hidden></div>
+            <p class="login-warn" role="note"><strong>扫码前先完全退出电脑版 QQ。</strong>同一个 QQ 号不能同时登录两台电脑：电脑 QQ 还挂着时用手机扫码，NapCat 会一直停在「等待确认」，内核永远起不来。要么先退出电脑 QQ（托盘右键退出，不是关窗口），要么换一个 QQ 小号登录 NapCat。</p>
             <details id="qq-qr-details" open><summary>登录二维码</summary><div id="qrbox"><p id="qr-note">启动 NapCat 后，这里会显示登录二维码。</p><img id="qr" alt="QQ 登录二维码" hidden></div></details>
             <fieldset class="login-choice"><legend>登录方式</legend><label><input type="radio" name="login-method" value="qr" checked> 页面提示登录（推荐）</label><label><input type="radio" name="login-method" value="uin"> 用指定 QQ 号快速登录</label><input id="uin" inputmode="numeric" pattern="[0-9]*" placeholder="输入 QQ 号" aria-label="QQ 号" disabled></fieldset>
             <p class="login-note"><strong>独立资料目录。</strong>不会改动日常电脑版 QQ；同一 QQ 号不能同时登录两台电脑。建议使用 QQ 小号接收通知。</p>
