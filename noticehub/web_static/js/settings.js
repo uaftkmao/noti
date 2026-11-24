@@ -1509,27 +1509,34 @@ document.getElementById('wx-save').onclick=function(){var boxes=document.querySe
   wecomPanel.className = 'surface hosting-settings';
   wecomPanel.dataset.settingAnchor = 'wecom';
   wecomPanel.innerHTML = '<h2 class="section-title">企业微信机器人</h2>'
-    + '<p class="setting-note">智能机器人负责私聊/群聊对话；自建应用只做主动提醒兜底。配置写在 .env，保存后需重启。</p>'
-    + '<div id="wecom-status" class="hosting-status" role="status" aria-live="polite">正在读取状态…</div>'
-    + '<h3 class="settings-group-title">长连接（推荐，不需要公网）</h3><p class="setting-note">企业微信后台建机器人时选「使用长连接」，把机器人 ID 和密钥填这里。填了这一组就不用管下面的回调密钥。</p><div class="settings-rows">'
+    + '<p class="setting-note">智能机器人负责私聊/群聊对话；自建应用只做主动提醒兜底。群里的提醒机器人地址在「推送通道」里配，这里管的是对话机器人。</p>'
+    + '<div class="wecom-badges" role="status" aria-live="polite">'
+    + '<span class="wecom-badge" id="wecom-badge-link" data-state="pending">长连接 · 读取中</span>'
+    + '<span class="wecom-badge" id="wecom-badge-model" data-state="pending">对话模型 · 读取中</span>'
+    + '<span class="wecom-badge" id="wecom-badge-kb" data-state="pending">知识库 · 读取中</span>'
+    + '</div>'
+    + '<p id="wecom-status" class="sr-only" role="status" aria-live="polite">正在读取状态…</p>'
+    + '<details class="wecom-sec" open><summary>接入配置</summary><div class="wecom-sec-body">'
+    + '<h4 class="settings-group-title">长连接（推荐，不需要公网）</h4><p class="setting-note">企业微信后台建机器人时选「使用长连接」，把机器人 ID 和密钥填这里。填了这一组就不用管下面的回调密钥。</p><div class="settings-rows">'
     + '<label class="field"><span>机器人 ID</span><input id="wecom-bot-id" type="text" autocomplete="off" spellcheck="false" placeholder="aib…" aria-label="机器人 ID"></label>'
     + '<label class="field"><span>机器人密钥</span><input id="wecom-bot-secret" type="text" autocomplete="off" spellcheck="false" placeholder="留空=不改" aria-label="机器人密钥"></label>'
     + '<label class="field"><span>接入方式</span><select id="wecom-mode" aria-label="接入方式"><option value="auto">自动（填了机器人 ID 就用长连接）</option><option value="longconn">只用长连接</option><option value="callback">只用回调</option></select></label>'
-    + '</div><h3 class="settings-group-title">URL 回调（需要公网）</h3><div class="settings-rows">'
+    + '</div><h4 class="settings-group-title">URL 回调（需要公网）</h4><p class="setting-note">只有拿不到固定公网地址、或后台已经配了回调时，才用这一组。</p><div class="settings-rows">'
     + '<label class="field"><span>智能机器人密钥</span><input id="wecom-ai-secret" type="text" autocomplete="off" placeholder="留空=不改" aria-label="智能机器人密钥"></label>'
     + '<label class="field"><span>EncodingAESKey</span><input id="wecom-ai-aes" type="text" autocomplete="off" placeholder="留空=不改" aria-label="EncodingAESKey"></label>'
     + '<label class="field"><span>企业 ID（CorpID）</span><input id="wecom-corp" type="text" autocomplete="off" placeholder="自建应用兜底用" aria-label="CorpID"></label>'
     + '<label class="field"><span>应用 AgentId / Secret</span><input id="wecom-agent" type="text" placeholder="AgentId" aria-label="AgentId"><input id="wecom-secret" type="text" autocomplete="off" placeholder="Secret 留空=不改" aria-label="Secret"></label>'
     + '<label class="field"><span>群提醒地址</span><input id="wecom-group-url" type="text" autocomplete="off" placeholder="企业微信群机器人地址" aria-label="群提醒地址"></label>'
     + '<div class="settings-row-actions"><button id="wecom-config-save" class="btn primary" type="button">保存接入配置</button><button id="wecom-test-conn" class="btn" type="button">测试连接</button></div>'
-    + '</div><h3 class="settings-group-title">测试对话</h3>'
-    + '<div class="settings-rows">'
+    + '</div></div></details>'
+    + '<details class="wecom-sec"><summary>对话测试</summary><div class="wecom-sec-body"><div class="settings-rows">'
     + '<label class="field"><span>用户 ID</span><input id="wecom-user" type="text" value="test_user" aria-label="企业微信用户 ID"></label>'
     + '<label class="field"><span>群 ID（留空=私聊）</span><input id="wecom-chat" type="text" aria-label="企业微信群 ID"></label>'
     + '<label class="field"><span>消息</span><input id="wecom-text" type="text" value="我有什么待办" aria-label="测试消息"></label>'
     + '<div class="settings-row-actions"><button id="wecom-test" class="btn primary" type="button">发测试消息</button><button id="wecom-refresh" class="btn" type="button">刷新状态</button></div>'
-    + '</div><pre id="wecom-output" class="setting-note" style="white-space:pre-wrap"></pre>'
-    + '<h3 class="settings-group-title">上下文与检索</h3><p class="setting-note">这些值直接决定每轮消耗：历史条数、记忆条数、知识库片段条数与截断长度。改完点保存立即生效，不用重启，也不影响正在跑的长连接。</p><div class="settings-rows">'
+    + '</div></div></details>'
+    + '<details class="wecom-sec"><summary>检索与预算</summary><div class="wecom-sec-body">'
+    + '<p class="setting-note">这些值直接决定每轮消耗：历史条数、记忆条数、知识库片段条数与截断长度。改完点保存立即生效，不用重启，也不影响正在跑的长连接。</p><div class="settings-rows">'
     + '<label class="field"><span>历史消息条数（2–50）</span><input id="wecom-budget-context" type="number" min="2" max="50" step="1" aria-label="历史消息条数"></label>'
     + '<label class="field"><span>私有记忆条数（0–30）</span><input id="wecom-budget-mem-private" type="number" min="0" max="30" step="1" aria-label="私有记忆条数"></label>'
     + '<label class="field"><span>群记忆条数（0–30）</span><input id="wecom-budget-mem-group" type="number" min="0" max="30" step="1" aria-label="群记忆条数"></label>'
@@ -1538,19 +1545,21 @@ document.getElementById('wx-save').onclick=function(){var boxes=document.querySe
     + '<label class="field"><span>单轮输出上限（100–4000）</span><input id="wecom-budget-output" type="number" min="100" max="4000" step="50" aria-label="单轮输出上限"></label>'
     + '<label class="field"><span>工具循环次数（1–10）</span><input id="wecom-budget-tools" type="number" min="1" max="10" step="1" aria-label="工具循环次数"></label>'
     + '<div class="settings-row-actions"><button id="wecom-budget-save" class="btn primary" type="button">保存参数</button></div>'
-    + '</div><h3 class="settings-group-title">人设 / 知识库 / 记忆</h3>'
-    + '<div class="settings-rows">'
+    + '</div></div></details>'
+    + '<details class="wecom-sec"><summary>人设 / 知识库 / 记忆</summary><div class="wecom-sec-body"><div class="settings-rows">'
     + '<label class="field"><span>人设提示词</span><input id="wecom-persona" type="text" placeholder="例如：说话像朋友，别客套" aria-label="人设提示词"></label>'
     + '<div class="settings-row-actions"><button id="wecom-persona-save" class="btn" type="button">保存人设</button><button id="wecom-memory-clear" class="btn" type="button">清空我的记忆</button></div>'
     + '<label class="field"><span>知识库标题</span><input id="wecom-kb-title" type="text" placeholder="例如：体测规定" aria-label="知识库标题"></label>'
     + '<label class="field"><span>知识库内容</span><textarea id="wecom-kb-content" rows="4" placeholder="粘贴文档内容"></textarea></label>'
     + '<div class="settings-row-actions"><button id="wecom-kb-add" class="btn" type="button">加入我的知识库</button><button id="wecom-kb-sync" class="btn" type="button">同步通知/待办</button></div>'
-    + '</div>';
+    + '</div></div></details>'
+    + '<pre id="wecom-output" class="setting-note" style="white-space:pre-wrap"></pre>';
   root.appendChild(wecomPanel);
   function wecomUserId(){var node=document.getElementById('wecom-user');return node?node.value.trim():'';}
   function fillWecomBudget(b){if(!b)return;var map={context:'context_messages','mem-private':'memory_private','mem-group':'memory_group',kb:'kb_chunks',kbchars:'kb_chunk_chars',output:'max_tokens',tools:'tool_rounds'};Object.keys(map).forEach(function(k){var el=document.getElementById('wecom-budget-'+k);if(el&&b[map[k]]!=null)el.value=b[map[k]];});}
   function wecomOut(text){var node=document.getElementById('wecom-output');if(node)node.textContent=text;}
-  function refreshWecomStatus(){api('/api/wecom/status').then(function(v){var node=document.getElementById('wecom-status');var lc=v.longconn||{};var lcMap={online:'已连接',connecting:'连接中',reconnecting:'重连中',error:'出错',stopped:'已停止',idle:'未启动'};var lcText=v.longconn_ready?(lcMap[lc.state]||lc.state||'未知'):'未填';if(node)node.textContent='接入方式：'+(v.mode==='longconn'?'长连接':'回调')+' · 长连接：'+lcText+(lc.error?'（'+lc.error+'）':'')+(lc.messages?' · 已回复 '+lc.messages+' 条':'')+' · 模型：'+(v.llm_configured?'可用':'未设置')+' · 嵌入：'+(v.embedding_available?'可用':(v.embedding_error||'未加载'))+' · 自建应用：'+(v.app_configured?'已设置':'未设置')+' · 群提醒：'+(v.group_webhook_configured?'已设置':'未设置');}).catch(function(e){var node=document.getElementById('wecom-status');if(node)node.textContent='状态读取失败：'+e.message;});}
+  function wecomBadge(id,state,label){var el=document.getElementById(id);if(!el)return;el.setAttribute('data-state',state);el.textContent=label;}
+  function refreshWecomStatus(){api('/api/wecom/status').then(function(v){fillWecomBudget(v.budget);var lc=v.longconn||{};var lcMap={online:['ok','已连接'],connecting:['pending','连接中'],reconnecting:['warn','重连中'],error:['bad','出错'],stopped:['warn','已停止'],idle:['warn','未启动']};var link=v.longconn_ready?(lcMap[lc.state]||['warn',lc.state||'未知']):['warn','未填'];wecomBadge('wecom-badge-link',link[0],'长连接 · '+link[1]);wecomBadge('wecom-badge-model',v.llm_configured?'ok':'bad',v.llm_configured?'对话模型 · 可用':'对话模型 · 未设置');wecomBadge('wecom-badge-kb',v.embedding_available?'ok':'warn',v.embedding_available?'知识库 · 语义检索':'知识库 · 仅关键词');var node=document.getElementById('wecom-status');if(node)node.textContent='接入方式：'+(v.mode==='longconn'?'长连接':'回调')+'；长连接：'+link[1]+(lc.error?'（'+lc.error+'）':'')+(lc.messages?'，已回复 '+lc.messages+' 条':'')+'；自建应用：'+(v.app_configured?'已设置':'未设置')+'；群提醒：'+(v.group_webhook_configured?'已设置':'未设置');}).catch(function(e){wecomBadge('wecom-badge-link','bad','长连接 · 读取失败');var node=document.getElementById('wecom-status');if(node)node.textContent='状态读取失败：'+e.message;});}
   document.getElementById('wecom-config-save').onclick=function(){var body={wecom_ai_token:(document.getElementById('wecom-ai-secret')||{}).value||'',wecom_ai_aes_key:(document.getElementById('wecom-ai-aes')||{}).value||'',wecom_corp_id:(document.getElementById('wecom-corp')||{}).value||'',wecom_agent_id:(document.getElementById('wecom-agent')||{}).value||'',wecom_secret:(document.getElementById('wecom-secret')||{}).value||'',wecom_webhook_url:(document.getElementById('wecom-group-url')||{}).value||'',wecom_bot_id:(document.getElementById('wecom-bot-id')||{}).value||'',wecom_bot_secret:(document.getElementById('wecom-bot-secret')||{}).value||'',wecom_mode:(document.getElementById('wecom-mode')||{}).value||'auto',wecom_ai_enabled:true};api('/api/wecom/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(v){wecomOut(v.ok?'已保存，重启群务台后生效':'保存失败：'+(v.error||''));}).catch(function(e){wecomOut('保存失败：'+e.message);});};
   document.getElementById('wecom-refresh').onclick=refreshWecomStatus;
   document.getElementById('wecom-test-conn').onclick=function(){var button=this;button.disabled=true;wecomOut('正在用当前填写的凭证连接…');api('/api/wecom/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bot_id:(document.getElementById('wecom-bot-id')||{}).value||'',bot_secret:(document.getElementById('wecom-bot-secret')||{}).value||''})}).then(function(v){var a=v.auth||{};wecomOut(a.ok?'连接成功，凭证可用。':'连接失败：'+(a.error||'未知原因'));refreshWecomStatus();}).catch(function(e){wecomOut('测试失败：'+e.message);}).then(function(){button.disabled=false;});};

@@ -381,6 +381,24 @@ body[data-tab]:not([data-tab=tasks]) .bento{display:none}
   border:1px solid var(--line);border-radius:var(--r-full);background:transparent;color:var(--dim);
   font-family:var(--font-serif);font-size:var(--fs-2);font-weight:400;line-height:1.55;
 }
+/* 企业微信卡：卡内小节折叠 + 三枚状态徽标。徽标沿用 .count-pill 的形制，只加四态配色。 */
+.wecom-badges{display:flex;flex-wrap:wrap;gap:var(--space-1);margin:0 0 var(--space-3)}
+.wecom-badge{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border:1px solid var(--line);border-radius:var(--r-full);color:var(--dim);font-size:var(--fs-2);white-space:nowrap}
+.wecom-badge::before{content:'';width:6px;height:6px;flex:none;border-radius:50%;background:var(--faint)}
+.wecom-badge[data-state=ok]{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 40%,transparent)}
+.wecom-badge[data-state=ok]::before{background:var(--ok)}
+.wecom-badge[data-state=warn]{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 40%,transparent)}
+.wecom-badge[data-state=warn]::before{background:var(--warn)}
+.wecom-badge[data-state=bad]{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 40%,transparent)}
+.wecom-badge[data-state=bad]::before{background:var(--bad)}
+.wecom-badge[data-state=pending]{color:var(--faint)}
+.wecom-sec{margin:0 0 var(--space-3);border:1px solid var(--line);border-radius:var(--r-2);background:transparent}
+.wecom-sec>summary{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-2) var(--space-3);cursor:pointer;list-style:none;font-weight:600;font-size:var(--fs-3);color:var(--ink)}
+.wecom-sec>summary::-webkit-details-marker{display:none}
+.wecom-sec>summary::before{content:'';width:6px;height:6px;flex:none;border-right:1.5px solid var(--faint);border-bottom:1.5px solid var(--faint);transform:rotate(45deg);margin-top:-3px;transition:transform 160ms var(--ease-out),margin 160ms var(--ease-out)}
+.wecom-sec[open]>summary::before{transform:rotate(225deg);margin-top:2px}
+.wecom-sec>summary:hover{background:var(--teal-soft)}
+.wecom-sec-body{padding:0 var(--space-3) var(--space-3)}
 .pinned-empty{margin:0;color:var(--faint);font-size:var(--fs-3)}
 .pinned-list{display:flex;flex-direction:column;gap:var(--space-1);margin:0;padding:0;list-style:none;overflow:auto}
 .pinned-item{display:flex;justify-content:space-between;gap:var(--space-2);padding:var(--space-1) 0;border-bottom:1px dashed var(--line);font-size:var(--fs-3)}
@@ -948,6 +966,7 @@ html[data-theme=dark] .settings-subnav button:hover{background:var(--paper-sink)
 #tab-settings [data-setting-anchor="wechat"]{order:40}
 #tab-settings [data-setting-anchor="chaoxing"]{order:50}
 #tab-settings [data-setting-anchor="push"]{order:60}
+#tab-settings [data-setting-anchor="wecom"]{order:65}
 #tab-settings [data-setting-anchor="calendar"]{order:70}
 #tab-settings [data-setting-anchor="mobile"]{order:80}
 #tab-settings [data-setting-anchor="hosting"]{order:90}
@@ -1907,6 +1926,7 @@ html[data-theme=dark] .journey-step[data-state=current]{background:var(--paper-s
             <button type="button" data-goto="wechat">微信</button>
             <button type="button" data-goto="chaoxing">学习通</button>
             <button type="button" data-goto="push">推送通道</button>
+            <button type="button" data-goto="wecom">企业微信</button>
           </nav></div>
           <div><div class="grp">提醒与订阅</div><nav>
             <button type="button" data-goto="calendar">iPhone 日历</button>
@@ -1915,11 +1935,13 @@ html[data-theme=dark] .journey-step[data-state=current]{background:var(--paper-s
             <button type="button" data-goto="rules">自动整理规则</button>
             <button type="button" data-goto="appearance">外观</button>
           </nav></div>
-          <div><div class="grp">系统与更新</div><nav>
+          <div><div class="grp">系统与维护</div><nav>
             <button type="button" data-goto="update">版本更新</button>
             <button type="button" data-goto="backup">数据备份</button>
             <button type="button" data-goto="runtime">运行信息</button>
             <button type="button" data-goto="health">服务自检</button>
+          </nav></div>
+          <div><div class="grp">关于</div><nav>
             <button type="button" data-goto="about">关于与支持</button>
           </nav></div>
         </aside>
@@ -2047,7 +2069,7 @@ function scrollTargetIntoView(target, behavior) {
   // 「托管状态」是实时摘要而不是设置项，它没有导航项也不进组，留在最上面。
   var SETTINGS_GROUPS = [
     {key: 'access', title: '接入与通道', open: true,
-     anchors: ['setup', 'qq', 'groups', 'dingtalk', 'wechat', 'chaoxing', 'push']},
+     anchors: ['setup', 'qq', 'groups', 'dingtalk', 'wechat', 'chaoxing', 'push', 'wecom']},
     {key: 'notify', title: '提醒与订阅',
      anchors: ['calendar', 'mobile', 'hosting', 'rules', 'appearance']},
     {key: 'system', title: '系统与维护',
