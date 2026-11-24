@@ -85,6 +85,12 @@ class WeComService:
         if self.longconn is not None:
             self.longconn.stop()
 
+    def test_longconn(self, bot_id: str = "", secret: str = "") -> dict[str, Any]:
+        """用给定凭证（留空则用当前配置）做一次真实认证，用于管理页测试连接。"""
+        bot_id = (bot_id or str(getattr(self.settings, "wecom_bot_id", "") or "")).strip()
+        secret = (secret or str(getattr(self.settings, "wecom_bot_secret", "") or "")).strip()
+        return WeComLongConnection.test_credentials(bot_id, secret)
+
     def verify_url(self, query: Mapping[str, list[str]]) -> tuple[int, str]:
         if self.responder is None:
             return 400, "wecom ai not configured"

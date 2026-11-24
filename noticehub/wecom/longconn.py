@@ -16,6 +16,7 @@ import asyncio
 import datetime as dt
 import logging
 import threading
+import time
 from typing import Any
 
 from noticehub.chat.engine import ChatEngine
@@ -95,6 +96,45 @@ class WeComLongConnection:
     @property
     def alive(self) -> bool:
         return bool(self._thread and self._thread.is_alive())
+
+    @staticmethod
+    def test_credentials(bot_id: str, secret: str, *, timeout: float = 10.0) -> dict[str, Any]:
+        """用给定凭证做一次真实认证，不常驻。管理页「测试连接」走这里。
+
+        认证帧与正式连接完全一致；成功返回 ok，失败带企微原始错误（如 853000）。
+        """
+        bot_id = str(bot_id or "").strip()
+        secret = str(secret or "").strip()
+        if not bot_id or not secret:
+            return {"ok": False, "error": "机器人 ID 和密钥都要填"}
+        status: dict[str, Any] = {"state": "connecting", "error": ""}
+        deadline = time.time() + max(3.0, float(timeout))
+
+        async def _run() -> None:
+            options = WSClientOptions(
+                bot_id=bot_id,
+                secret=secret,
+                max_reconnect_attempts=1,
+                logger=_StatusLogger(status),
+            )
+            client = WSClient(options)
+            try:
+                await client.connect_async()
+                while time.time() < deadline and status.get("state") not in {"online", "error"}:
+                    await asyncio.sleep(0.3)
+            finally:
+                try:
+                    await client.disconnect()
+                except Exception:  # noqa: BLE001 - 测试连接断开失败无所谓
+                    pass
+
+        try:
+            asyncio.run(_run())
+        except Exception as error:  # noqa: BLE001 - 网络/依赖异常都算测试失败
+            return {"ok": False, "error": str(error)[:200]}
+        if status.get("state") == "online":
+            return {"ok": True, "error": ""}
+        return {"ok": False, "error": str(status.get("error") or "认证超时，检查网络或凭证")[:200]}
 
     # ------------------------------------------------------------------ 生命周期
     def start(self) -> bool:

@@ -3769,8 +3769,14 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
 
     def _route_post_api_wecom_test(self, path: str) -> None:
         service = self._wecom_service()
-        result = service.status()
-        self._json(200, {"ok": True, "status": result})
+        payload = self._read_payload() or {}
+        bot_id = str(payload.get("bot_id") or "").strip()
+        secret = str(payload.get("bot_secret") or "").strip()
+        if not (bot_id or secret):
+            self._json(200, {"ok": True, "status": service.status()})
+            return
+        auth = service.test_longconn(bot_id, secret)
+        self._json(200, {"ok": bool(auth.get("ok")), "auth": auth, "status": service.status()})
 
     def _route_post_api_wecom_personas(self, path: str) -> None:
         payload = self._read_payload()
