@@ -158,6 +158,24 @@ class WeComLongConnection:
             except Exception:  # noqa: BLE001 - 关闭失败不影响退出
                 LOGGER.debug("长连接关闭请求失败", exc_info=True)
 
+    def send_text(self, chat_id: str, content: str, *, timeout: float = 15.0) -> dict[str, Any]:
+        """从任意线程主动发一条消息（aibot_send_msg）。
+
+        私聊传 userid，群聊传 chatid；发不出去直接抛异常，由调用方决定回退通道。
+        """
+        if not chat_id:
+            raise RuntimeError("缺少接收方")
+        loop, client = self._loop, self.client
+        if loop is None or client is None or not loop.is_running():
+            raise RuntimeError("长连接未就绪")
+        body = {"msgtype": "markdown", "markdown": {"content": str(content)}}
+        future = asyncio.run_coroutine_threadsafe(client.send_message(chat_id, body), loop)
+        frame = future.result(timeout=timeout)
+        errcode = getattr(frame, "errcode", None)
+        if errcode not in (0, None):
+            raise RuntimeError(f"主动发送被拒：errcode={errcode} {getattr(frame, 'errmsg', '')}")
+        return {"ok": True}
+
     def _run(self) -> None:
         loop = asyncio.new_event_loop()
         self._loop = loop

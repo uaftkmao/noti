@@ -164,7 +164,10 @@ class WeComService:
             try:
                 if source.startswith("wecom-group:"):
                     chat_id = source.split(":", 1)[1]
-                    if "group" in str(task.get("remind_channels") or "") and self.group_webhook.ready:
+                    if self.longconn is not None and self.longconn.alive:
+                        # 长连接能直接推进群会话，优先用；失败再走 Webhook / 应用群聊。
+                        self.longconn.send_text(chat_id, content)
+                    elif "group" in str(task.get("remind_channels") or "") and self.group_webhook.ready:
                         self.group_webhook.send_text(content)
                     elif self.app_client.ready:
                         try:
@@ -177,9 +180,12 @@ class WeComService:
                         raise RuntimeError("群提醒通道未配置")
                 else:
                     user_id = source.split(":", 1)[1] if ":" in source else source
-                    if not self.app_client.ready:
-                        raise RuntimeError("自建应用未配置，无法私聊提醒")
-                    self.app_client.send_text(user_id, content)
+                    if self.longconn is not None and self.longconn.alive:
+                        self.longconn.send_text(user_id, content)
+                    elif self.app_client.ready:
+                        self.app_client.send_text(user_id, content)
+                    else:
+                        raise RuntimeError("自建应用未配置，长连接也不在线，无法私聊提醒")
                 self.store.mark_reminder_sent(int(task["id"]))
                 result["ok"] = True
             except Exception as error:  # noqa: BLE001
