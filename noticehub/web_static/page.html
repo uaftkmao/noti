@@ -966,7 +966,6 @@ html[data-theme=dark] .settings-subnav button:hover{background:var(--paper-sink)
 #tab-settings [data-setting-anchor="wechat"]{order:40}
 #tab-settings [data-setting-anchor="chaoxing"]{order:50}
 #tab-settings [data-setting-anchor="push"]{order:60}
-#tab-settings [data-setting-anchor="wecom"]{order:65}
 #tab-settings [data-setting-anchor="calendar"]{order:70}
 #tab-settings [data-setting-anchor="mobile"]{order:80}
 #tab-settings [data-setting-anchor="hosting"]{order:90}
@@ -1926,7 +1925,6 @@ html[data-theme=dark] .journey-step[data-state=current]{background:var(--paper-s
             <button type="button" data-goto="wechat">微信</button>
             <button type="button" data-goto="chaoxing">学习通</button>
             <button type="button" data-goto="push">推送通道</button>
-            <button type="button" data-goto="wecom">企业微信</button>
           </nav></div>
           <div><div class="grp">提醒与订阅</div><nav>
             <button type="button" data-goto="calendar">iPhone 日历</button>
@@ -2013,7 +2011,9 @@ html[data-theme=dark] .journey-step[data-state=current]{background:var(--paper-s
 // 顶边对齐时给 scroll-margin-top=页头底边+8，正好落在页头正下方。
 function scrollTargetIntoView(target, behavior) {
   var header = document.querySelector('.masthead-row');
-  var headerBottom = header ? header.getBoundingClientRect().bottom : 0;
+  // 页面已经滚下去时页头早就不在视口里，bottom 会是负数；clamp 到 0 才不会把
+  // scroll-margin-top 设成负值。
+  var headerBottom = Math.max(0, header ? header.getBoundingClientRect().bottom : 0);
   var opts = {block: target.getBoundingClientRect().height >= window.innerHeight ? 'start' : 'center'};
   if (behavior) opts.behavior = behavior;
   if (opts.block === 'start') target.style.scrollMarginTop = Math.round(headerBottom + 8) + 'px';
@@ -2069,7 +2069,7 @@ function scrollTargetIntoView(target, behavior) {
   // 「托管状态」是实时摘要而不是设置项，它没有导航项也不进组，留在最上面。
   var SETTINGS_GROUPS = [
     {key: 'access', title: '接入与通道', open: true,
-     anchors: ['setup', 'qq', 'groups', 'dingtalk', 'wechat', 'chaoxing', 'push', 'wecom']},
+     anchors: ['setup', 'qq', 'groups', 'dingtalk', 'wechat', 'chaoxing', 'push']},
     {key: 'notify', title: '提醒与订阅',
      anchors: ['calendar', 'mobile', 'hosting', 'rules', 'appearance']},
     {key: 'system', title: '系统与维护',
@@ -2245,7 +2245,9 @@ function scrollTargetIntoView(target, behavior) {
   function sync() {
     if (spyLocked || Date.now() < spyPaused) return;
     var header = document.querySelector('.masthead-row');
-    var line = (header ? header.getBoundingClientRect().bottom : 0) + 24;
+    // 页头随页面滚走，滚动后 bottom 会变负；参考线必须回落成固定值，
+    // 否则「panel.top <= line」永远不成立，高亮会一直卡在第一项。
+    var line = Math.max(96, (header ? header.getBoundingClientRect().bottom : 0) + 24);
     var current = null;
     // 视觉顺序由 CSS order 决定，跟 DOM 顺序无关——必须按实际位置排一遍，
     // 否则「最后一个越过参考线的面板」会算成 DOM 里靠后的那个（实测滚到 3000 高亮停在第 2 项）。

@@ -1,10 +1,9 @@
 # -*- coding: utf-8 -*-
-"""企业微信卡的归类与结构：静态读文件，不依赖浏览器。
+"""企业微信卡的结构：静态读文件，不依赖浏览器。
 
-为什么单独钉：这张卡曾经既不在左导航、也不在 SETTINGS_GROUPS 里，
-于是排到设置页最顶部、用户找不到；卡内 5 段又是平铺的。这里把
-「导航有入口」「进对了折叠组」「卡内分成 4 节」「反馈区在最后一节之后」
-四件事钉死，避免下次重排又把它挤出去。
+企业微信不再单开一张卡——它整体并进「推送通道」的方式一（推荐位）。
+这里钉死四件事：并进了 push 卡、置顶成方式一、其他通道编号顺延、
+卡内 4 个可折叠小节与徽标仍在。避免下次重排把它又拆成游离卡片。
 """
 
 from __future__ import annotations
@@ -23,23 +22,25 @@ class WecomCardLayoutTests(unittest.TestCase):
         cls.page = (WEB / "page.html").read_text(encoding="utf-8")
         cls.settings = (WEB / "js" / "settings.js").read_text(encoding="utf-8")
 
-    def test_nav_has_wecom_entry(self) -> None:
-        self.assertIn('data-goto="wecom"', self.page)
+    def test_no_longer_a_standalone_card(self) -> None:
+        self.assertNotIn("wecomPanel.dataset.settingAnchor = 'wecom'", self.settings)
+        self.assertNotIn("root.appendChild(wecomPanel)", self.settings)
+        self.assertNotIn('data-goto="wecom"', self.page, "导航里不该再留独立入口")
 
-    def test_wecom_is_in_access_group(self) -> None:
-        # 取 SETTINGS_GROUPS 里 access 那一项的 anchors 数组
-        match = re.search(
-            r"key:\s*'access'.*?anchors:\s*\[(.*?)\]",
-            self.page,
-            re.S,
-        )
-        self.assertIsNotNone(match, "SETTINGS_GROUPS 里找不到 access 组")
-        anchors = [item.strip().strip("'\"") for item in match.group(1).split(",")]
-        self.assertIn("wecom", anchors, f"access 组缺 wecom：{anchors}")
-        # 同时确认它没被重复登记到别的组（重复会让 groupedCorrectly 反复重建）
-        others = re.findall(r"key:\s*'(?!access)[a-z]+'.*?anchors:\s*\[(.*?)\]", self.page, re.S)
-        for block in others:
-            self.assertNotIn("'wecom'", block, "wecom 被登记到了第二个分组")
+    def test_embedded_as_push_channel_one(self) -> None:
+        self.assertIn('channel.dataset.channel = \'wecom\'', self.settings)
+        self.assertIn("方式一：企业微信机器人（推荐）", self.settings)
+        # 必须插到现有第一个通道之前，才能是「方式一」
+        self.assertIn("box.insertBefore(channel, first)", self.settings)
+
+    def test_other_channels_renumbered(self) -> None:
+        for text in (
+            "方式二：微信推送（WxPusher）",
+            "方式三：Server 酱（微信，只需一个值）",
+            "方式四：PushPlus（微信，只需一个值）",
+            "方式五：钉钉 / 飞书 / 自己的机器人",
+        ):
+            self.assertIn(text, self.settings, f"缺编号文案：{text}")
 
     def test_card_has_four_sections(self) -> None:
         self.assertEqual(

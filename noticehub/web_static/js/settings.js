@@ -1507,7 +1507,6 @@ document.getElementById('wx-save').onclick=function(){var boxes=document.querySe
   root.appendChild(pushPanel);
   var wecomPanel = document.createElement('section');
   wecomPanel.className = 'surface hosting-settings';
-  wecomPanel.dataset.settingAnchor = 'wecom';
   wecomPanel.innerHTML = '<h2 class="section-title">企业微信机器人</h2>'
     + '<p class="setting-note">智能机器人负责私聊/群聊对话；自建应用只做主动提醒兜底。群里的提醒机器人地址在「推送通道」里配，这里管的是对话机器人。</p>'
     + '<div class="wecom-badges" role="status" aria-live="polite">'
@@ -1554,7 +1553,31 @@ document.getElementById('wx-save').onclick=function(){var boxes=document.querySe
     + '<div class="settings-row-actions"><button id="wecom-kb-add" class="btn" type="button">加入我的知识库</button><button id="wecom-kb-sync" class="btn" type="button">同步通知/待办</button></div>'
     + '</div></div></details>'
     + '<pre id="wecom-output" class="setting-note" style="white-space:pre-wrap"></pre>';
-  root.appendChild(wecomPanel);
+  // 企业微信不再单开一张卡：整体并进「推送通道」的方式一，并置顶推荐。
+  wecomPanel.removeAttribute('data-setting-anchor');
+  wecomPanel.className = 'wecom-embed';
+  (function embedWecomIntoPush(){
+    var box = document.getElementById('push-settings');
+    if (!box) return;
+    var title = wecomPanel.querySelector('.section-title');
+    if (title) title.remove();
+    var channel = document.createElement('details');
+    channel.className = 'push-channel';
+    channel.dataset.channel = 'wecom';
+    channel.open = true;
+    channel.innerHTML = '<summary>方式一：企业微信机器人（推荐）</summary>';
+    channel.appendChild(wecomPanel);
+    var first = box.querySelector('.push-channel');
+    if (first) box.insertBefore(channel, first); else box.appendChild(channel);
+    function rename(key, text){ var s = box.querySelector('[data-channel="' + key + '"] > summary'); if (s) s.textContent = text; }
+    rename('wxpusher', '方式二：微信推送（WxPusher）');
+    rename('serverchan', '方式三：Server 酱（微信，只需一个值）');
+    rename('pushplus', '方式四：PushPlus（微信，只需一个值）');
+    rename('custom', '方式五：钉钉 / 飞书 / 自己的机器人');
+    // 默认只摊开方式一；WxPusher 原本自带 open，留着会让卡片一进来就很长。
+    var wx = box.querySelector('[data-channel="wxpusher"]');
+    if (wx) wx.open = false;
+  })();
   function wecomUserId(){var node=document.getElementById('wecom-user');return node?node.value.trim():'';}
   function fillWecomBudget(b){if(!b)return;var map={context:'context_messages','mem-private':'memory_private','mem-group':'memory_group',kb:'kb_chunks',kbchars:'kb_chunk_chars',output:'max_tokens',tools:'tool_rounds'};Object.keys(map).forEach(function(k){var el=document.getElementById('wecom-budget-'+k);if(el&&b[map[k]]!=null)el.value=b[map[k]];});}
   function wecomOut(text){var node=document.getElementById('wecom-output');if(node)node.textContent=text;}

@@ -1354,7 +1354,7 @@ class QrViewportBrowserTest(unittest.TestCase):
         # 公告正文里一条不换行的长段落把卡片撑破、整页冒出横向滚动条。
         access = ("() => { const g=document.querySelector('#tab-settings .settings-group[data-group=access]');"
                   " return g ? [...g.querySelectorAll('[data-setting-anchor]')].map(e=>e.dataset.settingAnchor) : null; }")
-        expected = ['setup', 'qq', 'groups', 'dingtalk', 'wechat', 'chaoxing', 'push', 'wecom']
+        expected = ['setup', 'qq', 'groups', 'dingtalk', 'wechat', 'chaoxing', 'push']
         with sync_playwright() as runner:
             browser = runner.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
             context = browser.new_context(viewport={'width': 1280, 'height': 900}, reduced_motion='reduce')
