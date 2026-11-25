@@ -484,7 +484,9 @@ class MirrorCheckTests(SignedManifestCheckMixin, unittest.TestCase):
         return self._real_fetch_manifest(source, timeout)
 
     @staticmethod
-    def _manifest(tag="v1.2.0", version="1.2.0", sha="b" * 64):
+    def _manifest(tag=None, version=None, sha="b" * 64):
+        version = version or (APP_VERSION + ".1")
+        tag = tag or ("v" + version)
         return {
             "version": 1,
             "items": [{
@@ -517,7 +519,7 @@ class MirrorCheckTests(SignedManifestCheckMixin, unittest.TestCase):
         self.assertTrue(result["ok"])
         self.assertEqual(result["source"], "gitee")
         self.assertTrue(result["has_update"])
-        self.assertEqual(result["latest"]["tag"], "v1.2.0")
+        self.assertEqual(result["latest"]["tag"], "v" + APP_VERSION + ".1")
         self.assertEqual([item["id"] for item in result["sources_tried"]], ["github", "gitee"])
         self.assertFalse(result["sources_tried"][0]["ok"])
         self.assertTrue(result["sources_tried"][1]["ok"])
@@ -552,7 +554,7 @@ class MirrorCheckTests(SignedManifestCheckMixin, unittest.TestCase):
 
         self.assertTrue(result["ok"], result["error"])
         self.assertEqual(result["source"], "gitee")
-        self.assertEqual(result["latest"]["tag"], "v1.2.0")
+        self.assertEqual(result["latest"]["tag"], "v" + APP_VERSION + ".1")
         self.assertEqual(len(seen), 2, "先试 release/，404 后再退根目录")
         self.assertTrue(seen[0].endswith("/Yukino/notice-hub/raw/master/release/update-manifest.json"))
         self.assertTrue(seen[1].endswith("/Yukino/notice-hub/raw/master/update-manifest.json"))

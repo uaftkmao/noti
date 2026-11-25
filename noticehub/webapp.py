@@ -59,6 +59,7 @@ from . import update_sources
 from .attachments import delete_images, image_key, pick_image
 from .config import (
     DEFAULT_VISION_MODEL,
+    PUSH_CHANNEL_LABELS,
     RUNTIME_ROOT,
     Settings,
     split_list,
@@ -2412,7 +2413,12 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
             funnel_state = ("off", str(error), "开通公网入口")
 
         try:
-            channels = settings.push_channel_names()
+            namer = getattr(settings, "push_channel_names", None)
+            channels = (
+                namer()
+                if callable(namer)
+                else [PUSH_CHANNEL_LABELS.get(str(channel), str(channel)) for channel in settings.push_channels()]
+            )
             credentials = _push_setting_state(settings)
             push_error = ""
         except Exception as error:  # noqa: BLE001 - 单源出错不能把整个总览拖成 500
