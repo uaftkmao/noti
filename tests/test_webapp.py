@@ -9422,7 +9422,11 @@ function scenarioWizardTunnelStep() {
   checks.push(['第 4 步换上自己的标题（不顶着「选择要接入的平台」）',
     page.includes('var WIZ_COPY={') && page.includes('title.textContent=copy[0]') && page.includes('手机在外也能连（可选）')]);
   checks.push(['show() 认第 4 步', page.includes('s4.hidden=step!==4')]);
-  checks.push(['点过「以后再说」的人下次直接跳到收尾页', page.includes('localStorage.getItem(TUNNEL_SKIP_KEY)?3:4')]);
+  // 「完成」后的去向：先看跳过键；没跳过再问企微状态，长连接在线就不拦公网这一步。
+  checks.push(['点过「以后再说」的人下次直接跳到收尾页',
+    page.includes("if(localStorage.getItem(TUNNEL_SKIP_KEY)){show(3);return;}")]);
+  checks.push(['企业微信长连接在线时跳过公网步骤',
+    page.includes("get('/api/wecom/status')") && page.includes("longconn.state==='online'?3:4")]);
   checks.push(['「以后再说」记下跳过键', page.includes("localStorage.setItem(TUNNEL_SKIP_KEY,'1')")]);
   checks.push(['关向导会停掉公网轮询', page.includes('pubTunnelStop(wizardTunnel)')]);
 
