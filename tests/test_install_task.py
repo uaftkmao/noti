@@ -233,7 +233,7 @@ class WikiTests(unittest.TestCase):
             if name == "未发布" or name.startswith(version.APP_VERSION)
         ]
         self.assertTrue(candidates, "changelog 里既没有「未发布」也没有当前版本小节")
-        for needle in ("长连接接入", "推送通道"):
+        for needle in ("横向溢出", "推送设置"):
             if not any(needle in sections[name] for name in candidates):
                 self.fail(
                     f"本批改动 {needle} 既没进未发布、也没进当前版本小节"
