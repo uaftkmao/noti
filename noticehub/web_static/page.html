@@ -1721,6 +1721,7 @@ html[data-theme=dark] .journey-step[data-state=current]{background:var(--paper-s
     <div id="platform-setup-step-2" class="platform-setup-step" hidden><p id="platform-setup-status" class="setting-note" role="status" aria-live="polite">正在检查配置…</p><ol id="platform-setup-list" class="platform-setup-list"></ol><div class="platform-setup-actions"><button id="platform-setup-back" class="btn" type="button">返回选择</button><button id="platform-setup-done" class="btn primary" type="button">完成</button><button class="platform-setup-later btn" type="button">稍后配置</button></div></div>
     <div id="platform-setup-step-4" class="platform-setup-step" hidden>
       <p class="setting-note">手机与电脑不在同一个 Wi-Fi 下时，手机打不开电脑上的地址。开通公网入口后，手机用移动网络也能打开。第一次会从 Cloudflare 官方源下载约 55 MB 的通道程序，耗时取决于 GitHub 网络。</p>
+      <p class="setting-note">已经在用企业微信机器人的话，这一步可以跳过：提醒会直接推到企业微信，不需要公网。</p>
       <div id="platform-setup-tunnel-url-box" hidden><input id="platform-setup-tunnel-url" class="sync-url" type="url" readonly aria-label="公网地址"><p class="setting-note">地址每次重启会变，重启后回设置 →「手机 App」卡里重新复制。</p></div>
       <p id="platform-setup-tunnel-status" class="setting-note" role="status" aria-live="polite"></p>
       <div class="platform-setup-actions"><button id="platform-setup-tunnel-start" class="btn primary" type="button" data-mode="start">开通公网入口</button><button id="platform-setup-tunnel-back" class="btn" type="button">返回选择</button><button id="platform-setup-tunnel-later" class="btn" type="button">以后再说</button></div>
@@ -5290,7 +5291,7 @@ function bindTunnelPanel(ui,onDone){
   });
 }
 // 各步共用一张卡片，标题与引导语跟着步骤换；不换的话第 4 步还顶着第 1 步的「选择要接入的平台」。
-var WIZ_COPY={1:['选择要接入的平台','选要配置的平台；也可以稍后再设置，主界面照样能用。'],2:['检查配置','下面逐项列出还需要补什么。'],4:['手机在外也能连（可选）','这一项只在手机用移动网络时用到；在同一个 Wi-Fi 下可以跳过。'],3:['配置引导已完成','没配好的平台随时可以从「设置 → 首次配置」回来补。']};
+var WIZ_COPY={1:['选择要接入的平台','选要配置的平台；也可以稍后再设置，主界面照样能用。'],2:['检查配置','下面逐项列出还需要补什么。'],4:['手机在外也能连（可选）','用企业微信机器人接收提醒时可以跳过；只有想用手机浏览器或日历直接打开群务台时才需要。'],3:['配置引导已完成','没配好的平台随时可以从「设置 → 首次配置」回来补。']};
 function show(step){
   s1.hidden=step!==1;s2.hidden=step!==2;s4.hidden=step!==4;s3.hidden=step!==3;
   var copy=WIZ_COPY[step]||WIZ_COPY[1];
@@ -5495,7 +5496,13 @@ var back=document.getElementById('platform-setup-back');
 if(back)back.addEventListener('click',function(){show(1);});
 // 「完成」之后先问一句要不要开通公网入口；点过「以后再说」的人下次直接跳到收尾页，但这一步本身还留着。
 var done=document.getElementById('platform-setup-done');
-if(done)done.addEventListener('click',function(){show(localStorage.getItem(TUNNEL_SKIP_KEY)?3:4);});
+if(done)done.addEventListener('click',function(){
+  if(localStorage.getItem(TUNNEL_SKIP_KEY)){show(3);return;}
+  // 企业微信机器人已在线时，提醒直接推到手机，公网入口不是必需步骤，别默认把用户拽进第 4 步。
+  get('/api/wecom/status').then(function(v){
+    show(v&&v.longconn&&v.longconn.state==='online'?3:4);
+  }).catch(function(){show(4);});
+});
 bindTunnelPanel(wizardTunnel,function(){show(3);});
 var tunnelBack=document.getElementById('platform-setup-tunnel-back');
 if(tunnelBack)tunnelBack.addEventListener('click',function(){pubTunnelStop(wizardTunnel);show(1);});

@@ -2756,14 +2756,19 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
 
     # GET /api/donate/qr.png
     def _route_get_api_donate_qr_png(self, path: str) -> None:  # noqa: N802 - 路由处理
-        image = RUNTIME_ROOT / "assets" / "donate-wechat.jpg"
-        if not image.is_file():
-            self._json(404, {"ok": False, "error": "donation QR not found"})
+        # PNG 优先：换收款码时直接覆盖 assets/donate-wechat.png 即可，扩展名不同
+        # 也能正确给 Content-Type；老包只有 jpg 时继续能用。
+        assets = RUNTIME_ROOT / "assets"
+        for name, sender in (("donate-wechat.png", self._png), ("donate-wechat.jpg", self._jpeg)):
+            image = assets / name
+            if not image.is_file():
+                continue
+            try:
+                sender(image.read_bytes())
+            except OSError:
+                break
             return
-        try:
-            self._jpeg(image.read_bytes())
-        except OSError:
-            self._json(404, {"ok": False, "error": "donation QR not found"})
+        self._json(404, {"ok": False, "error": "donation QR not found"})
         return
 
     # GET /api/onboarding

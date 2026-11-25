@@ -5609,13 +5609,19 @@ class TaskApiTest(unittest.TestCase):
         self.assertIn('id="update-banner"', PAGE_SOURCE)
         self.assertIn("id = 'announce-list'", PAGE_SOURCE)
 
-    def test_donation_qr_serves_jpeg_and_missing_is_404(self) -> None:
-        asset = Path(__file__).resolve().parents[1] / "assets" / "donate-wechat.jpg"
-        with mock.patch("noticehub.webapp.RUNTIME_ROOT", asset.parent.parent):
+    def test_donation_qr_prefers_png_and_falls_back_to_jpeg(self) -> None:
+        assets = Path(__file__).resolve().parents[1] / "assets"
+        png = assets / "donate-wechat.png"
+        jpg = assets / "donate-wechat.jpg"
+        with mock.patch("noticehub.webapp.RUNTIME_ROOT", assets.parent):
             status, headers, body = self._raw_request("/api/donate/qr.png", token="")
         self.assertEqual(status, 200)
-        self.assertEqual(headers.get_content_type(), "image/jpeg")
-        self.assertEqual(len(body), asset.stat().st_size)
+        expected = png if png.is_file() else jpg
+        self.assertEqual(
+            headers.get_content_type(),
+            "image/png" if expected is png else "image/jpeg",
+        )
+        self.assertEqual(len(body), expected.stat().st_size)
         with mock.patch("noticehub.webapp.RUNTIME_ROOT", Path(self.tmp.name)):
             status, _, _ = self._raw_request("/api/donate/qr.png", token="")
         self.assertEqual(status, 404)
