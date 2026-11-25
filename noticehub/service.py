@@ -1344,7 +1344,12 @@ class DigestService:
         }
 
     def _channel_texts(self) -> list[str]:
-        return [str(pusher.describe()) for pusher in self.push_manager().pushers]
+        texts = [str(pusher.describe()) for pusher in self.push_manager().pushers]
+        # 企业微信的推送走 WeComService（长连接 / 自建应用 / 群 Webhook），不在 push_manager 里，
+        # 运行信息要单独补上，否则配了企微也只显示 WxPusher。
+        if getattr(self.settings, "wecom_push_ready", False):
+            texts.append("企业微信")
+        return texts
 
     def _llm_payload(self) -> dict[str, Any]:
         return {

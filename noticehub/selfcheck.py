@@ -130,7 +130,7 @@ def feature_items(
         push = _row_from_overview(
             push_source,
             fallback_value="没有推送通道",
-            fallback_hint="截止提醒现在发不出去。只登录 QQ 不算推送通道——要在「设置 → 提醒怎么送到手机」里填 Server酱 / WxPusher / PushPlus，或填一个回调地址；也可以改用手机日历订阅。",
+            fallback_hint="截止提醒现在发不出去。只登录 QQ 不算推送通道——要在「设置 → 提醒怎么送到手机」里填企业微信机器人 / WxPusher / Server酱 / PushPlus，或填一个回调地址；也可以改用手机日历订阅。",
         )
     else:
         channels = push_channels
@@ -140,9 +140,14 @@ def feature_items(
             maybe = _setting(settings, "push_channels")
             channels = maybe if isinstance(maybe, (list, tuple)) else []
         if channels:
-            push = ("ok", "、".join(str(channel) for channel in channels), "")
+            # 内部 id 直接拼给人看太生硬；企业微信尤其需要一个中文名。
+            labels = {
+                "wecom": "企业微信", "qq-bot": "QQ 机器人", "wxpusher": "WxPusher",
+                "serverchan": "Server 酱", "pushplus": "PushPlus", "webhook": "自定义机器人",
+            }
+            push = ("ok", "、".join(labels.get(str(c), str(c)) for c in channels), "")
         else:
-            push = ("warn", "没有推送通道", "截止提醒现在发不出去。只登录 QQ 不算推送通道——要在「设置 → 提醒怎么送到手机」里填 Server酱 / WxPusher / PushPlus，或填一个回调地址；也可以改用手机日历订阅。")
+            push = ("warn", "没有推送通道", "截止提醒现在发不出去。只登录 QQ 不算推送通道——要在「设置 → 提醒怎么送到手机」里填企业微信机器人 / WxPusher / Server酱 / PushPlus，或填一个回调地址；也可以改用手机日历订阅。")
 
     rows = []
     for key, label, result in (

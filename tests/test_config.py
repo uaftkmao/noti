@@ -254,6 +254,19 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(settings.catchup_hours, 12)
         self.assertEqual(settings.catchup_count, 25)
 
+    def test_push_channels_put_wecom_first_when_configured(self) -> None:
+        settings = Settings.from_env(env={
+            "WXPUSHER_APP_TOKEN": "AT",
+            "WXPUSHER_UIDS": "UID",
+            "NOTICEHUB_WECOM_BOT_ID": "aib1",
+            "NOTICEHUB_WECOM_BOT_SECRET": "sec",
+        })
+        self.assertEqual(settings.push_channels(), ["wecom", "wxpusher"])
+
+    def test_push_channels_skip_wecom_without_credentials(self) -> None:
+        settings = Settings.from_env(env={"WXPUSHER_APP_TOKEN": "AT", "WXPUSHER_UIDS": "UID"})
+        self.assertNotIn("wecom", settings.push_channels())
+
     def test_frozen_defaults_use_runtime_root(self) -> None:
         original = config.RUNTIME_ROOT
         try:

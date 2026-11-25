@@ -71,12 +71,16 @@ class SelfcheckTests(unittest.TestCase):
         self.assertEqual(item["value"], "没有推送通道")
         self.assertIn("只登录 QQ 不算", item["hint"])
         self.assertIn("提醒怎么送到手机", item["hint"])
-        for name in ("Server酱", "WxPusher", "PushPlus", "回调地址"):
+        for name in ("企业微信机器人", "Server酱", "WxPusher", "PushPlus", "回调地址"):
             self.assertIn(name, item["hint"])
 
     def test_push_row_with_channels_names_them(self):
         item = feature_items(self.settings(), push_channels=["wxpusher", "serverchan"])[7]
-        self.assertEqual((item["state"], item["value"], item["hint"]), ("ok", "wxpusher、serverchan", ""))
+        self.assertEqual((item["state"], item["value"], item["hint"]), ("ok", "WxPusher、Server 酱", ""))
+
+    def test_push_row_names_wecom_in_chinese(self):
+        item = feature_items(self.settings(), push_channels=["wecom", "wxpusher"])[7]
+        self.assertEqual(item["value"], "企业微信、WxPusher")
 
     def test_check_returns_fixed_contract(self):
         result = check(self.settings())

@@ -529,6 +529,9 @@ class Settings:
 
     def push_channels(self) -> list[str]:
         channels: list[str] = []
+        # 企业微信排在最前：设置页里它就是「方式一」，自检与运行信息要跟这个顺序一致。
+        if self.wecom_push_ready:
+            channels.append("wecom")
         if self.official_bot_enabled and self.push_c2c_openids and self.appid and self.secret:
             channels.append("qq-bot")
         if self.wxpusher_app_token and (self.wxpusher_uids or self.wxpusher_topic_ids):
@@ -572,6 +575,15 @@ class Settings:
     @property
     def wecom_callback_ready(self) -> bool:
         return bool(self.wecom_ai_token and self.wecom_ai_aes_key)
+
+    @property
+    def wecom_push_ready(self) -> bool:
+        """任一条企微推送通道可用：长连接 / 自建应用 / 群 Webhook。"""
+        return bool(
+            self.wecom_longconn_ready
+            or (self.wecom_corp_id and self.wecom_agent_id and self.wecom_secret)
+            or self.wecom_webhook_url
+        )
 
     @property
     def wecom_effective_mode(self) -> str:
