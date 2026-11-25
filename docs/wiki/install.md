@@ -2,7 +2,16 @@
 
 本文以 `uaftkmao/notice-hub` 当前状态为准。
 
-> 当前仓库是私有仓库，当前维护者名下尚无公开 Release、Windows 压缩包、安卓 APK 或公开更新清单。旧维护者的 Release 和仓库镜像不是当前下载源。现在可验证的安装路径是：有仓库权限时从源码运行或自行构建。
+> 当前仓库是私有仓库，Windows 压缩包发布在本仓库的 [Releases](https://github.com/uaftkmao/notice-hub/releases) 页面，下载需要有仓库访问权限。安卓 APK 暂未发布；旧维护者的 Release 和仓库镜像不是当前下载源。
+
+## Windows：下载安装包
+
+1. 打开 [Releases](https://github.com/uaftkmao/notice-hub/releases)，选择最新版本。
+2. 下载 `QQ-Notice-Hub.zip`。
+3. 退出群务台，把压缩包内容解压覆盖到安装目录。
+4. 启动 `QQ-Notice-Hub.exe`。
+
+升级同样覆盖安装目录即可；`data\` 与 `.env` 不会被覆盖。当前包没有代码签名，SmartScreen 可能提示「Windows 已保护你的电脑」，需要点「更多信息 → 仍要运行」。
 
 ## Windows：从源码运行
 
@@ -43,7 +52,7 @@ bash packaging/linux/install.sh
 
 ## Windows 打包
 
-仓库保留 PyInstaller 出货链，但它是维护者构建流程，不代表当前已有可下载成品：
+仓库保留 PyInstaller 出货链，维护者用它生成 Releases 里的 `QQ-Notice-Hub.zip`：
 
 ```powershell
 python -m venv .venv
@@ -51,15 +60,19 @@ python -m venv .venv
 powershell -NoProfile -ExecutionPolicy Bypass -File packaging\build.ps1
 ```
 
-构建后必须运行托盘冒烟和完整 CI。正式发布还需要当前维护者的签名私钥、签名清单和公开可访问的下载地址；这些条件目前未齐备。
+构建后必须运行托盘冒烟和完整 CI。发布到 Releases 前还要核对 zip 顶层结构、SHA-256 和覆盖安装后的启动结果。
 
 ## 安卓 App
 
-当前没有可公开下载的 APK。需要时从 `android/` 源码构建，步骤和配对边界见 [安卓 App](guides/android-app.md)。手机 App 只是电脑端服务的外壳，电脑端仍需保持运行。
+当前 Releases 没有附带安卓 APK。需要时从 `android/` 源码构建，步骤和配对边界见 [安卓 App](guides/android-app.md)。手机 App 只是电脑端服务的外壳，电脑端仍需保持运行。
 
 ## 升级
 
-### 当前可用方式：Git 更新源码
+### 推荐：下载新版压缩包覆盖
+
+从 [Releases](https://github.com/uaftkmao/notice-hub/releases) 下载最新 `QQ-Notice-Hub.zip`，退出群务台后解压覆盖安装目录。`data\` 与 `.env` 会保留，不需要重新配置。
+
+### 从源码更新
 
 先备份 `.env` 与 `data/`，确认工作区没有未提交改动，再更新代码并重装依赖：
 
@@ -73,7 +86,7 @@ git pull --ff-only
 
 ### 应用内更新的现状
 
-检查、下载、签名校验、SHA-256 校验和回滚代码仍在，但当前仓库私有且没有公开 Release/Gitee 镜像，所以应用内更新没有可用的默认公开源。界面出现“检查更新失败”不是本机安装损坏。恢复此能力至少要同时满足：
+检查、下载、签名校验、SHA-256 校验和回滚代码仍在，但当前仓库私有，应用内检查更新无法匿名读取 Release；同时 `release/update-manifest.json` 也还没有当前版本的签名条目。界面出现“检查更新失败”不是本机安装损坏，手动下载 Release 覆盖即可。要恢复应用内更新，至少要同时满足：
 
 1. 当前维护者控制的公开 Release 或镜像可匿名访问；
 2. 用当前维护者私钥生成有效签名清单；
@@ -102,6 +115,6 @@ git pull --ff-only
 | NapCat 接入 | ✅ 网页辅助 | ✅ 自行部署 |
 | 托盘与计划任务 | ✅ | ❌ |
 | 微信/钉钉本机数据库 | ✅ | ❌ |
-| 应用内自动更新 | 当前无公开源 | ❌ |
+| 应用内自动更新 | 需公开可访问的 Release + 签名清单 | ❌ |
 
 macOS 尚未适配；`packaging/macos/` 只是未验证的保留脚本。

@@ -11,9 +11,9 @@ QQ 群、钉钉、微信群和学习通里的作业、考试、报名与截止�
 ![Platform](https://img.shields.io/badge/Platform-Windows%20%2F%20Linux-12695b.svg)
 [![Tests](https://github.com/uaftkmao/notice-hub/actions/workflows/tests.yml/badge.svg)](https://github.com/uaftkmao/notice-hub/actions/workflows/tests.yml)
 
-[安装与升级](docs/wiki/install.md) · [日常使用](docs/wiki/use.md) · [HTTP API](docs/wiki/reference/api.md) · [安卓 App](docs/wiki/guides/android-app.md) · [NapCat 安装](docs/wiki/guides/napcat-setup.md) · [代码结构](docs/ARCHITECTURE.md) · [企业微信机器人](docs/wecom-bot.md)
+[安装与升级](docs/wiki/install.md) · [版本记录](https://github.com/uaftkmao/notice-hub/releases) · [日常使用](docs/wiki/use.md) · [HTTP API](docs/wiki/reference/api.md) · [安卓 App](docs/wiki/guides/android-app.md) · [NapCat 安装](docs/wiki/guides/napcat-setup.md) · [代码结构](docs/ARCHITECTURE.md) · [企业微信机器人](docs/wecom-bot.md)
 
-> 当前维护基线为 `1.3.0`。仓库目前是私有仓库，尚未在当前维护者名下发布 Windows 压缩包、APK 或公开更新清单；有仓库权限的人可从源码运行。旧发布地址只作为历史记录，不是当前下载源。
+> 当前版本 `1.3.0`。Windows 安装包在 [Releases](https://github.com/uaftkmao/notice-hub/releases) 下载；仓库是私有仓库，需要有访问权限。升级时覆盖安装目录即可，`data` 与 `.env` 会保留。
 
 </div>
 
@@ -55,9 +55,32 @@ bash packaging/linux/install.sh
 
 Linux 以用户级 systemd 服务运行，NapCat 需自行部署，没有 Windows 托盘和本机数据库读取能力。详见 [Linux 部署](docs/wiki/guides/linux.md)。macOS 尚未适配。
 
-### Windows 包与安卓 APK
+### Windows 安装包
 
-代码保留 Windows 打包、安卓构建和签名更新机制，但当前仓库没有可公开下载的 Release。不要从旧维护者地址获取“最新版”。需要产物时，请按 [安装与升级](docs/wiki/install.md) 和 [安卓 App](docs/wiki/guides/android-app.md) 从当前源码构建；正式发布前还必须配置当前维护者的签名密钥与公开下载源。
+1. 打开本仓库的 [Releases](https://github.com/uaftkmao/notice-hub/releases) 页面。
+2. 找到最新版本，例如 `v1.3.0`。
+3. 下载 `QQ-Notice-Hub.zip`。
+4. 退出群务台，把压缩包内容解压覆盖到安装目录，再启动 `QQ-Notice-Hub.exe`。
+
+`data\`、`.env` 和日志不会被覆盖；订阅群、待办、密钥与推送配置都会保留。当前没有附带安卓 APK，安卓端请按 [安卓 App](docs/wiki/guides/android-app.md) 从源码构建。
+
+## 版本与更新
+
+### 怎么看版本迭代
+
+| 想看什么 | 去哪里 |
+| --- | --- |
+| 每个版本的说明和安装包 | [Releases](https://github.com/uaftkmao/notice-hub/releases) |
+| 代码快照 / 历史节点 | [Tags](https://github.com/uaftkmao/notice-hub/tags) |
+| 中文逐条变更 | [更新日志](docs/wiki/changelog.md) |
+| 当前运行版本 | 设置 → 关于与支持 / 运行信息；或看 `noticehub/version.py` |
+| 代码级提交记录 | 仓库的 Commits 页面，或本地 `git log --oneline` |
+
+### 推荐升级方式
+
+- **普通用户**：到 Releases 下载最新 `QQ-Notice-Hub.zip`，解压覆盖安装目录。
+- **从源码运行**：`git pull` 后重新安装依赖并重启。
+- **应用内自动更新**：需要仓库可公开访问并配置签名更新清单；私有仓库默认不可用，当前以手动下载 Release 为准。
 
 ## 平台边界
 
@@ -68,7 +91,7 @@ Linux 以用户级 systemd 服务运行，NapCat 需自行部署，没有 Window
 | Windows 托盘 | ✅ | ❌ |
 | 微信 / 钉钉本机数据库 | ✅ | ❌ |
 | 学习通 Cookie 自动读取 | ✅ | ❌，需手动配置 |
-| 应用内自动更新 | 当前无公开更新源 | ❌ |
+| 应用内自动更新 | 需配置可访问的更新源（私有仓库默认不可用） | ❌ |
 
 ## 数据与安全
 
@@ -102,6 +125,6 @@ MIT License。历史作者归属以 [LICENSE](LICENSE) 为准；仓库身份迁�
 
 notice-hub turns selected group notifications into local tasks and calendar events. It supports QQ via NapCat, DingTalk, WeChat and Chaoxing, while keeping its SQLite data on the host by default.
 
-The current maintenance baseline is `1.3.0`. This repository is private and has no public release artifacts or public update feed under the current maintainer. Users with repository access can run it from source using Python 3.12+. Historical release URLs are provenance only, not current download sources.
+The current version is `1.3.0`. Windows packages are published on the repository's Releases page. This repository is private, so downloads require access. Upgrading by extracting the new package over the install directory keeps `data` and `.env`. Historical release URLs from previous maintainers are provenance only, not current download sources.
 
 See [installation](docs/wiki/install.md), [daily use](docs/wiki/use.md), [API reference](docs/wiki/reference/api.md), and [architecture](docs/wiki/architecture.md).
