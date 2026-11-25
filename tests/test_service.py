@@ -668,6 +668,19 @@ class ServiceTest(unittest.TestCase):
         self.assertIn("counts", status)
         self.assertEqual(status["channels"], ["webhook:test-target"])
 
+    def test_meta_info_lists_push_channels_as_user_facing_names(self) -> None:
+        """运行信息的「推送通道」不能依赖 pusher 是否已构建，也不能露内部 id。"""
+        settings = Settings(
+            group_whitelist=("g1",),
+            wxpusher_app_token="AT",
+            wxpusher_uids=("UID",),
+            wecom_bot_id="aib1",
+            wecom_bot_secret="sec",
+        )
+        store = Store(self.path / "meta-channels.sqlite3")
+        svc = DigestService(settings, store=store)
+        self.assertEqual(svc._meta_info()["channels"], ["企业微信", "WxPusher"])
+
     def test_start_and_stop_with_injected_bot(self) -> None:
         self.svc.start(start_bot=False)
         self.svc.stop()

@@ -267,6 +267,25 @@ class ConfigTest(unittest.TestCase):
         settings = Settings.from_env(env={"WXPUSHER_APP_TOKEN": "AT", "WXPUSHER_UIDS": "UID"})
         self.assertNotIn("wecom", settings.push_channels())
 
+    def test_push_channel_names_are_user_facing_and_identify_robot_kind(self) -> None:
+        """自检/运行信息不能露内部 id；群机器人地址要认出企微/钉钉/飞书。"""
+        settings = Settings.from_env(env={
+            "WXPUSHER_APP_TOKEN": "AT",
+            "WXPUSHER_UIDS": "UID",
+            "NOTICEHUB_WECOM_BOT_ID": "aib1",
+            "NOTICEHUB_WECOM_BOT_SECRET": "sec",
+            "NOTICEHUB_WEBHOOKS": (
+                "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=111,"
+                "https://oapi.dingtalk.com/robot/send?access_token=222,"
+                "https://open.feishu.cn/open-apis/bot/v2/hook/333"
+            ),
+        })
+        self.assertEqual(settings.push_channels(), ["wecom", "wxpusher", "webhook"])
+        self.assertEqual(
+            settings.push_channel_names(),
+            ["企业微信", "WxPusher", "企业微信机器人", "钉钉机器人", "飞书机器人"],
+        )
+
     def test_frozen_defaults_use_runtime_root(self) -> None:
         original = config.RUNTIME_ROOT
         try:

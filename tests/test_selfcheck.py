@@ -82,6 +82,17 @@ class SelfcheckTests(unittest.TestCase):
         item = feature_items(self.settings(), push_channels=["wecom", "wxpusher"])[7]
         self.assertEqual(item["value"], "企业微信、WxPusher")
 
+    def test_push_row_labels_overview_detail_instead_of_internal_ids(self):
+        """总览给的是内部 id 时，自检这一行也要翻成用户能看懂的名字。"""
+        overview = {"push": {"state": "ready", "detail": "已配置 wecom、wxpusher", "action": ""}}
+        item = feature_items(self.settings(), overview=overview)[7]
+        self.assertEqual((item["state"], item["value"]), ("ok", "已配置 企业微信、WxPusher"))
+
+    def test_push_row_identifies_webhook_robot_kind(self):
+        settings = self.settings(webhook_urls=("https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=1",))
+        item = feature_items(settings, push_channels=["wxpusher", "webhook"])[7]
+        self.assertEqual(item["value"], "WxPusher、企业微信机器人")
+
     def test_check_returns_fixed_contract(self):
         result = check(self.settings())
         self.assertEqual(set(result), {"ok", "items"})

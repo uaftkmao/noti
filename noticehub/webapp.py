@@ -57,7 +57,14 @@ from . import tunnel
 from . import ttl_cache
 from . import update_sources
 from .attachments import delete_images, image_key, pick_image
-from .config import DEFAULT_VISION_MODEL, RUNTIME_ROOT, Settings, split_list, update_env_file, web_port_source
+from .config import (
+    DEFAULT_VISION_MODEL,
+    RUNTIME_ROOT,
+    Settings,
+    split_list,
+    update_env_file,
+    web_port_source,
+)
 from .messages import FIREWALL_NEEDS_TRAY
 from .store import Store
 from .timeutil import iso, now_local, parse_iso
@@ -2405,7 +2412,7 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
             funnel_state = ("off", str(error), "开通公网入口")
 
         try:
-            channels = list(settings.push_channels())
+            channels = settings.push_channel_names()
             credentials = _push_setting_state(settings)
             push_error = ""
         except Exception as error:  # noqa: BLE001 - 单源出错不能把整个总览拖成 500
@@ -2414,7 +2421,11 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
         if push_error:
             push_state = ("error", push_error, "重启程序后重试")
         elif channels:
-            push_state = ("ready", "已配置 %s" % "、".join(channels), "")
+            push_state = (
+                "ready",
+                "已配置 %s" % "、".join(channels),
+                "",
+            )
         elif any(bool(item.get("set")) for item in credentials.values()):
             push_state = ("needs_setup", "通道凭据不完整", "补全推送凭据")
         else:

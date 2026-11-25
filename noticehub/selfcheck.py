@@ -1,5 +1,7 @@
 """Pure status-to-row decisions for the service self-check panel."""
 
+from .config import PUSH_CHANNEL_LABELS, webhook_channel_label
+
 
 def _get(value, key, default=None):
     return value.get(key, default) if isinstance(value, dict) else default
@@ -7,6 +9,37 @@ def _get(value, key, default=None):
 
 def _setting(settings, key, default=None):
     return getattr(settings, key, default) if settings is not None else default
+
+
+def _label_push_detail(text: str) -> str:
+    """把总览里的内部通道 id 翻成用户可见名。
+
+    总览（含缓存的旧响应）可能给「已配置 wecom、wxpusher」这种原文；自检这一行
+    必须和设置页一样显示「企业微信、WxPusher」，不能把内部 id 露给用户。
+    """
+    value = str(text or "")
+    prefix = "已配置 " if value.startswith("已配置 ") else ""
+    body = value[len(prefix):] if prefix else value
+    if not body:
+        return value
+    names = [PUSH_CHANNEL_LABELS.get(part.strip(), part.strip()) for part in body.split("、")]
+    return prefix + "、".join(names)
+
+
+def _push_channel_names(settings, channels) -> list[str]:
+    """通道 id → 用户可见名；webhook 再按地址识别钉钉 / 企业微信 / 飞书。"""
+    names: list[str] = []
+    for channel in channels or ():
+        key = str(channel)
+        if key == "webhook":
+            urls = _setting(settings, "webhook_urls", ()) or ()
+            labels = [webhook_channel_label(str(url)) for url in urls] or [PUSH_CHANNEL_LABELS["webhook"]]
+        else:
+            labels = [PUSH_CHANNEL_LABELS.get(key, key)]
+        for label in labels:
+            if label not in names:
+                names.append(label)
+    return names
 
 
 def _row_from_overview(source, *, fallback_value="", fallback_hint=""):
@@ -132,6 +165,7 @@ def feature_items(
             fallback_value="没有推送通道",
             fallback_hint="截止提醒现在发不出去。只登录 QQ 不算推送通道——要在「设置 → 提醒怎么送到手机」里填企业微信机器人 / WxPusher / Server酱 / PushPlus，或填一个回调地址；也可以改用手机日历订阅。",
         )
+        push = (push[0], _label_push_detail(push[1]), push[2])
     else:
         channels = push_channels
         if not isinstance(channels, (list, tuple)):
@@ -140,12 +174,7 @@ def feature_items(
             maybe = _setting(settings, "push_channels")
             channels = maybe if isinstance(maybe, (list, tuple)) else []
         if channels:
-            # 内部 id 直接拼给人看太生硬；企业微信尤其需要一个中文名。
-            labels = {
-                "wecom": "企业微信", "qq-bot": "QQ 机器人", "wxpusher": "WxPusher",
-                "serverchan": "Server 酱", "pushplus": "PushPlus", "webhook": "自定义机器人",
-            }
-            push = ("ok", "、".join(labels.get(str(c), str(c)) for c in channels), "")
+            push = ("ok", "、".join(_push_channel_names(settings, channels)), "")
         else:
             push = ("warn", "没有推送通道", "截止提醒现在发不出去。只登录 QQ 不算推送通道——要在「设置 → 提醒怎么送到手机」里填企业微信机器人 / WxPusher / Server酱 / PushPlus，或填一个回调地址；也可以改用手机日历订阅。")
 

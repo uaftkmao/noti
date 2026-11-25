@@ -1971,10 +1971,9 @@ document.getElementById('wx-save').onclick=function(){var boxes=document.querySe
         : ['服务端口', String(webPort), '', 'web-port'];
     }
     var rows = [
-      // 群列表可能很长，正文只给数量；具体群名放 title，悬停可看，不撑版面。
+      // 群列表可能很长，而且没填别名时拿到的就是群号：只给数量，别把群号摊出来。
       ['QQ 监控群',
-        (data.groups || []).length ? (data.groups.length + ' 个群') : '还没设置',
-        (data.groups || []).join('、')],
+        (data.groups || []).length ? ('已接入 ' + data.groups.length + ' 个群') : '还没设置'],
       ['推送通道', (data.channels || []).join('、') || '无'],
       ['截止提醒', data.reminders || '未开启'],
       ['推送预算', data.push_budget || '不限'],

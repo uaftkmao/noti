@@ -314,6 +314,11 @@ class DigestService:
             return
         self.started_at = self.now()
         self._stop_event.clear()
+        # push_channels() 有配置 ≠ pushers 已构建。构造时没显式传 pushers 的话这里为空，
+        # HTTP 通道（WxPusher / Server 酱 / PushPlus / Webhook）就永远发不出去，
+        # 运行信息里的「推送通道」也会是空的。
+        if not self._pushers and not self._pushers_locked:
+            self._pushers = build_pushers(self.settings)
         if start_bot:
             self._start_official_bot()
         self._start_onebot_receiver()
@@ -1346,9 +1351,9 @@ class DigestService:
     def _channel_texts(self) -> list[str]:
         texts = [str(pusher.describe()) for pusher in self.push_manager().pushers]
         # 企业微信的推送走 WeComService（长连接 / 自建应用 / 群 Webhook），不在 push_manager 里，
-        # 运行信息要单独补上，否则配了企微也只显示 WxPusher。
+        # 运行信息要单独补上，否则配了企微也只显示 WxPusher。位置与设置页「方式一」一致。
         if getattr(self.settings, "wecom_push_ready", False):
-            texts.append("企业微信")
+            texts.insert(0, "企业微信")
         return texts
 
     def _llm_payload(self) -> dict[str, Any]:
@@ -1441,10 +1446,12 @@ class DigestService:
     def _meta_info(self) -> dict[str, Any]:
         """Web 页脚/总览用的元信息；任何一块读失败都不能让页面 500。"""
         try:
-            channels = self._channel_texts()
+            # 运行信息只展示「配了哪几种推送方式」，不展示运行时 pusher 的内部描述
+            # （里面带目标数量和 webhook 指纹），也不依赖 pusher 是否已经构建。
+            channels = self.settings.push_channel_names()
         except Exception:  # noqa: BLE001
             self.logger.exception("推送通道读取失败")
-            channels = list(self.settings.push_channels())
+            channels = []
         try:
             insights = self.store.correction_insights(days=7, min_group_hits=2)[:3]
         except Exception:  # noqa: BLE001

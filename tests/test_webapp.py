@@ -1754,6 +1754,9 @@ class DashboardThemeTest(unittest.TestCase):
         block = PAGE_SCRIPT[start:start + 2500]
         for label in ("QQ 监控群", "微信", "学习通"):
             self.assertIn(label, block)
+        # QQ 接入群只显示数量：没填别名时 groups 里就是群号，不能摊到正文或 title 上。
+        self.assertIn("'已接入 ' + data.groups.length + ' 个群'", block)
+        self.assertNotIn("(data.groups || []).join('、')", block)
         self.assertIn("api('/api/overview')", PAGE_SOURCE)
         self.assertIn("var describeSource = function", PAGE_SOURCE)
         # 换数据源后，「运行信息」这一段不许再各自打 wechat/chaoxing 状态接口。

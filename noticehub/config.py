@@ -6,6 +6,7 @@ import datetime as dt
 import ipaddress
 import os
 import sys
+import urllib.parse
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable, Mapping
@@ -260,6 +261,38 @@ WECOM_BUDGET_RANGES: dict[str, tuple[int, int, int]] = {
     "max_tokens": (100, 4000, 800),
     "tool_rounds": (1, 10, 3),
 }
+
+"""推送通道内部 id → 用户可见名。自检、运行信息、总览共用一份，别再各拼一套。"""
+PUSH_CHANNEL_LABELS: dict[str, str] = {
+    "wecom": "企业微信",
+    "qq-bot": "QQ 机器人",
+    "wxpusher": "WxPusher",
+    "serverchan": "Server 酱",
+    "pushplus": "PushPlus",
+    "webhook": "自定义机器人",
+}
+
+
+def webhook_channel_label(url: str) -> str:
+    """群机器人地址 → 用户能看懂的名字（钉钉 / 企业微信 / 飞书 / 自定义）。
+
+    推送设置里「方式四」允许贴任意群机器人地址；自检和运行信息不能一律写成
+    「自定义机器人」，否则用户配了企微机器人也看不出自己配的是哪一种。
+    """
+    parsed = urllib.parse.urlparse(str(url or "").strip())
+    host = (parsed.netloc or "").rsplit("@", 1)[-1].split(":", 1)[0].lower()
+    path = parsed.path or ""
+
+    def matches(domain: str) -> bool:
+        return host == domain or host.endswith("." + domain)
+
+    if matches("oapi.dingtalk.com") or "/robot/send" in path:
+        return "钉钉机器人"
+    if matches("qyapi.weixin.qq.com") or "/cgi-bin/webhook/send" in path:
+        return "企业微信机器人"
+    if matches("open.feishu.cn") or matches("open.larksuite.com") or "/open-apis/bot/" in path:
+        return "飞书机器人"
+    return PUSH_CHANNEL_LABELS["webhook"]
 
 
 @dataclass
@@ -543,6 +576,29 @@ class Settings:
         if self.webhook_urls:
             channels.append("webhook")
         return channels
+
+    def push_channel_names(self) -> list[str]:
+        """用户可见的通道名，顺序与 ``push_channels()`` 一致。
+
+        自检、运行信息、总览共用这一份：内部 id 不直接露给用户；群机器人地址
+        按 host 识别成钉钉 / 企业微信 / 飞书，避免配了企微还只显示「自定义机器人」。
+        """
+        names: list[str] = []
+        if self.wecom_push_ready:
+            names.append(PUSH_CHANNEL_LABELS["wecom"])
+        if self.official_bot_enabled and self.push_c2c_openids and self.appid and self.secret:
+            names.append(PUSH_CHANNEL_LABELS["qq-bot"])
+        if self.wxpusher_app_token and (self.wxpusher_uids or self.wxpusher_topic_ids):
+            names.append(PUSH_CHANNEL_LABELS["wxpusher"])
+        if self.serverchan_keys:
+            names.append(PUSH_CHANNEL_LABELS["serverchan"])
+        if self.pushplus_tokens:
+            names.append(PUSH_CHANNEL_LABELS["pushplus"])
+        for url in self.webhook_urls:
+            label = webhook_channel_label(url)
+            if label not in names:
+                names.append(label)
+        return names
 
     def problems(self) -> list[str]:
         """返回阻塞启动的问题列表（空列表表示可启动）。"""
