@@ -283,24 +283,21 @@ class SettingsPostMixin:
         dingtalk_keys = {"dingtalk_enabled", "dingtalk_group_whitelist"}.intersection(payload)
         wechat_keys = {"wechat_enabled", "wechat_group_whitelist", "wechat_group_aliases", "wechat_scan_interval_seconds", "wechat_key", "wechat_dir"}.intersection(payload)
         lab_keys = {"lab_rules"}.intersection(payload)
-        telemetry_keys = {"community_telemetry"}.intersection(payload)
         update_channel_keys = {"update_channel"}.intersection(payload)
         patch_keys = {"patch_auto"}.intersection(payload)
         tunnel_keys = {"tunnel_provider"}.intersection(payload)
-        if tunnel_keys and any((catchup_keys, host_keys, push_keys, llm_keys, chaoxing_keys, dingtalk_keys, wechat_keys, lab_keys, telemetry_keys, update_channel_keys, patch_keys)):
+        if tunnel_keys and any((catchup_keys, host_keys, push_keys, llm_keys, chaoxing_keys, dingtalk_keys, wechat_keys, lab_keys, update_channel_keys, patch_keys)):
             self._json(400, {"ok": False, "error": "公网通道设置请单独保存"}); return
-        if lab_keys and any((catchup_keys, host_keys, push_keys, llm_keys, chaoxing_keys, dingtalk_keys, wechat_keys, update_channel_keys, telemetry_keys, patch_keys)):
+        if lab_keys and any((catchup_keys, host_keys, push_keys, llm_keys, chaoxing_keys, dingtalk_keys, wechat_keys, update_channel_keys, patch_keys)):
             self._json(400, {"ok": False, "error": "自动整理规则设置请单独保存"}); return
-        if telemetry_keys and any((catchup_keys, host_keys, push_keys, llm_keys, chaoxing_keys, dingtalk_keys, wechat_keys, update_channel_keys, lab_keys, patch_keys)):
-            self._json(400, {"ok": False, "error": "社区在线数设置请单独保存"}); return
         if update_channel_keys and any((catchup_keys, host_keys, push_keys, llm_keys, chaoxing_keys, dingtalk_keys, wechat_keys, patch_keys)):
             self._json(400, {"ok": False, "error": "更新通道设置请单独保存"}); return
-        if patch_keys and any((catchup_keys, host_keys, push_keys, llm_keys, chaoxing_keys, dingtalk_keys, wechat_keys, update_channel_keys, lab_keys, telemetry_keys)):
+        if patch_keys and any((catchup_keys, host_keys, push_keys, llm_keys, chaoxing_keys, dingtalk_keys, wechat_keys, update_channel_keys, lab_keys)):
             self._json(400, {"ok": False, "error": "修复包设置请单独保存"}); return
         if catchup_keys and host_keys:
             self._json(400, {"ok": False, "error": "托管设置与回溯设置请分开保存"}); return
         if push_keys and (catchup_keys or host_keys):
-            self._json(400, {"ok": False, "error": "推送通道设置请单独保存"}); return
+            self._json(400, {"ok": False, "error": "通知渠道设置请单独保存"}); return
         if llm_keys and (push_keys or catchup_keys or host_keys or chaoxing_keys or wechat_keys):
             self._json(400, {"ok": False, "error": "AI 接入设置请单独保存"}); return
         if dingtalk_keys and (push_keys or catchup_keys or host_keys or llm_keys or chaoxing_keys or wechat_keys):
@@ -318,8 +315,6 @@ class SettingsPostMixin:
                 self._save_tunnel_settings(payload); return
             if lab_keys:
                 self._save_lab_settings(payload); return
-            if telemetry_keys:
-                self._save_telemetry_settings(payload); return
             if wechat_keys:
                 self._save_wechat_settings(payload); return
             if dingtalk_keys:
@@ -361,7 +356,7 @@ class SettingsPostMixin:
         return
 
     def _save_patch_settings(self, payload: dict[str, Any]) -> None:
-        # 同版本修复包自动下载开关：与 community_telemetry 同一套写法。
+        # 同版本修复包自动下载开关：与其他设置同一套写法。
         settings = self.server.settings  # type: ignore[attr-defined]
         if not str(settings.env_file or ""):
             raise ValueError("找不到 .env 路径")
@@ -419,23 +414,6 @@ class SettingsPostMixin:
         settings.lab_rules = value == "1"
         os.environ["NOTICEHUB_LAB_RULES"] = value
         self._json(200, {"ok": True, "lab": {"rules": bool(settings.lab_rules)}})
-        return
-
-    def _save_telemetry_settings(self, payload: dict[str, Any]) -> None:
-        # 社区在线数上报开关：写 .env + 热更新当前 Settings。
-        settings = self.server.settings  # type: ignore[attr-defined]
-        if not str(settings.env_file or ""):
-            raise ValueError("找不到 .env 路径")
-        value = payload["community_telemetry"]
-        if type(value) is not bool:
-            raise ValueError("community_telemetry 必须是布尔值")
-        updates = {"NOTICEHUB_COMMUNITY_TELEMETRY": "1" if value else "0"}
-        result = update_env_file(Path(settings.env_file), updates)
-        if not result.get("ok"):
-            raise ValueError(result.get("error") or ".env 写入失败")
-        settings.community_telemetry = value
-        os.environ["NOTICEHUB_COMMUNITY_TELEMETRY"] = updates["NOTICEHUB_COMMUNITY_TELEMETRY"]
-        self._json(200, {"ok": True, "community_telemetry": bool(settings.community_telemetry)})
         return
 
     def _save_wechat_settings(self, payload: dict[str, Any]) -> None:

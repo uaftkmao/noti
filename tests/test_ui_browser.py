@@ -1006,114 +1006,40 @@ class QrViewportBrowserTest(unittest.TestCase):
             "llm": {"configured": False, "status": "pending", "headline": "", "action": None},
         }}
 
-    def test_setup_checkup_opens_in_notice_modal(self) -> None:
-        """「还有 N 项没配好」不再占页头横幅：通知卡点开体检弹窗。
-
-        每行 = 平台名 + 后端给的 headline + 一个动作按钮：panel 跳对卡片、api 真发 POST、
-        manual 原文展开可选中复制；全部配好时连通知卡都不出现，不留空壳。
-        """
-        posts: list = []
-        state = {"connect": "ok"}
-
-        def connect_stub(route) -> None:
-            posts.append(route.request.method + " " + route.request.url.split("?")[0])
-            if state["connect"] == "ok":
-                route.fulfill(status=200, content_type="application/json",
-                              body=json.dumps({"ok": True, "api_url": "http://127.0.0.1:3000",
-                                               "tried": [], "persisted": True}))
-            else:
-                route.fulfill(status=200, content_type="application/json",
-                              body=json.dumps({"ok": False, "stage": "running_no_api",
-                                               "error": "3001 和 3000 都没连上"}))
+    def test_first_setup_checkup_is_gone_in_browser(self) -> None:
+        """首次配置整体删除：即使后端还回未配好的平台，页面上也不再出现体检通知、首装向导或升级引导页。"""
+        from playwright.sync_api import expect
 
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
             try:
                 for width in (1280, 390):
-                    state["connect"] = "ok"
-                    posts.clear()
-                    context = browser.new_context(viewport={"width": width, "height": 900})
-                    page = context.new_page()
-                    page.route("**/api/setup/status",
-                               lambda route: route.fulfill(status=200, content_type="application/json",
-                                                           body=json.dumps(self._checkup_payload(False))))
-                    page.route("**/api/napcat/connect", connect_stub)
-                    try:
-                        open_authed_page(context, page, self.base, TOKEN)
-                        # 通知卡现在住在铃铛面板的「通知」页签里，先开面板才看得到。
-                        page.click("#announce-bell")
-                        page.wait_for_selector("#announce-panel", state="visible", timeout=15000)
-                        # 通知卡由页面尾部的 refreshBanner() 拉体检数据后创建（sticky，不自动消失）。
-                        page.wait_for_selector(
-                            '#notice-stack [data-notice-id="setup-checkup"]',
-                            state="visible", timeout=20000)
-                        self.assertIn("还有 3 项没配好",
-                                      page.inner_text('#notice-stack [data-notice-id="setup-checkup"]'))
-                        # 点卡开体检弹窗（与「查看」按钮等价）。
-                        page.click('#notice-stack [data-notice-id="setup-checkup"]')
-                        page.wait_for_selector("#notice-modal .setup-checkup-row",
-                                               state="visible", timeout=15000)
-                        # 行数与文案：只列未配好且后端给了 headline 的（pending 和已配好的都不进）
-                        rows = page.eval_on_selector_all(
-                            "#notice-modal .setup-checkup-row",
-                            """els => els.map(e => ({
-                                   key: e.dataset.platform,
-                                   name: (e.querySelector('strong') || {}).textContent || '',
-                                   headline: (e.querySelector('.setup-checkup-headline') || {}).textContent || '',
-                                   kind: (e.querySelector('.setup-checkup-act') || {dataset: {}}).dataset.kind || '',
-                                   label: (e.querySelector('.setup-checkup-act') || {}).textContent || ''}))""")
-                        self.assertEqual([r["key"] for r in rows], ["qq", "wechat", "dingtalk"], rows)
-                        self.assertEqual([r["kind"] for r in rows], ["api", "panel", "manual"], rows)
-                        self.assertEqual(rows[0]["headline"], "NapCat 在跑，但它的 OneBot 接口没连上")
-                        self.assertEqual(rows[2]["label"], "看怎么填")
-                        if width == 1280:
-                            # manual：原文展开（hidden 翻转），再点收起
-                            dingtalk_act = '.setup-checkup-row[data-platform="dingtalk"] .setup-checkup-act'
-                            dingtalk_hint = '.setup-checkup-row[data-platform="dingtalk"] .setup-checkup-hint'
-                            page.click(dingtalk_act)
-                            page.wait_for_selector(dingtalk_hint, state="visible", timeout=15000)
-                            self.assertEqual(page.get_attribute(dingtalk_act, "aria-expanded"), "true")
-                            self.assertIn(self.CHECKUP_HINT, page.inner_text(dingtalk_hint))
-                            page.click(dingtalk_act)
-                            page.wait_for_selector(dingtalk_hint, state="hidden", timeout=15000)
-                            # panel：切到设置页签，焦点落在微信卡上
-                            page.click('.setup-checkup-row[data-platform="wechat"] .setup-checkup-act')
-                            page.wait_for_function(
-                                "() => document.activeElement && document.activeElement.id === 'wechat-settings-card'",
-                                timeout=15000)
-                            self.assertFalse(page.is_hidden("#tab-settings"), "panel 动作应已切到设置页签")
-                            # api：真发 POST；成功后按钮恢复可点
-                            page.click('.setup-checkup-row[data-platform="qq"] .setup-checkup-act')
-                            page.wait_for_function(
-                                "() => document.querySelector('.setup-checkup-row[data-platform=\"qq\"] .setup-checkup-act').disabled === false",
-                                timeout=15000)
-                            # 计数器是 Python 侧的，wait_for_function 看不到它：
-                            # 按钮恢复可点 != 请求已经发出去，轮询到计数涨了再断言。
-                            deadline = time.monotonic() + 10
-                            while not posts and time.monotonic() < deadline:
-                                page.wait_for_timeout(50)
-                            self.assertEqual(posts, ["POST " + self.base + "/api/napcat/connect"], posts)
-                    finally:
-                        safe_close(context)
-
-                # 全部配好：refreshBanner 不再推体检通知，弹窗也不许挂着旧内容。
-                context = browser.new_context(viewport={"width": 1280, "height": 900})
-                page = context.new_page()
-                page.route("**/api/setup/status",
-                           lambda route: route.fulfill(status=200, content_type="application/json",
-                                                       body=json.dumps(self._checkup_payload(True))))
-                page.route("**/api/napcat/connect", connect_stub)
-                try:
-                    open_authed_page(context, page, self.base, TOKEN)
-                    # 面板关着时卡片本来就不显示，得开面板才谈得上「有没有这张卡」。
-                    page.click("#announce-bell")
-                    page.wait_for_selector("#announce-panel", state="visible", timeout=15000)
-                    page.wait_for_timeout(1500)
-                    self.assertFalse(page.is_visible('#notice-stack [data-notice-id="setup-checkup"]'),
-                                     "全部配好时不应再有体检通知卡")
-                    self.assertTrue(page.is_hidden("#notice-modal"), "没有体检内容时弹窗不许开着")
-                finally:
-                    safe_close(context)
+                    with self.subTest(width=width):
+                        context = browser.new_context(viewport={"width": width, "height": 900})
+                        page = context.new_page()
+                        page.route("**/api/setup/status",
+                                   lambda route: route.fulfill(status=200, content_type="application/json",
+                                                               body=json.dumps(self._checkup_payload(False))))
+                        try:
+                            open_authed_page(context, page, self.base, TOKEN)
+                            page.click("#announce-bell")
+                            page.wait_for_selector("#announce-panel", state="visible", timeout=15000)
+                            page.wait_for_timeout(1200)
+                            self.assertEqual(
+                                page.locator('#notice-stack [data-notice-id="setup-checkup"]').count(), 0,
+                                "首次配置体检通知不应再出现")
+                            self.assertEqual(
+                                page.locator("#platform-setup-wizard, #update-guide, #agent-help-dialog").count(), 0,
+                                "首装向导、升级引导页与 agent 弹窗都应已删除")
+                            self.assertTrue(page.is_hidden("#notice-modal"),
+                                            "没有体检内容时通知弹窗不应打开")
+                            open_settings(page)
+                            expect(page.locator("#tab-settings .settings-group")).to_have_count(3)
+                            self.assertEqual(
+                                page.locator("#tab-settings details.settings-group").count(), 0,
+                                "右侧分组不应再折叠")
+                        finally:
+                            safe_close(context)
             finally:
                 browser.close()
 
@@ -1357,14 +1283,14 @@ class QrViewportBrowserTest(unittest.TestCase):
                 expect(page.get_by_role('button', name='已转成待办')).to_be_disabled()
                 page.locator('#tab-tasks-button').click()
                 expect(page.locator('.task').filter(has_text='验收消息转待办')).to_be_visible()
-                page.locator('#rail-show-qr').click()
-                expect(page.locator('#sync-url')).to_be_focused()
-                expect(page.locator('#sync-qr')).to_be_visible()
+                page.locator('#tab-settings-button').click()
+                expect(page.locator('#tab-settings .settings-group')).to_have_count(3)
+                expect(page.locator('#tab-settings .settings-group[data-group="access"] #connect')).to_be_visible()
             finally:
                 safe_close(context)
                 browser.close()
 
-    def test_upgrade_settings_focus_drafts_and_ai_result_in_edge(self) -> None:
+    def test_upgrade_settings_focus_drafts_and_theme_in_edge(self) -> None:
         from playwright.sync_api import expect
 
         with sync_playwright() as runner:
@@ -1376,28 +1302,21 @@ class QrViewportBrowserTest(unittest.TestCase):
                     context.set_default_timeout(8000)
                     page = context.new_page()
                     page.add_init_script("localStorage.setItem('nh_star_prompt', 'never')")
-                    calls = {'ai': 0, 'health': 0}
-
-                    def ai(route):
-                        calls['ai'] += 1
-                        result = {'ok': False, 'error': '模拟连接失败'} if calls['ai'] == 1 else {
-                            'ok': True, 'model': '测试模型', 'reply': '已连接', 'seconds': 0.1}
-                        route.fulfill(json=result)
+                    calls = {'health': 0}
 
                     def health(route):
                         calls['health'] += 1
                         route.fulfill(json={'items': [{'label': '消息推送', 'state': 'warn', 'value': '还没配置'}]})
 
-                    page.route('**/api/settings/test-llm', ai)
                     page.route('**/api/selfcheck', health)
                     update_error = 'https://updates.example.invalid/' + 'testpath' * 24
                     page.route('**/api/update*', lambda route: route.fulfill(json={'ok': True, 'error': update_error}))
                     try:
                         open_authed_page(context, page, self.base, TOKEN)
                         page.locator('#tab-tasks-button').press('End')
-                        groups = page.locator('.settings-group')
-                        expect(groups).to_have_count(4)
-                        expect(page.locator('.settings-group[open]')).to_have_count(1)
+                        groups = page.locator('#tab-settings .settings-group')
+                        expect(groups).to_have_count(3)
+                        expect(page.locator('#tab-settings details.settings-group')).to_have_count(0)
                         search = page.locator('#settings-search')
                         search.fill('主题与外观')
                         search.press('Enter')
@@ -1473,44 +1392,23 @@ class QrViewportBrowserTest(unittest.TestCase):
                         expect(days).to_be_enabled()
                         self.assertTrue(days.input_value())
                         days.fill('')
-                        page.locator('[data-quick-goto="llm"]').first.click()
-                        llm = page.locator('#llm-settings')
-                        expect(llm).to_be_focused()
+                        page.locator('[data-quick-goto="qq"]').first.click()
+                        qq = page.locator('[data-setting-anchor="qq"]')
+                        expect(qq).to_be_focused()
                         assert_viewport()
-                        model = page.locator('#llm-model')
-                        expect(model).to_be_enabled()
-                        page.locator('#llm-provider').select_option('custom')
-                        model.fill('验收草稿')
-                        page.locator('#llm-key').fill('测试值')
-                        page.locator('#llm-key').fill('')
+                        # 未保存的输入跨页签保留；已下线的 AI 摘要入口不再出现。
                         page.locator('#tab-notices-button').click()
                         page.locator('#tab-settings-button').click()
-                        expect(model).to_be_enabled()
-                        expect(model).to_have_value('验收草稿')
-                        expect(page.locator('#llm-provider')).to_have_value('custom')
-                        expect(page.locator('#llm-key')).to_have_value('')
                         expect(days).to_be_enabled()
                         expect(days).to_have_value('')
-                        expect(page.locator('.settings-group[data-group="notify"]')).to_have_attribute('open', '')
-                        page.locator('[data-quick-goto="health"]').click()
-                        page.get_by_role('button', name='去 AI 摘要测试').click()
-                        test = page.locator('#llm-test')
-                        expect(test).to_be_focused()
-                        assert_viewport()
-                        test.press('Enter')
-                        result = page.locator('#llm-result')
-                        expect(result).to_have_attribute('data-state', 'error')
-                        expect(result).to_contain_text('模拟连接失败')
-                        test.click()
-                        expect(result).to_have_attribute('data-state', 'success')
-                        expect(result).to_contain_text('已连接')
-                        expect(page.locator('#action-feedback')).to_be_hidden()
+                        expect(page.locator('[data-setting-anchor="push"]')).to_be_visible()
+                        self.assertEqual(page.locator('#llm-settings, [data-quick-goto="llm"]').count(), 0)
                         page.locator('[data-quick-goto="health"]').click()
                         initial = calls['health']
                         with page.expect_response('**/api/selfcheck'):
                             page.locator('#rail-recheck').click()
                         expect(page.locator('#rail-health-list')).to_contain_text('还没配置')
-                        self.assertEqual(calls, {'ai': 2, 'health': initial + 1})
+                        self.assertEqual(calls, {'health': initial + 1})
                         expect(page.locator('#action-feedback')).to_be_hidden()
                     finally:
                         safe_close(context)
@@ -1521,7 +1419,7 @@ class QrViewportBrowserTest(unittest.TestCase):
         # 公告正文里一条不换行的长段落把卡片撑破、整页冒出横向滚动条。
         access = ("() => { const g=document.querySelector('#tab-settings .settings-group[data-group=access]');"
                   " return g ? [...g.querySelectorAll('[data-setting-anchor]')].map(e=>e.dataset.settingAnchor) : null; }")
-        expected = ['setup', 'qq', 'dingtalk', 'wechat', 'chaoxing']
+        expected = ['qq', 'wechat', 'chaoxing', 'dingtalk']
         with sync_playwright() as runner:
             browser = runner.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
             context = browser.new_context(viewport={'width': 1280, 'height': 900}, reduced_motion='reduce')
@@ -1529,7 +1427,7 @@ class QrViewportBrowserTest(unittest.TestCase):
             try:
                 self._open_settings(context, page)
                 self.assertEqual(page.evaluate(access), expected)
-                # 两次重建后，消息来源保留静态卡片，推送也仍在对应分组里。
+                # 两次重建后，消息源保留静态卡片，推送也仍在对应分组里。
                 for _ in range(2):
                     page.evaluate("document.getElementById('tab-tasks-button').click()")
                     page.wait_for_timeout(300)
@@ -1538,7 +1436,7 @@ class QrViewportBrowserTest(unittest.TestCase):
                 self.assertEqual(page.evaluate(access), expected,
                                  '切两次设置页之后 QQ 接入卡片被删了')
                 self.assertEqual(page.locator('.settings-group[data-group="notify"] #push-settings').count(), 1)
-                page.locator('.settings-group[data-group="about"] #announce-list').wait_for(state='visible')
+                page.locator('.settings-group[data-group="system"] #announce-list').wait_for(state='visible')
                 wide = page.evaluate("""() => {
                     const list=document.getElementById('announce-list');
                     list.textContent='';
@@ -1567,39 +1465,31 @@ class QrViewportBrowserTest(unittest.TestCase):
 
     # —— 微信群选择区：推荐区按类别分组 + 全部群默认收起（原型 A） ——
 
-    def test_qq_setup_target_opens_visible_settings(self) -> None:
+    def test_settings_directory_qq_opens_visible_panel(self) -> None:
+        """左侧「QQ」目录项切到设置页并把 QQ 面板滚进视口，页签焦点状态一致。"""
         with sync_playwright() as runner:
             browser = runner.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
             context = browser.new_context(viewport={'width': 1280, 'height': 900}, reduced_motion='reduce')
             page = context.new_page()
-            platforms = {key: {'configured': True, 'status': 'ok', 'headline': '', 'action': None}
-                         for key in ('wechat', 'dingtalk', 'chaoxing', 'push', 'llm')}
-            platforms['qq'] = {
-                'configured': False, 'status': 'ok', 'engine_state': 'installed_not_running',
-                'headline': '引擎装好了，但没启动',
-                'action': {'kind': 'panel', 'label': '去启动引擎', 'target': 'qq', 'hint': ''},
-            }
-            page.route('**/api/setup/status', lambda route: route.fulfill(
-                status=200, content_type='application/json',
-                body=json.dumps({'ok': True, 'platforms': platforms})))
-            open_authed_page(context, page, self.base, TOKEN)
-            page.click('#announce-bell')
-            page.wait_for_selector('#announce-panel', state='visible', timeout=15000)
-            page.click('#notice-stack [data-notice-id="setup-checkup"]')
-            page.wait_for_selector('.setup-checkup-row[data-platform="qq"] .setup-checkup-act',
-                                   state='visible', timeout=15000)
-            page.click('.setup-checkup-row[data-platform="qq"] .setup-checkup-act')
-            page.wait_for_function("""() => {
-                const settings=document.getElementById('tab-settings');
-                const target=document.getElementById('connect');
-                const r=target.getBoundingClientRect();
-                return !settings.hidden && target.offsetHeight>0 && r.top>=0 && r.top<innerHeight && r.bottom>0;
-            }""", timeout=10000)
-            self.assertTrue(page.locator('#tab-tasks').is_hidden())
-            self.assertEqual(page.locator('#tab-settings-button').get_attribute('aria-selected'), 'true')
-            self.assertEqual(page.locator('#tab-tasks-button').get_attribute('aria-selected'), 'false')
-            context.close()
-            browser.close()
+            try:
+                open_authed_page(context, page, self.base, TOKEN)
+                page.click('#tab-settings-button')
+                page.wait_for_selector('#tab-settings .settings-group', state='attached', timeout=15000)
+                page.locator('.settings-subnav [data-goto="qq"]').click()
+                page.wait_for_function("""() => {
+                    const settings=document.getElementById('tab-settings');
+                    const target=document.getElementById('connect');
+                    const r=target.getBoundingClientRect();
+                    return !settings.hidden && target.offsetHeight>0 && r.top>=0 && r.top<innerHeight && r.bottom>0;
+                }""", timeout=10000)
+                self.assertTrue(page.locator('#tab-tasks').is_hidden())
+                self.assertEqual(page.locator('#tab-settings-button').get_attribute('aria-selected'), 'true')
+                self.assertEqual(page.locator('#tab-tasks-button').get_attribute('aria-selected'), 'false')
+                # 所选目录项高亮。
+                self.assertEqual(page.locator('.settings-subnav [data-goto="qq"]').get_attribute('aria-current'), 'true')
+            finally:
+                safe_close(context)
+                browser.close()
 
     def test_settings_first_line_clear_of_fixed_elements(self) -> None:
         from playwright.sync_api import expect
@@ -1647,20 +1537,18 @@ class QrViewportBrowserTest(unittest.TestCase):
                     self._open_settings(context, page)
                     expect(page.locator('#update-status')).to_contain_text(update_error)
                     page.evaluate('s=>document.documentElement.dataset.fontScale=s', scale)
-                    for scene in ('default', 'rules', 'collapse', 'search', 'notify'):
+                    for scene in ('default', 'appearance', 'search', 'push'):
                         with self.subTest(width=width, scale=scale, scene=scene):
                             if scene == 'default':
                                 page.evaluate('scrollTo(0,0)')
-                            elif scene == 'rules':
-                                page.locator('[data-setting-anchor=rules]').evaluate('e=>{for(let p=e.parentElement;p;p=p.parentElement)if(p.tagName==="DETAILS")p.open=true;e.scrollIntoView({block:"start"})}')
-                            elif scene == 'collapse':
-                                page.locator('.settings-group summary').first.click()
+                            elif scene == 'appearance':
+                                page.locator('[data-setting-anchor=appearance]').evaluate('e=>e.scrollIntoView({block:"start"})')
                             elif scene == 'search':
-                                page.locator('#settings-search').fill('规则')
+                                page.locator('#settings-search').fill('通知渠道')
                                 page.locator('#settings-search').press('Enter')
                             else:
                                 page.locator('#settings-search').fill('')
-                                page.locator('.settings-group[data-group="notify"] > summary').click()
+                                page.locator('.settings-subnav [data-goto="push"]').click()
                             page.wait_for_timeout(700)
                             result = page.evaluate(measure)
                             self.assertTrue(result['selfHit'], result)
@@ -1766,17 +1654,14 @@ class QrViewportBrowserTest(unittest.TestCase):
                       "engine_online": False}))
             self._open_settings(context, page)
             # 第 3 步「去选群」：先落到 QQ 卡里的选群入口，再打开选群弹窗（焦点在关闭按钮上）。
-            for step, target in enumerate(("host-quick", "qq-login-guide", "open-group-picker", "sync-url")):
+            for step, target in enumerate(("host-quick", "qq-login-guide", "open-group-picker")):
                 with self.subTest(step=step):
                     page.evaluate("""step => {
                         localStorage.removeItem('qq_digest_journey_hidden');
                         journeyPaused=false;
-                        ['platform-setup-wizard','update-guide','onboarding'].forEach(id=>{
-                            const e=document.getElementById(id); if(e)e.hidden=true;
-                        });
+                        const onboarding=document.getElementById('onboarding'); if(onboarding)onboarding.hidden=true;
                         const dialog=document.getElementById('group-picker-dialog'); if(dialog)dialog.hidden=true;
                         document.body.classList.remove('group-picker-open');
-                        document.querySelectorAll('.settings-group').forEach(e=>e.open=false);
                         renderJourney({ok:true});
                         document.getElementById('journey-action').dataset.step=String(step);
                     }""", step)
@@ -3834,206 +3719,27 @@ class QrViewportBrowserTest(unittest.TestCase):
             finally:
                 browser.close()
 
-    def test_tunnel_card_stop_button_requires_confirm_and_resets(self) -> None:
-        """公网访问卡「关闭公网」：两段确认（没确认不发请求）、成功后卡片回未开通态。
-
-        这是把手机上的公网入口切断的写操作：误点一次（单击）绝不能真关。
-        关闭成功后页面立刻回到未开通态，不许还挂着旧公网地址。
-        """
-        ready_payload = {"ok": True, "provider": "cloudflare", "state": "ready",
-                         "message": "公网入口已开通，手机用移动网络也能连。",
-                         "url": "https://example-node.ts.net:8443/?token=t",
-                         "auth_url": "", "retryable": False, "installed": True,
-                         "providers": {
-                             "cloudflare": {"installed": True, "state": "ready",
-                                            "message": "公网入口已开通。",
-                                            "url": "https://example-node.ts.net:8443/?token=t"},
-                             "tailscale": {"installed": False, "state": "idle", "message": "", "url": ""},
-                         },
-                         "url_changes_on_restart": True}
-        state = {"calls": 0, "stopped": False}
-
-        def idle_payload():
-            return {"ok": True, "provider": "cloudflare", "state": "idle", "message": "",
-                    "url": "", "auth_url": "", "retryable": True, "installed": True,
-                    "providers": {
-                        "cloudflare": {"installed": True, "state": "idle", "message": "", "url": ""},
-                        "tailscale": {"installed": False, "state": "idle", "message": "", "url": ""},
-                    },
-                    "url_changes_on_restart": True}
-
-        def tunnel_stub(route):
-            if route.request.method == "POST" and "/api/tunnel/stop" in route.request.url:
-                state["calls"] += 1
-                state["stopped"] = True
-                route.fulfill(status=200, content_type="application/json",
-                              body=json.dumps({"ok": True, "message": "公网入口已关闭。",
-                                               "state": "idle", "url": ""}))
-                return
-            # 关闭之后再查状态就是未开通（后端真会这么回），别让页面被旧状态又拉回「已开通」。
-            route.fulfill(status=200, content_type="application/json",
-                          body=json.dumps(idle_payload() if state["stopped"] else ready_payload))
-
+    def test_tunnel_card_is_offline_in_browser(self) -> None:
+        """公网入口卡随手机 App 暂时下线：设置页不渲染公网卡片，也不再请求公网接口。"""
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
             try:
                 context = browser.new_context(viewport={"width": 1280, "height": 900})
                 page = context.new_page()
-                page.route("**/api/tunnel/*", tunnel_stub)
+                requested = []
+                page.on("request", lambda request: requested.append(request.url)
+                        if "/api/tunnel/" in request.url else None)
                 try:
-                    open_authed_page(context, page, self.base, TOKEN)
-                    page.set_default_timeout(15000)
-                    open_settings(page)
-                    page.wait_for_selector("#tunnel-card", state="visible", timeout=15000)
-                    page.wait_for_selector("#tunnel-close", state="visible", timeout=15000)
-                    # Cloudflare 通道：地址每次重启都会变，必须是显眼的琥珀提醒。
-                    self.assertEqual(page.locator("#tunnel-provider-cloudflare").get_attribute("aria-pressed"), "true")
-                    self.assertIn("这个地址每次重启会变", page.locator("#tunnel-card").inner_text())
-                    # 第一次单击只是进入确认态：不发请求、按钮变确认文案。
-                    page.click("#tunnel-close")
-                    self.assertEqual(page.locator("#tunnel-close").inner_text(), "确认关闭？（4 秒内再点一次）")
-                    page.wait_for_timeout(300)
-                    self.assertEqual(state["calls"], 0, "没确认就发了关闭请求")
-                    # 第二次单击才是真关：请求发出、卡片回到未开通态。
-                    page.click("#tunnel-close")
-                    page.wait_for_function("() => !!document.getElementById('tunnel-start')",
-                                           timeout=8000)
-                    self.assertEqual(state["calls"], 1)
-                    card_text = page.locator("#tunnel-card").inner_text()
-                    self.assertIn("开通公网", card_text)
-                    self.assertIn("第一次会从 Cloudflare 官方 GitHub Release 下载约 55 MB", card_text)
-                    self.assertNotIn("example-node.ts.net", card_text,
-                                     "关闭后卡片还挂着旧公网地址")
-                finally:
-                    safe_close(context)
-            finally:
-                browser.close()
-
-    def test_tunnel_provider_switch_needs_second_click_when_live(self) -> None:
-        """通道胶囊：已开通时切换要先讲后果，点第二次才存 tunnel_provider。
-
-        地址正在手机上用着，静默切走会让用户以为服务坏了：第一下只提示，不发请求。
-        """
-        state = {"provider": "cloudflare", "posted": []}
-
-        def tunnel_payload():
-            live = state["provider"] == "cloudflare"
-            return {
-                "ok": True, "provider": state["provider"],
-                "state": "ready" if live else "idle", "message": "",
-                "url": "https://example-node.ts.net:8443/?token=t" if live else "",
-                "auth_url": "", "retryable": False, "installed": True,
-                "providers": {
-                    "cloudflare": {"installed": True,
-                                   "state": "ready" if live else "idle", "message": "",
-                                   "url": "https://example-node.ts.net:8443/?token=t" if live else ""},
-                    "tailscale": {"installed": False, "state": "idle", "message": "", "url": ""},
-                },
-                "url_changes_on_restart": live,
-            }
-
-        def tunnel_stub(route):
-            route.fulfill(status=200, content_type="application/json",
-                          body=json.dumps(tunnel_payload()))
-
-        def settings_stub(route):
-            if route.request.method == "POST":
-                body = json.loads(route.request.post_data or "{}")
-                state["posted"].append(body)
-                if body.get("tunnel_provider"):
-                    state["provider"] = body["tunnel_provider"]
-                route.fulfill(status=200, content_type="application/json",
-                              body=json.dumps({"ok": True, "tunnel_provider": state["provider"]}))
-                return
-            route.fallback()
-
-        with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
-            try:
-                context = browser.new_context(viewport={"width": 1280, "height": 900})
-                page = context.new_page()
-                page.route("**/api/tunnel/*", tunnel_stub)
-                page.route("**/api/settings", settings_stub)
-                try:
-                    open_authed_page(context, page, self.base, TOKEN)
-                    page.set_default_timeout(15000)
-                    open_settings(page)
-                    page.wait_for_selector("#tunnel-provider-tailscale", state="visible", timeout=15000)
-                    # 第一下只提示后果：不存设置、高亮不动。
-                    page.click("#tunnel-provider-tailscale")
-                    page.wait_for_function(
-                        "() => document.getElementById('tunnel-switch-note').textContent.includes('切换后当前公网地址会失效')",
-                        timeout=5000)
-                    self.assertEqual(state["posted"], [], "没确认就把通道切了")
+                    self._open_settings(context, page)
+                    page.wait_for_timeout(800)
                     self.assertEqual(
-                        page.locator("#tunnel-provider-cloudflare").get_attribute("aria-pressed"), "true")
-                    # 第二下才真切：只发 tunnel_provider 一个键，成功后高亮与卡片都按新通道重画。
-                    page.click("#tunnel-provider-tailscale")
-                    page.wait_for_function(
-                        "() => document.getElementById('tunnel-provider-tailscale').getAttribute('aria-pressed') === 'true'",
-                        timeout=8000)
-                    self.assertEqual(state["posted"], [{"tunnel_provider": "tailscale"}])
-                    card_text = page.locator("#tunnel-card").inner_text()
-                    self.assertIn("用 Tailscale 开通", card_text)
-                    self.assertIn("要登录一次账号", card_text)
-                finally:
-                    safe_close(context)
-            finally:
-                browser.close()
-
-    def test_cloudflare_downloading_is_busy_and_polls_until_ready(self) -> None:
-        """Cloudflare 开通中：按钮不可点、每 2 秒自动再查一次，就绪后自己出地址。
-
-        只有「开通中」才轮询：这里靠 GET 次数 >= 3 证明间隔轮询真的跑起来了
-        （首次加载 1 次 + 点开通后立即 1 次，第 3 次只能来自定时器）。
-        """
-        state = {"gets": 0, "start": None}
-
-        def tunnel_stub(route):
-            if route.request.method == "POST" and "/api/tunnel/start" in route.request.url:
-                state["start"] = json.loads(route.request.post_data or "{}")
-                route.fulfill(status=200, content_type="application/json",
-                              body=json.dumps({"ok": True, "provider": "cloudflare", "state": "downloading"}))
-                return
-            state["gets"] += 1
-            ready = state["gets"] >= 3
-            payload = {
-                "ok": True, "provider": "cloudflare",
-                "state": "ready" if ready else "downloading",
-                "message": "" if ready else "正在下载通道程序…",
-                "url": "https://abc-xyz.trycloudflare.com" if ready else "",
-                "auth_url": "", "retryable": not ready, "installed": True,
-                "providers": {
-                    "cloudflare": {"installed": True,
-                                   "state": "ready" if ready else "downloading",
-                                   "message": "" if ready else "正在下载通道程序…",
-                                   "url": "https://abc-xyz.trycloudflare.com" if ready else ""},
-                    "tailscale": {"installed": False, "state": "idle", "message": "", "url": ""},
-                },
-                "url_changes_on_restart": True,
-            }
-            route.fulfill(status=200, content_type="application/json", body=json.dumps(payload))
-
-        with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
-            try:
-                context = browser.new_context(viewport={"width": 1280, "height": 900})
-                page = context.new_page()
-                page.route("**/api/tunnel/*", tunnel_stub)
-                try:
-                    open_authed_page(context, page, self.base, TOKEN)
-                    page.set_default_timeout(15000)
-                    open_settings(page)
-                    page.wait_for_selector("#tunnel-start", state="visible", timeout=15000)
-                    self.assertTrue(page.locator("#tunnel-start").is_disabled(),
-                                    "开通中的按钮还能点")
-                    self.assertIn("正在开通…", page.locator("#tunnel-start").inner_text())
-                    self.assertIn("正在下载通道程序…", page.locator("#tunnel-card").inner_text())
-                    # 不用点任何按钮：定时器自己查到 ready，卡片换成地址。
-                    page.wait_for_selector("#tunnel-close", state="visible", timeout=15000)
-                    self.assertGreaterEqual(state["gets"], 3, "没有按 2 秒间隔继续查状态")
-                    self.assertIsNone(state["start"], "开通中不该再发开通请求")
-                    self.assertIn("这个地址每次重启会变", page.locator("#tunnel-card").inner_text())
+                        page.locator("#tunnel-card, #tunnel-start, #tunnel-close, "
+                                     "#tunnel-provider-cloudflare, #tunnel-provider-tailscale, "
+                                     "#sync-public-block").count(), 0,
+                        "公网入口卡片已下线，设置页里不该再出现")
+                    self.assertEqual(requested, [], "设置页不应再请求公网入口接口")
+                    # 通知渠道卡仍在（删公网入口不能误伤其它卡）。
+                    self.assertEqual(page.locator('.settings-group[data-group="notify"] #push-settings').count(), 1)
                 finally:
                     safe_close(context)
             finally:
@@ -4426,12 +4132,10 @@ class QrViewportBrowserTest(unittest.TestCase):
             finally:
                 browser.close()
 
-    def test_agent_hint_hierarchy_and_shared_dialog(self) -> None:
-        """提示块的层级与「什么是 agent？」共用弹窗。
+    def test_agent_hints_removed_and_settings_groups_visible(self) -> None:
+        """agent 提示与弹窗已删除；设置页三组常展开，左侧分组标题明显大于子项并有分隔线。"""
+        from playwright.sync_api import expect
 
-        用户口径：主句要大、要占主要位置，说明行更小更淡；三处共用一个原生 dialog，
-        三个入口都能打开，Esc 能关。这里在真实浏览器里量计算样式，不看源码猜。
-        """
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
             try:
@@ -4440,79 +4144,35 @@ class QrViewportBrowserTest(unittest.TestCase):
                 try:
                     self._open_settings(context, page)
                     page.wait_for_selector("#update-card", state="visible", timeout=20000)
-                    page.wait_for_selector("#update-card .agent-hint", state="visible",
-                                           timeout=20000)
-                    data = page.evaluate(
-                        "() => Array.prototype.map.call("
-                        "document.querySelectorAll('.agent-hint'), function (block) {"
-                        "  var lead = block.querySelector('.agent-hint-lead');"
-                        "  var note = block.querySelector('.agent-hint-note');"
-                        "  var ls = getComputedStyle(lead); var ns = getComputedStyle(note);"
-                        "  var bs = getComputedStyle(block);"
-                        "  return {leadText: lead.textContent.trim(), noteText: note.textContent,"
-                        "    leadSize: parseFloat(ls.fontSize), noteSize: parseFloat(ns.fontSize),"
-                        "    leadColor: ls.color, noteColor: ns.color, leadWeight: ls.fontWeight,"
-                        "    leadLine: parseFloat(ls.lineHeight), noteLine: parseFloat(ns.lineHeight),"
-                        "    bg: bs.backgroundColor, borderLeft: bs.borderLeftWidth,"
-                        "    padTop: bs.paddingTop, padLeft: bs.paddingLeft,"
-                        "    links: block.querySelectorAll('.agent-hint-note a').length,"
-                        "    buttons: block.querySelectorAll('.agent-hint-open').length};"
-                        "})")
-                    self.assertEqual(len(data), 3, "全页应恰好三块提示")
-                    for item in data:
-                        self.assertGreater(item["leadSize"], item["noteSize"],
-                                           "主句字号必须大于说明行：%r" % item)
-                        self.assertGreaterEqual(item["leadSize"], 15.0,
-                                                "主句是最大的一档，别退回小字：%r" % item)
-                        self.assertGreaterEqual(item["noteSize"], 13.0,
-                                                "说明行不再是小字：%r" % item)
-                        self.assertEqual(item["leadWeight"], "500")
-                        self.assertNotEqual(item["leadColor"], item["noteColor"],
-                                            "主句要比说明行更实（颜色不同）")
-                        self.assertEqual(item["bg"], "rgb(246, 236, 210)",
-                                         "浅底提示块：%r" % item["bg"])
-                        self.assertEqual(item["borderLeft"], "2px")
-                        self.assertEqual(item["padTop"], "8px")
-                        self.assertEqual(item["padLeft"], "10px")
-                        self.assertEqual(item["links"], 1, "说明行要有「项目地址」入口")
-                        self.assertEqual(item["buttons"], 1, "说明行要有「什么是 agent？」入口")
-                    leads = [item["leadText"] for item in data]
-                    self.assertEqual(leads.count("建议让 agent 来装"), 2)
-                    self.assertEqual(leads.count("建议让 agent 来更新"), 1)
-                    for item in data:
-                        self.assertIn("项目地址", item["noteText"])
-                        self.assertIn("什么是 agent？", item["noteText"])
-
-                    # 三块内都是同一个 dialog，不是每处各弹一个。
-                    self.assertEqual(page.evaluate(
-                        "() => document.querySelectorAll('dialog#agent-help-dialog').length"), 1)
-                    self.assertEqual(page.evaluate(
-                        "() => document.querySelectorAll('.agent-hint-open').length"), 3)
-
-                    # 每个入口都能打开；Esc 能关；焦点落在 dialog 里。
-                    for index in range(3):
-                        page.evaluate(
-                            "(i) => document.querySelectorAll('.agent-hint-open')[i].click()",
-                            index)
-                        page.wait_for_selector("#agent-help-dialog[open]", timeout=10000)
-                        dialog_text = page.eval_on_selector(
-                            "#agent-help-dialog", "el => el.textContent || ''")
-                        self.assertIn("agent 是什么", dialog_text)
-                        self.assertIn("Trae", dialog_text)
-                        self.assertIn("WorkBuddy", dialog_text)
-                        self.assertTrue(page.evaluate(
-                            "() => document.getElementById('agent-help-dialog')"
-                            ".contains(document.activeElement)"),
-                            "打开后焦点要落在 dialog 里")
-                        page.keyboard.press("Escape")
-                        page.wait_for_function("() => !document.getElementById('agent-help-dialog').open", timeout=10000)
-
-                    # 「知道了」也能关。
-                    page.evaluate(
-                        "() => document.querySelector('.agent-hint-open').click()")
-                    page.wait_for_selector("#agent-help-dialog[open]", timeout=10000)
-                    page.click("#agent-help-dialog .agent-help-actions button")
-                    page.wait_for_function("() => !document.getElementById('agent-help-dialog').open", timeout=10000)
+                    self.assertEqual(
+                        page.locator(".agent-hint, #agent-help-dialog, dialog#agent-help-dialog").count(), 0,
+                        "agent 提示块与「什么是 agent」弹窗应已删除")
+                    expect(page.locator("#tab-settings .settings-group")).to_have_count(3)
+                    expect(page.locator("#tab-settings details.settings-group")).to_have_count(0)
+                    heads = page.locator("#tab-settings .settings-group-heading")
+                    self.assertEqual(heads.all_inner_texts(), ["消息源", "整理与提醒", "设置"])
+                    quick = page.locator(".quick-settings [data-quick-goto]").evaluate_all(
+                        "els => els.map(e => e.dataset.quickGoto)")
+                    self.assertEqual(quick, ["qq", "wechat", "health"])
+                    hierarchy = page.evaluate("""() => {
+                        const grp = document.querySelector('.settings-subnav .grp');
+                        const btn = document.querySelector('.settings-subnav [data-goto="qq"]');
+                        const group = document.querySelector('.settings-subnav [data-settings-group]');
+                        const nav = document.querySelector('.settings-subnav [data-settings-group] nav');
+                        const gs = getComputedStyle(grp), bs = getComputedStyle(btn);
+                        const ns = getComputedStyle(nav), gps = getComputedStyle(group);
+                        return {grpSize: parseFloat(gs.fontSize), btnSize: parseFloat(bs.fontSize),
+                                grpWeight: parseInt(gs.fontWeight, 10), btnWeight: parseInt(bs.fontWeight, 10),
+                                borderTop: gps.borderTopWidth, borderLeft: ns.borderLeftWidth,
+                                marginLeft: parseFloat(ns.marginLeft), padLeft: parseFloat(ns.paddingLeft)};
+                    }""")
+                    self.assertGreater(hierarchy["grpSize"], hierarchy["btnSize"],
+                                       "分组标题字号必须大于子项：%r" % hierarchy)
+                    self.assertGreater(hierarchy["grpWeight"], hierarchy["btnWeight"], hierarchy)
+                    self.assertEqual(hierarchy["borderTop"], "1px", hierarchy)
+                    self.assertEqual(hierarchy["borderLeft"], "2px", hierarchy)
+                    self.assertGreater(hierarchy["marginLeft"], 0, hierarchy)
+                    self.assertGreater(hierarchy["padLeft"], 0, hierarchy)
                 finally:
                     safe_close(context)
             finally:

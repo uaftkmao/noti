@@ -78,7 +78,6 @@ key 格式错误返回 `400 {"ok": false, "error": "Idempotency-Key 格式无效
 | `GET` | `/health` | **公开** | — | 同上 |
 | `GET` | `/api/announcements` | 需要 | `refresh=1\|true\|yes` | `{ok, items[], current_version, checked_at, checking, from_cache, error}` |
 | `GET` | `/api/notices` | 需要 | — | `{items[], error?}`（推送记录） |
-| `GET` | `/api/community/counts` | 需要 | — | `{ok, counts}`（读不到的项是 `null`） |
 | `GET` | `/api/config/audit` | 需要 | — | `{ok, items[]}`（只报已生效的值，不重复探测） |
 | `GET` | `/api/insights` | 需要 | `days`（1–365，默认 30） | `{stats, insights}` |
 
@@ -87,7 +86,6 @@ key 格式错误返回 `400 {"ok": false, "error": "Idempotency-Key 格式无效
 - **`/api/overview` 是通道判定的唯一来源**：设置页、服务自检、合并向导都读它，三处的结果因此一致。它不自己探测：自检已经算过的通道状态会挂在 `self._precomputed_status` 上被复用（`webapp.py:2047`），避免一次请求里把同一批外部探测跑两遍。
 - **`/api/health` 会真查库**（`SELECT 1`），进程活着但库读不了时回 503（`webapp.py:2468`）。它只回粗粒度状态，不暴露路径、令牌、群 ID——这是公网可达的接口。`receivers` 里 `idle`（一次都没跑过）算 `unknown`，不给绿点。
 - **`/api/selfcheck` 是单飞的**：同一时刻只算一遍，并发来的第二次等第一次算完复用结果（`webapp.py:2837`），最多等 `SELFCHECK_WAIT_SECONDS = 30` 秒。复用命中时 `cached: true`。
-- `/api/community/counts` 在开关打开时**顺手起一个后台线程**上报「今日打开」，页面不等它（`webapp.py:2575`）。开关是 `NOTICEHUB_COMMUNITY_TELEMETRY`（默认 `0`）。
 
 ```powershell
 curl.exe -s "http://127.0.0.1:8766/api/overview?token=<token>"
@@ -98,7 +96,6 @@ curl.exe -s "http://127.0.0.1:8766/api/health"                    # 免鉴权
 curl.exe -s "http://127.0.0.1:8766/health"
 curl.exe -s "http://127.0.0.1:8766/api/announcements?refresh=1&token=<token>"
 curl.exe -s "http://127.0.0.1:8766/api/notices?token=<token>"
-curl.exe -s "http://127.0.0.1:8766/api/community/counts?token=<token>"
 curl.exe -s "http://127.0.0.1:8766/api/config/audit?token=<token>"
 curl.exe -s "http://127.0.0.1:8766/api/insights?days=7&token=<token>"
 ```
@@ -387,7 +384,7 @@ curl.exe -s "http://127.0.0.1:8766/api/app/qr.png?base=http%3A%2F%2F192.168.1.5%
 
 | 方法 | 路径 | 鉴权 | 参数 | 返回 |
 |---|---|---|---|---|
-| `GET` | `/api/settings` | 需要 | — | 托管偏好 + 各通道开关/白名单/别名/间隔 + `chaoxing_status` + `lab_*` + `community_telemetry` |
+| `GET` | `/api/settings` | 需要 | — | 托管偏好 + 各通道开关/白名单/别名/间隔 + `chaoxing_status` + `lab_*` |
 | `POST` | `/api/settings` | 需要 | 见下方「按组单独保存」 | `{ok, …}`；分组混在一起回 400 |
 | `POST` | `/api/settings/test-llm` | 需要 | —（用当前配置） | `{ok, model, reply, seconds}` 或 `{ok:false, error, model, endpoint}` |
 | `POST` | `/api/settings/test-push` | 需要 | —（用当前配置） | `{ok, results[]}` |
@@ -401,14 +398,13 @@ curl.exe -s "http://127.0.0.1:8766/api/app/qr.png?base=http%3A%2F%2F192.168.1.5%
 |---|---|
 | 托管 | `quit_qq`、`restore_qq`、`quit_restore_qq`、`auto_on_start`、`autostart` |
 | 回溯 | `catchup_enabled`、`catchup_hours` |
-| 推送通道 | `wxpusher_app_token`、`wxpusher_uids`、`wxpusher_topic_ids`、`serverchan_keys`、`pushplus_tokens`、`webhook_urls`（逐个含义见 18.2） |
+| 通知渠道 | `wxpusher_app_token`、`wxpusher_uids`、`wxpusher_topic_ids`、`serverchan_keys`、`pushplus_tokens`、`webhook_urls`（逐个含义见 18.2） |
 | AI 接入 | `llm_provider`、`llm_api_key`、`llm_model`、`llm_endpoint` |
 | 学习通 | `chaoxing_enabled`、`chaoxing_cookie`、`chaoxing_group_whitelist`、`chaoxing_clear_cookie` |
 | 钉钉 | `dingtalk_enabled`、`dingtalk_group_whitelist` |
 | 微信 | `wechat_enabled`、`wechat_group_whitelist`、`wechat_group_aliases`、`wechat_scan_interval_seconds`、`wechat_key`、`wechat_dir` |
 | 引擎 | 无（安装目录由 `NOTICEHUB_SNOWLUMA_HOME` 决定） |
 | 自动整理规则 | `lab_rules` |
-| 社区在线数 | `community_telemetry` |
 | 更新通道 | `update_channel` |
 
 行为要点：
@@ -544,9 +540,9 @@ F:\notice-hub\qq-live-digest.exe --env F:\notice-hub\.env run
 
 ## 18. 配置项
 
-**共 108 个环境变量**：103 个 `NOTICEHUB_*` + 5 个不带前缀的推送通道键（第三方名字，见 18.1）。
+**共 107 个环境变量**：102 个 `NOTICEHUB_*` + 5 个不带前缀的通知渠道键（第三方名字，见 18.1）。
 
-103 个 `NOTICEHUB_*` 里，98 个在 `noticehub/bootstrap/settings.py` 的 `env_value(...)` 里读，5 个在别处按需读（`NOTICEHUB_SNOWLUMA_HOME`、`NOTICEHUB_QQ_EXE`、`NOTICEHUB_HOST_ACTIONS`、`NOTICEHUB_UPDATE_MIRROR`、`NOTICEHUB_CHAOXING_BASE`）。
+102 个 `NOTICEHUB_*` 里，97 个在 `noticehub/bootstrap/settings.py` 的 `env_value(...)` 里读，5 个在别处按需读（`NOTICEHUB_SNOWLUMA_HOME`、`NOTICEHUB_QQ_EXE`、`NOTICEHUB_HOST_ACTIONS`、`NOTICEHUB_UPDATE_MIRROR`、`NOTICEHUB_CHAOXING_BASE`）。
 
 「改完要不要重启」这一列：
 
@@ -595,7 +591,7 @@ F:\notice-hub\qq-live-digest.exe --env F:\notice-hub\.env run
 | `NOTICEHUB_CHAOXING_GROUP_WHITELIST` | 列表 | 空 | 学习通课程/群白名单 | 保存即生效 |
 | `NOTICEHUB_CHAOXING_SCAN_INTERVAL_SECONDS` | int | `1800` | 学习通同步间隔（最小 1800） | 保存即生效 |
 | `NOTICEHUB_CHAOXING_BASE` | 字符串 | 不设（用内置主机名） | 覆盖学习通接口基地址；设成 `off`/空串之外的值必须带 `http(s)://` 且非空，否则启动时报错 | 要重启 |
-| `NOTICEHUB_LLM` | bool | `1` | 启用 AI 精炼 | 保存即生效 |
+| `NOTICEHUB_LLM` | bool | `0` | 启用 AI 精炼（AI 摘要暂时下线，默认关闭；见 [更新展望](../outlook.md)） | 保存即生效 |
 | `NOTICEHUB_LLM_BACKEND` | 字符串 | `auto` | 提取后端：`auto` / `ollama` / `openai` / `codebuddy` | 保存即生效 |
 | `NOTICEHUB_LLM_API_KEY` | 字符串 | 空（兼容 `DASHSCOPE_API_KEY`） | OpenAI 兼容厂商的 key | 保存即生效 |
 | `NOTICEHUB_LLM_ENDPOINT` | 字符串 | `https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions` | 精炼接口地址 | 保存即生效 |
@@ -651,7 +647,6 @@ F:\notice-hub\qq-live-digest.exe --env F:\notice-hub\.env run
 | `NOTICEHUB_AUTOSTART` | bool | `0` | 开机自动启动（只写当前用户启动项） | 保存即生效 |
 | `NOTICEHUB_HOST_ACTIONS` | 字符串 | 空（=允许） | 设成 `off`/`0`/`false`/`no` 时禁用所有「会改本机网络/系统」的写操作（403）；另有 `NH_TEST_MODE` 同效 | 要重启 |
 | `NOTICEHUB_LAB_RULES` | bool | `1` | 自动整理规则总开关（关掉后规则三个接口回 403） | 保存即生效 |
-| `NOTICEHUB_COMMUNITY_TELEMETRY` | bool | `0` | 社区在线数上报 | 保存即生效 |
 | `NOTICEHUB_UPDATE_CHANNEL` | 字符串 | 空（按 `APP_CHANNEL`） | 更新通道：`stable` / `beta`；其它值当未设置 | 保存即生效 |
 | `NOTICEHUB_UPDATE_MIRROR` | 字符串 | 空 | 更新镜像仓库，格式 `owner/repo`（另有旧名 `QQ_DIGEST_UPDATE_MIRROR`） | 保存即生效 |
 | `NOTICEHUB_SELF_QQ` | 字符串 | 空 | 自己的 QQ 号（判断是否 @ 到自己） | 保存即生效 |
@@ -669,13 +664,13 @@ F:\notice-hub\qq-live-digest.exe --env F:\notice-hub\.env run
 | `PUSHPLUS_TOKENS` | PushPlus 推送（见 18.2） |
 | `DASHSCOPE_API_KEY` | 旧版 LLM key（`NOTICEHUB_LLM_API_KEY` 为空时回退） |
 
-### 18.2 推送通道的六个键（设置页可改）
+### 18.2 通知渠道的六个键（设置页可改）
 
-设置页「提醒怎么送到手机」保存的就是这一组。代码里的常量叫 `_PUSH_SETTING_ENV_KEYS`（`noticehub/settings_api.py:61`），六项一一对应：
+设置页「通知渠道」保存的就是这一组。代码里的常量叫 `_PUSH_SETTING_ENV_KEYS`（`noticehub/settings_api.py:61`），六项一一对应：
 
 | 环境变量 | 请求体字段 | 类型 | 默认值 | 含义 | 网页可改 |
 |---|---|---|---|---|---|
-| `WXPUSHER_APP_TOKEN` | `wxpusher_app_token` | 字符串（**只能一个**） | 空 | WxPusher 应用 token，微信接收 | ✅ 设置 →「提醒怎么送到手机」 |
+| `WXPUSHER_APP_TOKEN` | `wxpusher_app_token` | 字符串（**只能一个**） | 空 | WxPusher 应用凭证，微信接收 | ✅ 设置 → 整理与提醒 → 通知渠道 |
 | `WXPUSHER_UIDS` | `wxpusher_uids` | 列表（逗号分隔） | 空 | WxPusher 关注者 UID，指定发给哪些人 | ✅ 同上 |
 | `WXPUSHER_TOPIC_IDS` | `wxpusher_topic_ids` | 整数列表 | 空 | WxPusher 主题 ID，**只能是正整数** | ✅ 同上 |
 | `SERVERCHAN_KEYS` | `serverchan_keys` | 列表 | 空 | Server酱 SendKey，微信接收 | ✅ 同上 |
@@ -684,7 +679,7 @@ F:\notice-hub\qq-live-digest.exe --env F:\notice-hub\.env run
 
 规则（`settings_api.py:94`）：
 
-- 这六个一起构成「推送通道」这一组。请求体里带其中任意一个，就按这一组处理；和别的组混着提交会被拒（400「推送通道设置请单独保存」）。
+- 这六个一起构成「通知渠道」这一组。请求体里带其中任意一个，就按这一组处理；和别的组混着提交会被拒（400「通知渠道设置请单独保存」）。
 - **任何一项非法整体拒绝，不做部分写入**。校验规则：App Token 不能填多个（逗号/空格分隔会被当成两个）；Topic ID 只能是正整数；Webhook 必须以 `http://` 或 `https://` 开头。
 - 保存后写 `.env` 并热更新内存里的 `Settings`，不用重启。
 - 页面回显是脱敏的：只给「配了几个」和每项尾 4 位（`_mask_push_secret`），不回明文。
@@ -706,21 +701,21 @@ F:\notice-hub\qq-live-digest.exe --env F:\notice-hub\.env run
 # 路由条数：期望 62 42 1 1
 .\.venv\Scripts\python.exe -X utf8 -c "import noticehub.routes as r; print(len(r.GET_ROUTES), len(r.POST_ROUTES), len(r.GET_PATTERN_ROUTES), len(r.POST_PATTERN_ROUTES))"
 
-# NOTICEHUB_ 变量数：期望 98
+# settings.py 里 env_value 的名字数：期望 128（含旧版兼容名和第三方键）
 .\.venv\Scripts\python.exe -X utf8 -c "import ast,io;t=ast.parse(io.open('noticehub/bootstrap/settings.py',encoding='utf-8').read());print(len({n.args[1].value for n in ast.walk(t) if isinstance(n,ast.Call) and isinstance(n.func,ast.Name) and n.func.id=='env_value' and len(n.args)>1 and isinstance(n.args[1],ast.Constant)}))"
 ```
 
-第二个命令数出来是 98；剩下 5 个（`SNOWLUMA_HOME`、`QQ_EXE`、`HOST_ACTIONS`、`UPDATE_MIRROR`、`CHAOXING_BASE`）不在 `settings.py` 里，按需在各自模块读（98 + 5 = 103 个 `NOTICEHUB_*`）：
+第二个命令数出来是 128；另有 5 个（`SNOWLUMA_HOME`、`QQ_EXE`、`HOST_ACTIONS`、`UPDATE_MIRROR`、`CHAOXING_BASE`）不在 `settings.py` 里，按需在各自模块读：
 
 ```powershell
 Select-String -Path noticehub\*.py -Pattern 'NOTICEHUB_(SNOWLUMA_HOME|QQ_EXE|HOST_ACTIONS|UPDATE_MIRROR|CHAOXING_BASE)' -Encoding UTF8 |
   ForEach-Object { $_.Line.Trim() } | Sort-Object -Unique
 ```
 
-再数不带前缀的推送键（期望 5 个）：103 + 5 = **108**：
+再数不带前缀的通知渠道键（期望 5 个）：102 + 5 = **107**：
 
 ```powershell
-# 打印推送通道的 6 个键（其中 5 个不带 NOTICEHUB_ 前缀）
+# 打印通知渠道的 6 个键（其中 5 个不带 NOTICEHUB_ 前缀）
 .\.venv\Scripts\python.exe -X utf8 -c "from noticehub.settings_api import _PUSH_SETTING_ENV_KEYS as k; [print(v) for v in k.values()]"
 ```
 

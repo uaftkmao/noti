@@ -110,13 +110,13 @@ class Beta11PageBehaviourTests(unittest.TestCase):
         self.assertIn('"noticehub/web_static"', text)
 
     def test_host_write_calls_send_confirm(self) -> None:
-        """页面点这两个按钮会真改本机：请求必须带 confirm:true，否则后端会 400。
+        """放行防火墙会真改本机：请求必须带 confirm:true，否则后端会 400。
 
-        这两段已搬进 js/pair.js，所以读合并源。
+        这段在 js/pair.js 里，所以读合并源；公网入口卡片已随手机 App 暂时下线，设置页不再发开通请求。
         """
         self.assertIn("body: JSON.stringify({confirm: true})", PAGE_SOURCE)
-        self.assertIn("api('/api/tunnel/start'", PAGE_SOURCE)
         self.assertIn("api('/api/firewall/allow'", PAGE_SOURCE)
+        self.assertNotIn("api('/api/tunnel/start'", PAGE_SOURCE)
 
 
 class SetupGuidanceTests(unittest.TestCase):
@@ -184,14 +184,32 @@ class SetupGuidanceTests(unittest.TestCase):
         # 拉取失败也要刷状态行，否则「未找到数据目录」的引导不会出现。
         self.assertIn("if (config.after) config.after();", PAGE_SOURCE)
 
-    def test_calendar_prefers_public_address_and_offers_tunnel(self) -> None:
-        self.assertIn("function primaryAddress(calendars)", PAGE_SOURCE)
-        self.assertIn("item.kind === 'public'", PAGE_SOURCE)  # 不靠后端返回顺序
-        self.assertIn("公网地址 · 手机流量可用", PAGE_SOURCE)
-        self.assertIn("手机切到流量就收不到更新", PAGE_SOURCE)  # 只有局域网时说清后果
-        self.assertIn('id="sync-public-open"', PAGE_SOURCE)
-        self.assertIn("api('/api/tunnel/start'", PAGE_SOURCE)  # 复用既有开通链路
-        self.assertIn("body: JSON.stringify({confirm: true})", PAGE_SOURCE)
+    def test_offline_cards_are_gone_from_the_settings_page(self) -> None:
+        """日历订阅、手机 App、首次配置、AI 摘要、社区在线数已从设置页下线，页面源码里不能再有它们的入口。"""
+        for gone in (
+            "function primaryAddress(calendars)",
+            "公网地址 · 手机流量可用",
+            "手机切到流量就收不到更新",
+            'id="sync-public-open"',
+            "api('/api/tunnel/start'",
+            'id="platform-setup-wizard"',
+            'id="update-guide"',
+            'id="agent-help-dialog"',
+            'id="agent-hint"',
+            "setupAgentHelp",
+            "agent-help",
+            'id="rail-show-qr"',
+            'id="rail-community"',
+            "community/counts",
+            "setupSyncCard",
+            "syncBox",
+            "llmPanel",
+        ):
+            self.assertNotIn(gone, PAGE_SOURCE, gone)
+        # 下线后仍保留的入口：通知渠道、QQ 选群、学习通登录页。
+        self.assertIn('id="push-settings"', PAGE_SOURCE)
+        self.assertIn('id="open-group-picker"', PAGE_SOURCE)
+        self.assertIn("https://i.chaoxing.com/", PAGE_SOURCE)
 
     def test_history_group_ticks_survive_rerender(self) -> None:
         """切回回溯标签会重拉群列表并重绘：群集合没变时要沿用用户勾选，不能冲回默认。"""
@@ -215,7 +233,7 @@ class SetupGuidanceTests(unittest.TestCase):
         ):
             self.assertIn(pair, PAGE_SOURCE)
         self.assertIn("function pushChannelName(id)", PAGE_SOURCE)
-        self.assertIn("还没设置 · 去设置里加一个推送通道", PAGE_SOURCE)
+        self.assertIn("还没设置 · 在上面选一个渠道填好密钥", PAGE_SOURCE)
 
 
 _RACE_HARNESS_JS = r"""
@@ -383,7 +401,9 @@ class SettingsLoadRaceTests(unittest.TestCase):
         self.assertEqual(row.get("count"), 1, "旧名字那张服务端卡要被挡住")
 
     def test_wiring_in_settings_source(self) -> None:
-        self.assertIn("loadRulesKeepingEdits({", self.settings)
+        # 规则编辑卡已从设置页下线，挂载点不应再调用；纯函数保留给内置规则分支与上面的竞态 harness。
+        self.assertIn("function loadRulesKeepingEdits(deps){", self.settings)
+        self.assertNotIn("loadRulesKeepingEdits({", self.settings)
         # 群选择区改成两条通道共用一套渲染后，收勾选/别名的入口只剩这一处；
         # 两条通道各自的 render 必须都转给它，否则切到另一条通道拉群时旧勾选会丢。
         self.assertIn(
@@ -392,11 +412,8 @@ class SettingsLoadRaceTests(unittest.TestCase):
         )
         self.assertIn("renderGroupPicker('wechat',payload)", self.settings)
         self.assertIn("renderGroupPicker('dingtalk',payload)", self.settings)
-        # 前缀填充不能反过来清掉用户正往里粘的内容
-        self.assertIn("if (document.activeElement !== key) key.value = '';", self.settings)
-        # 日历订阅地址：用户手改过的地址不能被静默刷新覆盖（要换回自动地址得点「换一个地址」）
-        self.assertIn("input.dataset.edited = '1';", self.settings)
-        self.assertIn("if (input.dataset.edited !== '1') {", self.settings)
+        # 已下线的日历地址手改逻辑不再留在设置脚本里
+        self.assertNotIn("input.dataset.edited", self.settings)
 
 
 if __name__ == "__main__":

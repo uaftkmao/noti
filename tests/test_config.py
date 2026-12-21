@@ -337,7 +337,7 @@ class ConfigTest(unittest.TestCase):
     def test_problems_report_missing_credentials(self) -> None:
         joined = "\n".join(Settings().problems())
         self.assertIn("QQ_BOT_APPID", joined)
-        self.assertIn("推送通道", joined)
+        self.assertIn("通知渠道", joined)
 
     def test_describe_masks_secrets(self) -> None:
         described = Settings(
@@ -369,13 +369,14 @@ class ConfigTest(unittest.TestCase):
         self.assertTrue(daytime.in_quiet_hours(dt.datetime(2026, 10, 6, 13, 30)))
         self.assertFalse(daytime.in_quiet_hours(dt.datetime(2026, 10, 6, 14, 0)))
 
-    def test_community_telemetry_defaults_off_and_parses_env(self) -> None:
-        self.assertFalse(Settings().community_telemetry)
-        self.assertFalse(Settings.from_env(env={}).community_telemetry)
-        self.assertTrue(Settings.from_env(env={"QQ_DIGEST_COMMUNITY_TELEMETRY": "1"}).community_telemetry)
-        self.assertFalse(Settings.from_env(env={"QQ_DIGEST_COMMUNITY_TELEMETRY": "0"}).community_telemetry)
-        # describe() 只报布尔，绝不带出任何密钥。
-        self.assertIs(Settings.from_env(env={}).describe()["community_telemetry"], False)
+    def test_community_telemetry_is_gone(self) -> None:
+        """社区在线数已下线：配置对象里不再有这个字段，describe() 也不再回它。"""
+        self.assertFalse(hasattr(Settings(), "community_telemetry"))
+        self.assertFalse(hasattr(Settings.from_env(env={}), "community_telemetry"))
+        self.assertNotIn("community_telemetry", Settings.from_env(env={}).describe())
+        # 旧环境变量不再被读取，也不会报错。
+        legacy = Settings.from_env(env={"NOTICEHUB_COMMUNITY_TELEMETRY": "1", "QQ_DIGEST_COMMUNITY_TELEMETRY": "1"})
+        self.assertFalse(hasattr(legacy, "community_telemetry"))
 
     def test_floatball_defaults_off_and_parses_env(self) -> None:
         """桌面浮球默认关闭，只有显式打开才出现；新前缀优先、旧前缀仍可读。"""
@@ -389,23 +390,6 @@ class ConfigTest(unittest.TestCase):
         self.assertTrue(Settings.from_env(env={"QQ_DIGEST_FLOATBALL_ENABLED": "1"}).floatball_enabled)
         # 新旧两个键都在时，新键说了算。
         self.assertFalse(Settings.from_env(env={"NOTICEHUB_FLOATBALL_ENABLED": "0", "QQ_DIGEST_FLOATBALL_ENABLED": "1"}).floatball_enabled)
-
-    def test_community_telemetry_save_path_writes_env_and_hot_updates(self) -> None:
-        from noticehub.settings_api import SettingsPostMixin
-
-        with _env_file("KEEP=yes\n") as (tmp, env_path):
-            settings = Settings(env_file=env_path, community_telemetry=False)
-            host = _RecordingHost(settings)
-
-            SettingsPostMixin._save_telemetry_settings(host, {"community_telemetry": True})
-            self.assertEqual(host.payload["status"], 200)
-            self.assertTrue(settings.community_telemetry)
-            self.assertIn("NOTICEHUB_COMMUNITY_TELEMETRY=1", env_path.read_text(encoding="utf-8"))
-            self.assertIn("KEEP=yes", env_path.read_text(encoding="utf-8"))
-
-            # 传字符串 "1" 不算布尔，必须当场拒绝而不是悄悄当 true。
-            with self.assertRaises(ValueError):
-                SettingsPostMixin._save_telemetry_settings(host, {"community_telemetry": "1"})
 
     def test_new_env_prefix_wins_over_legacy(self) -> None:
         """新名 NOTICEHUB_* 优先：两个都写且值不同时，以新名为准。"""

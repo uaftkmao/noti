@@ -66,12 +66,12 @@ class SelfcheckTests(unittest.TestCase):
     def test_push_row_without_channels_says_what_to_configure_and_where(self):
         item = feature_items(self.settings(), push_channels=[])[7]
         self.assertEqual((item["key"], item["state"]), ("push", "warn"))
-        # 不再只说「未配置」：说清缺什么（没有通道、登录 QQ 不算）与去哪配（设置 → 提醒怎么送到手机）。
-        self.assertIn("通道", item["value"])
-        self.assertEqual(item["value"], "没有推送通道")
+        # 不再只说「未配置」：说清缺什么（没有通知渠道、登录 QQ 不算）与去哪配（设置 → 通知渠道）。
+        self.assertIn("渠道", item["value"])
+        self.assertEqual(item["value"], "没有通知渠道")
         self.assertIn("只登录 QQ 不算", item["hint"])
-        self.assertIn("提醒怎么送到手机", item["hint"])
-        for name in ("企业微信机器人", "Server酱", "WxPusher", "PushPlus", "回调地址"):
+        self.assertIn("设置 → 通知渠道", item["hint"])
+        for name in ("企业微信机器人", "Server酱", "WxPusher", "PushPlus", "机器人地址"):
             self.assertIn(name, item["hint"])
 
     def test_push_row_with_channels_names_them(self):

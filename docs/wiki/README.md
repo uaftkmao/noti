@@ -17,6 +17,7 @@
 ## 专题
 
 - [配置](config.md)
+- [更新展望](outlook.md)
 - [Linux 部署](guides/linux.md)
 - [SnowLuma 引擎接入](guides/snowluma-setup.md)
 - [安卓 App](guides/android-app.md)
@@ -34,7 +35,7 @@
 - QQ 使用第三方 SnowLuma 运行时，账号可能触发平台风控，建议使用小号。
 - 微信本机数据库读取需要从进程内存取得密钥，也存在平台风控风险，默认关闭。
 - 电脑关闭时不能实时接收；历史补采能力取决于具体来源。
-- 配置模型、推送或公网通道后，对应内容会发给用户选择的第三方。
+- 配置通知渠道后，对应内容会发给用户选择的服务商。
 - Linux 能运行核心服务，但没有 Windows 托盘和 Windows 本机来源；macOS 尚未适配。
 
 ## 数据位置

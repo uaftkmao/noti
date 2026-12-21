@@ -112,27 +112,6 @@ check('service_time_formatted', (failed) => {
   });
 });
 
-// ---- B3 主地址选择 ----
-const addr = bind(settings, ['primaryAddress']);
-check('primary_address_prefers_backend_primary', (failed) => {
-  const picked = addr.primaryAddress([
-    {url: 'http://192.168.1.2:8766/calendar.ics', kind: 'lan'},
-    {url: 'http://100.78.12.25:8766/calendar.ics', kind: 'lan', primary: true},
-  ]);
-  if (!picked || picked.url.indexOf('100.78.12.25') < 0) failed.push('没用 primary：' + JSON.stringify(picked));
-});
-check('primary_address_falls_back_to_public_then_first', (failed) => {
-  const publicPick = addr.primaryAddress([
-    {url: 'http://a/calendar.ics', kind: 'lan'},
-    {url: 'https://pub.example/calendar.ics', kind: 'public'},
-  ]);
-  if (!publicPick || publicPick.kind !== 'public') failed.push('没退回公网：' + JSON.stringify(publicPick));
-  const first = addr.primaryAddress([{url: 'http://only/calendar.ics', kind: 'lan'}]);
-  if (!first || first.url.indexOf('only') < 0) failed.push('没退回第一条');
-  if (addr.primaryAddress([]) !== null) failed.push('空列表应为 null');
-  if (addr.primaryAddress(null) !== null) failed.push('null 应为 null');
-});
-
 // ---- B6 更新通道单选 ----
 check('update_channel_selection', (failed) => {
   const radios = [{value: 'stable', checked: false}, {value: 'beta', checked: false}];
@@ -146,20 +125,6 @@ check('update_channel_selection', (failed) => {
   select('');
   if (radios[0].checked || radios[1].checked) failed.push('未知通道应两个都不选');
   if (select('nightly') !== '') failed.push('未知通道应归一成空串');
-});
-
-// ---- B4 平台磁贴点击 ----
-const tile = bind(page, ['togglePlatformTile']);
-check('platform_tile_toggles_and_dispatches_change', (failed) => {
-  const events = [];
-  const box = {checked: false, dispatchEvent(event) { events.push(event.type); return true; }};
-  const fakeTile = {querySelector() { return box; }};
-  const first = tile.togglePlatformTile(fakeTile);
-  if (first !== true || box.checked !== true) failed.push('第一次没选中');
-  const second = tile.togglePlatformTile(fakeTile);
-  if (second !== false || box.checked !== false) failed.push('第二次没取消');
-  if (events.length !== 2 || events[0] !== 'change') failed.push('没有每次都补发 change：' + JSON.stringify(events));
-  if (tile.togglePlatformTile(null) !== null) failed.push('没有磁贴时应返回 null');
 });
 
 // ---- B1 URL 令牌与会话 Cookie ----
@@ -299,17 +264,8 @@ class UxFixBehaviourTest(unittest.TestCase):
     def test_service_time_formatted(self) -> None:
         self._check("service_time_formatted")
 
-    def test_primary_address_prefers_primary(self) -> None:
-        self._check("primary_address_prefers_backend_primary")
-
-    def test_primary_address_fallbacks(self) -> None:
-        self._check("primary_address_falls_back_to_public_then_first")
-
     def test_update_channel_selection(self) -> None:
         self._check("update_channel_selection")
-
-    def test_platform_tile_toggles(self) -> None:
-        self._check("platform_tile_toggles_and_dispatches_change")
 
     def test_token_exchange_success(self) -> None:
         self._check("token_exchange_success_strips_and_reloads")
@@ -347,11 +303,14 @@ class UxFixWiringTest(unittest.TestCase):
         self.assertNotIn("panel.addEventListener('keydown'", self.announce)
         self.assertIn("event.key === 'Escape'", self.announce)
 
-    def test_sync_choices_are_collapsed_details(self) -> None:
-        self.assertIn("details.className = 'sync-alt-details'", self.settings)
-        self.assertIn("'换一个地址（' + others.length + ' 个）'", self.settings)
-        self.assertIn(".sync-alt-details{", self.page)
-        self.assertIn("renderPublicNote(item)", self.settings)
+    def test_offline_sync_ui_is_not_wired_into_settings(self) -> None:
+        """日历订阅、公网入口、平台磁贴下线后，脚本和页面里不该再留对应挂载逻辑。"""
+        for gone in ("primaryAddress", "sync-alt-details", "syncBox", "renderPublicNote",
+                     "togglePlatformTile", "setupWizard", "setupAgentHelp", "llmPanel"):
+            self.assertNotIn(gone, self.settings, gone)
+        for gone in ("togglePlatformTile", "platform-setup-wizard", "agent-help-dialog",
+                     "update-guide", "rail-show-qr", "rail-community"):
+            self.assertNotIn(gone, self.page, gone)
 
     def test_theme_defaults_to_following_the_system_until_the_user_picks(self) -> None:
         head = self.page.split("<head>", 1)[1].split("</head>", 1)[0]
@@ -381,9 +340,9 @@ class UxFixWiringTest(unittest.TestCase):
         self.assertIn("if (window.nhInstallInProgress) return;", self.guide)
 
     def test_copy_fixes(self) -> None:
-        self.assertIn('>跳到日历订阅</button>', self.page)
+        self.assertNotIn('>跳到日历订阅</button>', self.page)
         self.assertIn("暂无推送记录。等第一次推送成功后，这里会留下记录。", self.page)
-        self.assertIn("暂无判定结果。先去「设置」里看看消息来源和推送通道接上没有。", self.page)
+        self.assertIn("暂无判定结果。先去「设置」里看看消息源和通知渠道接上没有。", self.page)
 
 
 if __name__ == "__main__":

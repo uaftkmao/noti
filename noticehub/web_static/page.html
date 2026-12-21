@@ -637,7 +637,7 @@ details.section[open]>summary::after{transform:rotate(90deg)}
 .setting-note{margin:var(--space-2) 0 0;color:var(--dim);font-size:var(--fs-3);line-height:1.55;overflow-wrap:anywhere}
 /* 结果提示段落：这几处历史上没挂 .setting-note，于是继承 body 的 15px，和同职责的
    「已保存」「已检查」等提示（11px）差了一档。统一到与 .setting-note 同值。 */
-#sync-help,#push-result,#llm-result,#groups-message{font-size:var(--fs-3);line-height:1.55}
+#push-result,#groups-message{font-size:var(--fs-3);line-height:1.55}
 /* 微信取密钥：首选让 agent 代做——这句要能整句复制，所以单独成块、可一键全选 */
 .wx-agent-ask code{display:block;padding:var(--space-2) var(--space-3);border:1px solid var(--line);border-radius:var(--r-2);background:var(--paper);color:var(--ink);font-size:var(--fs-3);line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all}
 .kv{display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-3);padding:var(--space-2) 0;border-bottom:1px dashed var(--line);font-size:var(--fs-3)}
@@ -952,8 +952,17 @@ html[data-feed-width=full]{--feed-measure:none}
   /* 左栏与右列「常用设置」区从同一 grid 行起算（row 2），首元素天然同顶，
      不再额外加 padding-top——加了反而把搜索框推到标题下面 39px。 */
 }
-.settings-subnav .grp{font-size:var(--fs-2);letter-spacing:.04em;color:var(--dim);padding-left:var(--space-3)}
-.settings-subnav nav{display:flex;flex-direction:column;gap:2px}
+/* 分组标题做成真正的两级层级：衬线加粗标题 + 分隔线，子项缩进并挂在左侧竖线上，
+   一眼就能看出 QQ / 微信这些是「消息源」下面的项，而不是独立按钮。 */
+.settings-subnav [data-settings-group]{padding-top:var(--space-3);border-top:1px solid var(--line)}
+.settings-subnav .grp{
+  font-family:var(--font-serif);font-weight:600;font-size:var(--fs-4);line-height:1.35;
+  letter-spacing:.08em;color:var(--ink);padding:0 var(--space-3) var(--space-1);
+}
+.settings-subnav nav{
+  display:flex;flex-direction:column;gap:1px;
+  margin:0 0 0 var(--space-3);padding-left:var(--space-2);border-left:2px solid var(--line);
+}
 .settings-subnav button{text-align:left;padding:calc(5px * var(--ui-scale)) var(--space-3);border:1px solid transparent;border-radius:var(--r-2);color:var(--dim);font-size:var(--fs-3);transition:background 200ms var(--ease-in),color 200ms var(--ease-in)}
 .settings-subnav button:hover{background:var(--teal-soft);color:var(--ink)}
 html[data-theme=dark] .settings-subnav button:hover{background:var(--paper-sink)}
@@ -969,34 +978,17 @@ html[data-theme=dark] .settings-subnav button:hover{background:var(--paper-sink)
 #tab-settings .settings-body>*{grid-column:2;margin:0 0 var(--space-4)}
 #tab-settings [data-setting-anchor]{grid-column:2;margin:0 0 var(--space-4)}
 #settings-search-empty{grid-column:2;order:999;margin:0}
-/* 面板顺序由导航目录决定；组内只保留一层折叠，托管状态单独留在组上方。 */
+/* 右列分组不再折叠：左侧导航已经能直达每一项，组标题只做分组标识。 */
 #tab-settings .settings-group{
-  grid-column:2;margin:0 0 var(--space-4);
-  border:1px solid var(--line);border-radius:var(--r-3);background:var(--paper-raise);overflow:visible;
+  grid-column:2;margin:0 0 var(--space-5);
+  scroll-margin-top:calc(var(--island-pad) + var(--space-4));
 }
-#tab-settings .settings-group>summary{
-  display:flex;align-items:center;gap:var(--space-2);
-  padding:var(--space-3) var(--space-4);cursor:pointer;list-style:none;
-  font-family:var(--font-serif);font-weight:600;font-size:var(--fs-5);letter-spacing:.06em;
+#tab-settings .settings-group-heading{
+  margin:0 0 var(--space-3);padding:0 0 var(--space-2);border-bottom:1px solid var(--line);
+  font-family:var(--font-serif);font-weight:600;font-size:var(--fs-7);letter-spacing:.1em;color:var(--ink);
 }
-#tab-settings .settings-group>summary::-webkit-details-marker{display:none}
-#tab-settings .settings-group>summary::before{
-  content:'';width:6px;height:6px;flex:none;
-  border-right:1.5px solid var(--faint);border-bottom:1.5px solid var(--faint);
-  transform:rotate(45deg);margin-top:-3px;
-  transition:transform 160ms var(--ease-out),margin 160ms var(--ease-out);
-}
-#tab-settings .settings-group[open]>summary::before{transform:rotate(225deg);margin-top:2px}
-#tab-settings .settings-group>summary:hover{background:var(--teal-soft)}
-#tab-settings .settings-group-count{
-  margin-left:auto;font-family:var(--font-sans);font-weight:400;font-size:var(--fs-2);
-  color:var(--faint);letter-spacing:0;
-}
-.settings-group-label{min-width:0}
-.settings-group-description{display:block;margin-top:2px;font:400 var(--fs-2)/1.45 var(--font-sans);letter-spacing:0;color:var(--dim)}
-#tab-settings .settings-group-body{padding:0 var(--space-4) var(--space-2)}
 #tab-settings .settings-group-body>[data-setting-anchor]{margin:0 0 var(--space-4)}
-#tab-settings .settings-group-body>[data-setting-anchor]:last-child{margin-bottom:var(--space-2)}
+#tab-settings .settings-group-body>[data-setting-anchor]:last-child{margin-bottom:0}
 #tab-settings .settings-group[hidden]{display:none}
 #tab-settings .section-head{display:block;margin:0 0 var(--space-2);padding:0;border:0}
 #tab-settings .section-rule{display:none}
@@ -1028,10 +1020,6 @@ html[data-theme=dark] .settings-subnav button:hover{background:var(--paper-sink)
 #tab-settings .health-list{grid-template-columns:1fr 1fr}
 /* 搜索命中过滤：面板被藏掉时连同它的导航项一起藏 */
 #tab-settings [data-setting-anchor][hidden],#tab-settings [data-setting-anchor].settings-filtered{display:none}
-#llm-result[data-state=error]{color:var(--bad)}
-#llm-result[data-state=success]{color:var(--teal-strong,var(--teal))}
-#llm-settings .settings-row-actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);padding-top:var(--space-2)}
-#llm-result{flex-basis:100%;margin:0;overflow-wrap:anywhere}
 .hosting-quick-card{background:var(--paper-raise);border:1px solid var(--line);border-radius:var(--r-3);padding:var(--space-2) var(--space-3)}
 #tab-settings .hosting-quick-card .section-title{margin:0;font-size:var(--fs-3)}
 .hosting-quick-row{display:flex;align-items:center;justify-content:space-between;gap:var(--space-1) var(--space-2);flex-wrap:wrap}
@@ -1089,13 +1077,13 @@ html[data-theme=dark] .settings-subnav button:hover{background:var(--paper-sink)
 /* 卡片搬进面板后底下是实色纸面：去掉磨砂，直接按通知色与纸面调和，字更清楚。 */
 .announce-panel .notice-card{background:color-mix(in srgb,var(--notice-tint) 22%,var(--paper-raise));-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none;animation:none}
 .announce-panel-hint{margin-left:auto;color:var(--faint);font-size:var(--fs-2)}
-.announce-modal,.star-prompt,.platform-setup-wizard{
+.announce-modal,.star-prompt{
   position:fixed;inset:0;z-index:var(--z-overlay);
   display:flex;align-items:center;justify-content:center;padding:var(--space-5);
   background:rgba(58,58,40,.42);
 }
-.announce-modal[hidden],.star-prompt[hidden],.platform-setup-wizard[hidden]{display:none}
-.announce-modal-card,.star-prompt-card,.platform-setup-card{
+.announce-modal[hidden],.star-prompt[hidden]{display:none}
+.announce-modal-card,.star-prompt-card{
   width:min(560px,100%);max-height:86vh;overflow:auto;padding:var(--space-5);
   border:1px solid var(--line);border-radius:var(--r-3);background:var(--paper-raise);
   box-shadow:0 20px 48px rgba(58,58,40,.24);
@@ -1106,9 +1094,6 @@ html[data-theme=dark] .settings-subnav button:hover{background:var(--paper-sink)
 .announce-modal-body{margin-top:var(--space-3);color:var(--dim);font-size:var(--fs-3)}
 .announce-modal-actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin-top:var(--space-4)}
 .announce-modal-count{margin-left:auto;color:var(--faint);font-size:var(--fs-2)}
-.platform-setup-actions{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-top:var(--space-4)}
-.platform-setup-step[hidden]{display:none}
-.platform-setup-list{margin:var(--space-3) 0 0;padding-left:var(--space-5);font-size:var(--fs-3)}
 /* ── 设置页卡片统一：圆角 10px（--r-3）+ 内边距 16px ─────────────────
    以前这里混着 6px/12px（服务公告那张 surface）、10px/16px、以及带 0 内边距的
    .hosting-settings / .connect-panel，同屏出现四种边距关系，看着像没对齐。 */
@@ -1128,42 +1113,11 @@ html[data-theme=dark] .settings-subnav button:hover{background:var(--paper-sink)
    空的结果行不占位，状态出现时整块不跳。 */
 #tab-settings .setting-note{margin:var(--space-2) 0 var(--space-3)}
 #tab-settings .setting-note:empty{margin-top:0}
-/* 「让 agent 来装/更新」提示块：第一行主句、第二行说明，浅底 + 左侧竖线 */
-.agent-hint{margin:var(--space-2) 0;padding:8px 10px;border-left:2px solid var(--amber);border-radius:0 var(--r-1) var(--r-1) 0;background:var(--amber-soft)}
-.agent-hint p{margin:0}
-/* 这三处都在带元素选择器的卡片规则里（如 `.connect-panel p:not(...)`），
-   所以用 id 限定把主句/说明的层级钉死，别被外层 p 规则压回去。 */
-#install-box .agent-hint .agent-hint-lead,
-#onboarding .agent-hint .agent-hint-lead,
-#update-card .agent-hint .agent-hint-lead{font-size:var(--fs-4);line-height:1.5;font-weight:500;color:var(--text)}
-#install-box .agent-hint .agent-hint-note,
-#onboarding .agent-hint .agent-hint-note,
-#update-card .agent-hint .agent-hint-note{margin-top:2px;font-size:var(--fs-3);line-height:1.55;color:var(--dim)}
-.agent-hint .agent-hint-note a,.agent-hint .agent-hint-note button{color:inherit;text-decoration:underline;text-underline-offset:2px}
-.agent-hint .agent-hint-note button{padding:0;border:0;background:none;font:inherit;cursor:pointer}
-.agent-hint .agent-hint-note a:hover,.agent-hint .agent-hint-note button:hover{color:var(--text)}
-#install-box .agent-hint{margin:var(--space-3) 0}
-#update-card .agent-hint{margin:var(--space-2) 0 0}
 #update-card .login-choice{margin-top:var(--space-2)}
-#onboarding li .agent-hint{margin:var(--space-1) 0 0}
-/* 首次向导和设置卡片用同一套节奏：标题到说明 8px（h2 默认 12px、段落 12px 都要压掉）。 */
+/* 欢迎/风险提示弹窗和设置卡片用同一套节奏：标题到说明 8px（h2 默认 12px、段落 12px 都要压掉）。 */
 #onboarding-title{margin:0 0 var(--space-2)}
 #onboarding-title + p{margin-top:var(--space-2)}
-/* 手机 App 卡：label/select/input 原来是行内盒，行盒基线残留 2.8px，且三者挤在一起。 */
-[data-setting-anchor="mobile"] label[for="pair-candidate"],
-[data-setting-anchor="mobile"] #pair-candidate,
-[data-setting-anchor="mobile"] #pair-url{display:block}
-[data-setting-anchor="mobile"] label[for="pair-candidate"]{margin-top:var(--space-3)}
-[data-setting-anchor="mobile"] #pair-candidate,
-[data-setting-anchor="mobile"] #pair-url{margin-top:var(--space-2)}
-/* 「什么是 agent？」共用弹窗：原生 dialog，不自己写遮罩 */
-dialog.agent-help-dialog{position:fixed;inset:0;margin:auto;height:fit-content;max-height:calc(100% - 32px);overflow:auto;width:calc(100% - 32px);max-width:520px;padding:var(--space-4);border:1px solid var(--line);border-radius:var(--r-3);background:var(--paper);color:var(--ink);box-shadow:0 16px 40px rgba(0,0,0,.25)}
-dialog.agent-help-dialog::backdrop{background:rgba(10,20,18,.55)}
-.agent-help-dialog h2{margin:0 0 var(--space-3);font-size:var(--fs-5)}
-.agent-help-dialog p{margin:0 0 var(--space-3);font-size:var(--fs-3);line-height:1.7;color:var(--dim)}
-.agent-help-dialog .agent-help-close{position:absolute;top:8px;right:8px}
-.agent-help-dialog .agent-help-actions{display:flex;justify-content:flex-end;margin:0}
-/* 常用设置：六个入口磁贴，纸面卡片、悬停浮起，点击跳到对应面板 */
+/* 常用设置：三个入口磁贴，纸面卡片、悬停浮起，点击跳到对应面板 */
 .quick-settings-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-3)}
 .quick-setting{
   display:flex;flex-direction:column;gap:2px;align-items:flex-start;text-align:left;
@@ -1175,26 +1129,9 @@ dialog.agent-help-dialog::backdrop{background:rgba(10,20,18,.55)}
 .quick-setting small{color:var(--faint);font-size:var(--fs-2)}
 @media(max-width:900px){.quick-settings-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.quick-settings-grid{grid-template-columns:minmax(0,1fr)}}
-/* 体检列表：渲染在通知弹窗里（不再是页头横幅下方的展开区） */
-.setup-checkup[hidden]{display:none}
-.setup-checkup{margin:0;padding:0;list-style:none}
-.setup-checkup-row{display:grid;gap:var(--space-1);padding:var(--space-3) 0;border-bottom:1px dashed var(--line);font-size:var(--fs-3)}
-.setup-checkup-row:last-child{border-bottom:0}
-/* 行内两段：平台名（衬线，自成一行）→ 状态说明（正文色，独立行），动作按钮放最右。
-   之前 strong 与说明挤在同一行，长说明会把按钮顶出卡外。 */
-.setup-checkup-row>strong{
-  display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-3);
-  font-family:var(--font-serif);font-size:var(--fs-4);letter-spacing:.06em;color:var(--ink);
-}
-.setup-checkup-row .setup-checkup-headline{color:var(--dim)}
-.setup-checkup-row .btn{justify-self:end}
 /* 弹窗正文给足内边距：卡片 24px、标题下 16px，行与行 12px */
 .notice-modal-body{margin-top:var(--space-4);padding:var(--space-4);border:1px dashed var(--line);border-radius:var(--r-2)}
 .notice-modal-title{padding-right:var(--space-2);line-height:1.35}
-.setup-checkup-act{justify-self:start;min-height:24px;padding:0 var(--space-3);border-radius:var(--r-2);font-size:var(--fs-2)}
-.setup-checkup-headline{color:var(--dim)}
-.setup-checkup-hint{color:var(--faint);font-size:var(--fs-2);white-space:pre-wrap;user-select:text}
-.setup-checkup-error{color:var(--bad);font-size:var(--fs-2)}
 .announcement-banner{
   display:flex;align-items:center;gap:var(--space-3);padding:var(--space-3) var(--space-4);
   border:1px solid var(--line);border-radius:var(--r-2);background:var(--paper-raise);font-size:var(--fs-3);
@@ -1458,52 +1395,6 @@ body.group-picker-open{overflow:hidden}
 .sync-card,.pair-steps,.lab-rule-card{border:1px solid var(--line);border-radius:var(--r-2);background:var(--paper);padding:var(--space-3);margin-top:var(--space-3)}
 /* 配对三步的 1/2/3 标号画在 padding 左外侧：左侧补足 1.4em，标号才落在框内、折行与正文左对齐 */
 .pair-steps{padding-left:calc(var(--space-3) + 1.4em);list-style-position:outside}
-.sync-qr{display:block;width:140px;height:140px;background:var(--paper-alt);border:1px solid var(--line);border-radius:var(--r-2)}
-.sync-actions{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-top:var(--space-2)}
-/* 公网访问卡：按钮行 / 二维码行 / 错误强调 */
-.tunnel-url{width:100%;max-width:none;margin-top:var(--space-2);word-break:break-all}
-.tunnel-actions{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-top:var(--space-2);align-items:center}
-.tunnel-qr-row{display:flex;gap:var(--space-3);align-items:center;margin-top:var(--space-3);flex-wrap:wrap}
-.tunnel-error{color:var(--bad);font-weight:600}
-/* 双通道：通道胶囊（当前生效的高亮）+ Cloudflare 地址每次重启会变的琥珀提醒 */
-.tunnel-providers{display:flex;flex-wrap:wrap;gap:var(--space-2);margin:0 0 var(--space-2)}
-.tunnel-provider{border:1px solid var(--line);border-radius:var(--r-full);background:transparent;color:var(--dim);font-size:var(--fs-2);padding:var(--space-1) var(--space-3);cursor:pointer}
-.tunnel-provider:hover{border-color:var(--line-strong);color:var(--ink)}
-.tunnel-provider[aria-pressed=true]{border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);font-weight:600}
-#tunnel-switch-note:empty{display:none}
-.tunnel-warn{margin:var(--space-2) 0 0;color:var(--warn);font-size:var(--fs-3);line-height:1.55}
-.sync-status{font-size:var(--fs-3);color:var(--dim)}
-
-/* 手机用流量：公网入口与双通道对比，挂在「手机 App」卡里 */
-.sync-public-block{margin-top:var(--space-4);padding-top:var(--space-3);border-top:1px dashed var(--line)}
-.sync-public-block>.setting-note{margin:var(--space-2) 0 var(--space-3);line-height:1.55}
-.tunnel-compare{margin:0 0 var(--space-3);border:1px solid var(--line);border-radius:var(--r-2);overflow:hidden}
-.tunnel-compare-head,.tunnel-compare-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,1.5fr)}
-.tunnel-compare-head{background:var(--paper-alt);font-weight:600;color:var(--dim)}
-.tunnel-compare-head>span,.tunnel-compare-row>span{padding:var(--space-2) var(--space-3);border-right:1px solid var(--line);border-bottom:1px solid var(--line);min-width:0;font-size:var(--fs-3);line-height:1.55;word-break:break-word}
-.tunnel-compare-head>span:last-child,.tunnel-compare-row>span:last-child{border-right:0}
-.tunnel-compare-row:last-child>span{border-bottom:0}
-.tunnel-compare-key{font-weight:600;color:var(--ink);background:var(--paper-raise)}
-.tunnel-compare-tag{display:none;font-weight:600;color:var(--accent)}
-.tunnel-compare-tag::after{content:"："}
-@media(max-width:640px){
-.tunnel-compare-head{display:none}
-.tunnel-compare-row{display:block}
-.tunnel-compare-row>span{display:block;border-right:0;border-bottom:1px dashed var(--line)}
-.tunnel-compare-row>span:last-child{border-bottom:0}
-.tunnel-compare-key{background:transparent;color:var(--dim);border-bottom:0;padding-bottom:0}
-.tunnel-compare-tag{display:inline}
-}
-
-/* 同步地址的「换一个地址（N 个）」折叠组：settings.js 一直会建这个 details，
-   上一轮重写把这些类名的样式丢了，于是它裸着出现（没有边框、摘要行是默认样式）。 */
-.sync-alt-details{margin:var(--space-2) 0 0;padding:0 var(--space-3);border:1px solid var(--line);border-radius:var(--r-2);background:var(--paper)}
-.sync-alt-details>summary{padding:var(--space-2) 0;color:var(--dim);font-size:var(--fs-2);cursor:pointer;list-style:none;min-height:0}
-.sync-alt-details>summary::-webkit-details-marker{display:none}
-.sync-alt-details>summary::before{content:"›";margin-right:var(--space-1);color:var(--faint);transition:transform 200ms var(--ease-in);display:inline-block}
-.sync-alt-details[open]>summary::before{transform:rotate(90deg)}
-.sync-alt-details .sync-status{margin:var(--space-1) 0 var(--space-2)}
-.sync-alt-details .sync-card{margin-top:var(--space-2)}
 .about-actions{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-top:var(--space-2)}
 .about-notice,.star-note{color:var(--faint);font-size:var(--fs-2)}
 .star-note a{color:var(--teal)}
@@ -1738,30 +1629,6 @@ html[data-theme=dark] .journey-step[data-state=current]{background:var(--paper-s
 </head>
 <body>
 <div id="token-hint" class="token-hint" role="alert" hidden></div>
-<section id="platform-setup-wizard" class="platform-setup-wizard" role="dialog" aria-modal="true" aria-labelledby="platform-setup-title" hidden>
-  <div class="platform-setup-card surface">
-    <div class="panel-heading"><div><span class="eyebrow">FIRST SETUP</span><h2 id="platform-setup-title">选择要接入的平台</h2></div></div>
-    <p id="platform-setup-intro" class="setting-note">选要配置的平台；也可以稍后再设置，主界面照样能用。</p>
-    <div id="platform-setup-step-1" class="platform-setup-step">
-      <fieldset id="platform-setup-choices" class="preference-list"><legend>接入平台（可多选）</legend>
-        <label class="preference"><input type="checkbox" value="qq"><span><strong>QQ</strong><small>登录并选择要订阅的群</small></span></label>
-        <label class="preference"><input type="checkbox" value="wechat"><span><strong>微信</strong><small>从本机微信读取已选择的群</small></span></label>
-        <label class="preference"><input type="checkbox" value="dingtalk"><span><strong>钉钉</strong><small>从本机钉钉读取已选择的群</small></span></label>
-        <label class="preference"><input type="checkbox" value="chaoxing"><span><strong>学习通</strong><small>读取浏览器里已登录的学习通课程</small></span></label>
-      </fieldset>
-      <div class="platform-setup-actions"><button id="platform-setup-next" class="btn primary" type="button">下一步</button><button class="platform-setup-later btn" type="button">稍后配置</button></div>
-    </div>
-    <div id="platform-setup-step-2" class="platform-setup-step" hidden><p id="platform-setup-status" class="setting-note" role="status" aria-live="polite">正在检查配置…</p><ol id="platform-setup-list" class="platform-setup-list"></ol><div class="platform-setup-actions"><button id="platform-setup-back" class="btn" type="button">返回选择</button><button id="platform-setup-done" class="btn primary" type="button">完成</button><button class="platform-setup-later btn" type="button">稍后配置</button></div></div>
-    <div id="platform-setup-step-4" class="platform-setup-step" hidden>
-      <p class="setting-note">手机与电脑不在同一个 Wi-Fi 下时，手机打不开电脑上的地址。开通公网入口后，手机用移动网络也能打开。第一次会从 Cloudflare 官方源下载约 55 MB 的通道程序，耗时取决于 GitHub 网络。</p>
-      <p class="setting-note">已经在用企业微信机器人的话，这一步可以跳过：提醒会直接推到企业微信，不需要公网。</p>
-      <div id="platform-setup-tunnel-url-box" hidden><input id="platform-setup-tunnel-url" class="sync-url" type="url" readonly aria-label="公网地址"><p class="setting-note">地址每次重启会变，重启后回设置 →「手机 App」卡里重新复制。</p></div>
-      <p id="platform-setup-tunnel-status" class="setting-note" role="status" aria-live="polite"></p>
-      <div class="platform-setup-actions"><button id="platform-setup-tunnel-start" class="btn primary" type="button" data-mode="start">开通公网入口</button><button id="platform-setup-tunnel-back" class="btn" type="button">返回选择</button><button id="platform-setup-tunnel-later" class="btn" type="button">以后再说</button></div>
-    </div>
-    <div id="platform-setup-step-3" class="platform-setup-step" hidden><p class="setting-note">配置引导就到这里。没配好的平台还可以随时点横幅上的「查看还差什么」，或从「设置 → 首次配置」回来。</p><div class="platform-setup-actions"><button id="platform-setup-enter" class="btn primary" type="button">进入主界面</button><button class="platform-setup-later btn" type="button">稍后配置</button></div></div>
-  </div>
-</section>
 <div id="announce-modal" class="announce-modal" role="dialog" aria-modal="true" aria-labelledby="announce-modal-title" hidden>
   <div class="announce-modal-card surface">
     <div class="announce-modal-head"><h2 id="announce-modal-title" class="announce-modal-title">公告</h2><span id="announce-modal-version" class="announce-modal-version"></span></div>
@@ -1770,17 +1637,7 @@ html[data-theme=dark] .journey-step[data-state=current]{background:var(--paper-s
     <div class="announce-modal-actions"><button id="announce-modal-prev" class="btn" type="button" hidden>上一条</button><button id="announce-modal-next" class="btn" type="button" hidden>下一条</button><span id="announce-modal-count" class="announce-modal-count"></span><button id="announce-modal-ok" class="btn primary" type="button">我知道了</button></div>
   </div>
 </div>
-<section id="update-guide" class="platform-setup-wizard" role="dialog" aria-modal="true" aria-labelledby="update-guide-title" hidden>
-  <div class="platform-setup-card surface">
-    <div class="panel-heading"><div><span class="eyebrow">UPDATE</span><h2 id="update-guide-title">手机在外也能连</h2></div></div>
-    <p class="setting-note">手机与电脑不在同一个 Wi-Fi 下时，手机打不开电脑上的地址。开通公网入口后，手机用移动网络也能打开。</p>
-    <ul class="platform-setup-list"><li>Cloudflare：不用注册账号，地址每次重启会变。</li><li>Tailscale：地址固定，需要登录账号。</li></ul>
-    <div id="update-guide-tunnel-url-box" hidden><input id="update-guide-tunnel-url" class="sync-url" type="url" readonly aria-label="公网地址"><p class="setting-note">地址每次重启会变，重启后回设置 →「手机 App」卡重新复制。</p></div>
-    <p id="update-guide-tunnel-status" class="setting-note" role="status" aria-live="polite"></p>
-    <div class="platform-setup-actions"><button id="update-guide-start" class="btn primary" type="button" data-mode="start">开通公网入口</button><button id="update-guide-later" class="btn" type="button">稍后</button></div>
-  </div>
-</section>
-<div id="onboarding" hidden style="position:fixed;inset:0;z-index:1200;background:rgba(10,20,18,.72);display:flex;align-items:center;justify-content:center;padding:20px"><section role="dialog" aria-modal="true" aria-labelledby="onboarding-title" style="position:relative;max-width:620px;max-height:90vh;overflow:auto;background:var(--paper);color:var(--ink);padding:var(--space-4);border-radius:var(--r-3);box-shadow:0 16px 40px rgba(0,0,0,.3)"><button id="onboarding-close" class="btn" type="button" aria-label="关闭" style="position:absolute;top:10px;right:10px">×</button><h2 id="onboarding-title">欢迎使用群务台</h2><p>它把你指定的 QQ 群里的通知挑出来，变成待办和手机日历。先看四步就能用起来。</p><ol><li>点「一键接入」装好引擎<div class="agent-hint" role="note"><p class="agent-hint-lead">建议让 agent 来装</p><p class="agent-hint-note">把这一段发给它，或者让它直接接手这台电脑 · <a href="https://github.com/uaftkmao/notice-hub" target="_blank" rel="noopener noreferrer">项目地址</a> · <button class="agent-hint-open" type="button" aria-haspopup="dialog">什么是 agent？</button></p></div></li><li>按页面提示完成 QQ 登录</li><li>在设置里选要订阅的群</li><li>把日历订阅地址加到手机日历</li></ol><div role="note" style="padding:12px;margin:12px 0;background:var(--amber-soft);border-left:3px solid var(--amber)"><strong>风险提示</strong><p>QQ 接入由第三方运行时 SnowLuma 完成。用它登录主号有被风控甚至封号的风险，建议用小号。群务台只读群消息，不发言、不改群设置、不主动加好友。请遵守 QQ 用户协议，风险自负。</p><p><strong>如果登录后很快就被踢下线</strong>（刚登录几分钟就掉、反复登录反复掉、手机上收到安全提醒），这通常说明该账号已被腾讯的风控识别为第三方客户端登录。<strong>这时请停止反复登录</strong>——每次重连都是一次新的识别样本，连续重试只会让判定更重。先停几个小时到一两天，期间用手机上的官方 QQ 正常使用这个号，确认账号本身没有被限制，再回来试一次。接入问题可到「设置 → QQ 接入」查看状态与处理提示。</p></div><div role="note" style="padding:12px;margin:12px 0;background:var(--amber-soft);border-left:3px solid var(--amber)"><strong>微信（默认关闭）</strong><p>打开微信接入后，群务台会读取这台电脑上微信自己的聊天数据库，用来把微信群消息变成待办。它只读：不会替你发消息、不发送好友申请、不改群设置。微信的数据库是加密的，程序需要从微信进程内存里取出解密密钥，这种做法可能被微信判定为异常，存在触发风控甚至封号的风险。默认关闭，需要你自己在设置里手动打开，风险自负。</p></div><div role="note"><strong>数据说明</strong><p>消息、待办和附件都存在这台电脑的 SQLite 里，不上传到任何服务器。只有你自己配置了模型或推送通道时，内容才会发给你选的那家服务商。</p></div><p>本软件按 MIT 许可「按原样」提供，不提供任何担保。</p><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button id="onboarding-accept" class="btn primary" type="button">我知道了，开始使用</button></div><p id="onboarding-error" role="alert" hidden style="margin:8px 0 0"></p></section></div>
+<div id="onboarding" hidden style="position:fixed;inset:0;z-index:1200;background:rgba(10,20,18,.72);display:flex;align-items:center;justify-content:center;padding:20px"><section role="dialog" aria-modal="true" aria-labelledby="onboarding-title" style="position:relative;max-width:620px;max-height:90vh;overflow:auto;background:var(--paper);color:var(--ink);padding:var(--space-4);border-radius:var(--r-3);box-shadow:0 16px 40px rgba(0,0,0,.3)"><button id="onboarding-close" class="btn" type="button" aria-label="关闭" style="position:absolute;top:10px;right:10px">×</button><h2 id="onboarding-title">欢迎使用群务台</h2><p>它把群里的通知挑出来，变成待办。</p><ol><li>在「消息源」里接入 QQ、微信、学习通或钉钉</li><li>登录对应账号</li><li>勾选要订阅的群或课程</li><li>在「通知渠道」里配置提醒方式</li></ol><div role="note" style="padding:12px;margin:12px 0;background:var(--amber-soft);border-left:3px solid var(--amber)"><strong>风险提示</strong><p>QQ 接入由第三方运行时 SnowLuma 完成。用它登录主号有被风控甚至封号的风险，建议用小号。群务台只读群消息，不发言、不改群设置、不主动加好友。请遵守 QQ 用户协议，风险自负。</p><p><strong>如果登录后很快就被踢下线</strong>（刚登录几分钟就掉、反复登录反复掉、手机上收到安全提醒），这通常说明该账号已被腾讯的风控识别为第三方客户端登录。<strong>这时请停止反复登录</strong>——每次重连都是一次新的识别样本，连续重试只会让判定更重。先停几个小时到一两天，期间用手机上的官方 QQ 正常使用这个号，确认账号本身没有被限制，再回来试一次。接入问题可到「设置 → 消息源 → QQ」查看状态与处理提示。</p></div><div role="note" style="padding:12px;margin:12px 0;background:var(--amber-soft);border-left:3px solid var(--amber)"><strong>微信（默认关闭）</strong><p>打开微信接入后，群务台会读取这台电脑上微信自己的聊天数据库，用来把微信群消息变成待办。它只读：不会替你发消息、不发送好友申请、不改群设置。微信的数据库是加密的，程序需要从微信进程内存里取出解密密钥，这种做法可能被微信判定为异常，存在触发风控甚至封号的风险。默认关闭，需要你自己在设置里手动打开，风险自负。</p></div><div role="note"><strong>数据说明</strong><p>消息、待办和附件都存在这台电脑的 SQLite 里，不上传到任何服务器。只有你自己配置了通知渠道时，内容才会发给你选的那家服务商。</p></div><p>本软件按 MIT 许可「按原样」提供，不提供任何担保。</p><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button id="onboarding-accept" class="btn primary" type="button">我知道了，开始使用</button></div><p id="onboarding-error" role="alert" hidden style="margin:8px 0 0"></p></section></div>
 <header class="top-shell" role="banner">
   <div class="masthead-row">
     <button type="button" id="brand-home" class="brand" aria-label="回到页面顶部"><span class="brand-logo" id="brand-mark" aria-hidden="true"><svg class="brand-mark" viewBox="0 0 512 512" aria-hidden="true" focusable="false"><circle cx="230.4" cy="281.6" r="204.8" fill="var(--brand-ink,#3A3A28)"/><circle cx="399.36" cy="107.52" r="107.52" fill="var(--brand-cut,#F4EFE3)"/><circle cx="399.36" cy="107.52" r="76.8" fill="var(--brand-accent,#7B8B5E)"/><path d="M112.64 307.2 L184.32 378.88 L276.48 235.52" fill="none" stroke="var(--brand-cut,#F4EFE3)" stroke-width="66.56" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="brand-text"><strong>群务台</strong></span></button>
@@ -1837,14 +1694,6 @@ html[data-theme=dark] .journey-step[data-state=current]{background:var(--paper-s
     </div>
   </section>
 </div>
-<dialog id="agent-help-dialog" class="agent-help-dialog" aria-labelledby="agent-help-title">
-  <button class="btn agent-help-close" type="button" aria-label="关闭">×</button>
-  <h2 id="agent-help-title">agent 是什么</h2>
-  <p>能自己读指令、开网页、点按钮、改文件的 AI 工具。你把「帮我装好群务台」发给它，它会自己去下载、安装、配置，出错也能自己看日志再试。</p>
-  <p>常见的：Trae、WorkBuddy、Cursor、Claude Code、Codex 等。它们大多有「让 AI 自己操作这台电脑」的模式，开着那一档再发指令。</p>
-  <p>没有的话也不用管，按上面的步骤自己装就行。</p>
-  <div class="agent-help-actions"><button class="btn primary" type="button">知道了</button></div>
-</dialog>
 <div id="notice-modal" class="notice-modal" role="dialog" aria-modal="true" aria-labelledby="notice-modal-title" hidden>
   <div class="notice-modal-card">
     <div class="notice-modal-head"><h2 id="notice-modal-title" class="notice-modal-title"></h2><button id="notice-modal-close" class="notice-modal-close" type="button" aria-label="关闭">×</button></div>
@@ -1897,7 +1746,6 @@ html[data-theme=dark] .journey-step[data-state=current]{background:var(--paper-s
           <div class="rail-actions">
             <button id="rail-copy-today" class="btn" type="button">复制今日清单</button>
             <button id="rail-export-ics" class="btn" type="button">导出日历 .ics</button>
-            <button id="rail-show-qr" class="btn" type="button">跳到日历订阅</button>
             <button id="rail-top" class="btn" type="button">回到顶部</button>
           </div>
         </details>
@@ -1961,8 +1809,8 @@ html[data-theme=dark] .journey-step[data-state=current]{background:var(--paper-s
         <section id="quick-settings" class="quick-settings" aria-label="常用设置">
           <h2 class="section-title">常用设置</h2>
           <div class="quick-settings-grid">
-            <button type="button" class="quick-setting" data-quick-goto="qq"><strong>QQ 接入</strong><small>登录与连接引擎</small></button>
-            <button type="button" class="quick-setting" data-quick-goto="llm"><strong>AI 摘要</strong><small>配置模型、测试连接</small></button>
+            <button type="button" class="quick-setting" data-quick-goto="qq"><strong>QQ</strong><small>接入 QQ、选择订阅群</small></button>
+            <button type="button" class="quick-setting" data-quick-goto="wechat"><strong>微信</strong><small>一键接入电脑微信</small></button>
             <button type="button" class="quick-setting" data-quick-goto="health"><strong>服务自检</strong><small>查看引擎和通道状态</small></button>
           </div>
         </section>
@@ -1974,29 +1822,22 @@ html[data-theme=dark] .journey-step[data-state=current]{background:var(--paper-s
           </div>
           <label class="sr-only" for="settings-jump">跳到某个设置项</label>
           <select id="settings-jump" class="settings-jump" aria-label="跳到某个设置项"></select>
-          <div data-settings-group="access" data-default-open data-description="接入聊天平台，选择要关注的群"><div class="grp">消息来源</div><nav aria-label="消息来源">
-            <button type="button" data-goto="setup">首次配置</button>
-            <button type="button" data-goto="qq">QQ 接入</button>
-            <button type="button" data-goto="dingtalk">钉钉</button>
+          <div data-settings-group="access"><div class="grp">消息源</div><nav aria-label="消息源">
+            <button type="button" data-goto="qq">QQ</button>
             <button type="button" data-goto="wechat">微信</button>
             <button type="button" data-goto="chaoxing">学习通</button>
+            <button type="button" data-goto="dingtalk">钉钉</button>
           </nav></div>
-          <div data-settings-group="notify" data-description="消息怎么整理，提醒怎么送达"><div class="grp">整理与提醒</div><nav aria-label="整理与提醒">
-            <button type="button" data-goto="llm">AI 摘要</button>
-            <button type="button" data-goto="rules">自动整理规则</button>
-            <button type="button" data-goto="push">推送通道</button>
-            <button type="button" data-goto="calendar">iPhone 日历</button>
-            <button type="button" data-goto="mobile">手机 App</button>
+          <div data-settings-group="notify"><div class="grp">整理与提醒</div><nav aria-label="整理与提醒">
+            <button type="button" data-goto="push">通知渠道</button>
           </nav></div>
-          <div data-settings-group="system" data-description="管理托管、排查服务问题、更新和备份"><div class="grp">运行与维护</div><nav aria-label="运行与维护">
+          <div data-settings-group="system"><div class="grp">设置</div><nav aria-label="设置">
             <button type="button" data-goto="hosting">托管设置</button>
             <button type="button" data-goto="health">服务自检</button>
             <button type="button" data-goto="runtime">运行信息</button>
             <button type="button" data-goto="insights" hidden>纠错提示</button>
             <button type="button" data-goto="update">版本更新</button>
             <button type="button" data-goto="backup">数据备份</button>
-          </nav></div>
-          <div data-settings-group="about" data-description="调整界面，查看公告或反馈问题"><div class="grp">偏好与帮助</div><nav aria-label="偏好与帮助">
             <button type="button" data-goto="appearance">主题与外观</button>
             <button type="button" data-goto="announcements">服务公告</button>
             <button type="button" data-goto="about">关于与支持</button>
@@ -2015,13 +1856,11 @@ html[data-theme=dark] .journey-step[data-state=current]{background:var(--paper-s
           <section id="connect" class="connect-panel" data-setting-anchor="qq" data-setting-static="1" aria-labelledby="connect-title">
             <div class="panel-heading"><h2 id="connect-title">QQ 接入</h2></div>
             <div class="status-slot"><div id="status" role="status" aria-live="polite">正在检查 QQ 登录状态…</div><p class="status-slot-fit" aria-hidden="true">引擎状态异常：先看设置页里的引擎日志，再点「重启引擎」。常见的两个原因：引擎端口被占用，或 QQ 版本与引擎不匹配。</p></div>
-            <div id="install-box"><p id="engine-status" role="status">正在检查 QQ 引擎…</p><p>引擎会安装到独立数据目录，不会动你平时使用的电脑版 QQ；移除该目录即可卸载。</p><div class="agent-hint" role="note"><p class="agent-hint-lead">建议让 agent 来装</p><p class="agent-hint-note">把这一段发给它，或者让它直接接手这台电脑 · <a href="https://github.com/uaftkmao/notice-hub" target="_blank" rel="noopener noreferrer">项目地址</a> · <button class="agent-hint-open" type="button" aria-haspopup="dialog">什么是 agent？</button></p></div><p id="install-result" role="status"></p></div>
+            <div id="install-box"><p id="engine-status" role="status">正在检查 QQ 引擎…</p><p>引擎装在独立目录，不会动你平时用的 QQ。</p><p id="install-result" role="status"></p></div>
             <div class="connect-actions"><div class="connect-actions-primary"><button id="auto-setup" class="btn ghost" type="button" hidden title="第一次用点这个：安装引擎并启动">安装引擎</button><button id="go" class="btn primary" type="button" hidden title="启动 QQ 接入引擎；不会退出你正在用的 QQ">启动引擎</button><button id="open-qq" class="btn primary" type="button" hidden title="打开你电脑上的 QQ；登录后群务台会自动接入">打开 QQ</button></div><div class="connect-actions-secondary"><button id="restart-engine" class="btn" type="button" hidden title="引擎卡住时点这个：停掉本安装的引擎再启动一次">重启引擎</button></div></div>
             <p id="qq-next-step" class="setting-note" role="status" hidden></p>
-            <p class="login-warn" role="note"><strong>保持 QQ 登录。</strong>引擎注入的是你电脑上正在登录的 QQ；QQ 退出登录后，群消息也会停。建议用小号接收通知。</p>
-            <details id="qq-login-guide" open><summary>怎么登录</summary><div id="qrbox" hidden><p id="qr-note">登录在 QQ 客户端里完成。</p></div><p class="setting-note">引擎启动后，点「打开 QQ」，在 QQ 窗口里登录要接入的账号。群务台会在后台自动接入，不用在这里扫码。</p></details>
-            
-            <p class="login-note"><strong>一个 QQ 一份登录。</strong>引擎跟随你电脑上已登录的 QQ，不会另开一套资料目录。建议使用 QQ 小号接收通知。</p>
+            <p class="login-warn" role="note"><strong>保持 QQ 登录。</strong>在电脑上打开并登录要接入的 QQ，群务台会自动接上；QQ 退出后消息会停。建议用小号。</p>
+            <details id="qq-login-guide" open><summary>怎么登录</summary><div id="qrbox" hidden><p id="qr-note">登录在 QQ 客户端里完成。</p></div><p class="setting-note">点「启动引擎」，再点「打开 QQ」，在 QQ 窗口里登录要接入的账号。登录后群务台会自动接入，不用在这里扫码。</p></details>
             <div id="steps" role="status" aria-live="polite"></div>
             <div id="group-entry" class="group-entry">
               <div class="group-entry-text"><strong>订阅群</strong><span id="group-entry-summary" role="status" aria-live="polite">正在读取订阅…</span></div>
@@ -2032,7 +1871,6 @@ html[data-theme=dark] .journey-step[data-state=current]{background:var(--paper-s
           <div class="panel-heading"><h2 id="rail-about-title">关于与支持</h2></div>
 
           <p class="about-notice"><button id="onboarding-open" class="about-link" type="button">使用须知与风险提示</button></p>
-          <p id="rail-community" class="connect-hint">社区在线：…</p>
           <div class="about-actions">
             <a class="btn primary" href="https://github.com/uaftkmao/notice-hub" target="_blank" rel="noopener noreferrer">GitHub 点 star ★</a>
             <a class="btn" href="https://github.com/uaftkmao/notice-hub/issues" target="_blank" rel="noopener noreferrer">反馈问题</a>
@@ -2045,7 +1883,6 @@ html[data-theme=dark] .journey-step[data-state=current]{background:var(--paper-s
             <div class="rail-actions">
               <button id="rail-recheck" class="btn" type="button">重新检测</button>
             </div>
-            <p class="setting-note">AI 连接可单独测试。<button class="about-link" type="button" data-quick-goto="llm" data-focus-setting="llm-test">去 AI 摘要测试</button></p>
           </section>
       </section>
     </div>
@@ -2093,25 +1930,18 @@ function scrollTargetIntoView(target, behavior) {
   var entries = Object.create(null);
   var items = [];
   var groups = Array.from(nav.querySelectorAll('[data-settings-group]')).map(function (section) {
-    var group = document.createElement('details');
+    var group = document.createElement('section');
     group.className = 'settings-group';
     group.dataset.group = section.dataset.settingsGroup;
-    group.open = section.hasAttribute('data-default-open');
-    var summary = document.createElement('summary');
     var title = section.querySelector('.grp').textContent.trim();
-    var label = document.createElement('span');
-    label.className = 'settings-group-label';
-    label.textContent = title;
-    var description = document.createElement('small');
-    description.className = 'settings-group-description';
-    description.textContent = section.dataset.description;
-    label.appendChild(description);
-    var count = document.createElement('span');
-    count.className = 'settings-group-count';
-    summary.append(label, count);
+    var heading = document.createElement('h2');
+    heading.className = 'settings-group-heading';
+    heading.id = 'settings-group-' + section.dataset.settingsGroup;
+    heading.textContent = title;
+    group.setAttribute('aria-labelledby', heading.id);
     var box = document.createElement('div');
     box.className = 'settings-group-body';
-    group.append(summary, box);
+    group.append(heading, box);
     var optionGroup = document.createElement('optgroup');
     optionGroup.label = title;
     var children = Array.from(section.querySelectorAll('[data-goto]')).map(function (button) {
@@ -2124,7 +1954,7 @@ function scrollTargetIntoView(target, behavior) {
       entries[anchor] = item;
       return item;
     });
-    return {node: group, box: box, count: count, items: children, optionGroup: optionGroup, directory: section};
+    return {node: group, box: box, items: children, optionGroup: optionGroup, directory: section};
   });
   var filtering = false;
   var spyPaused = 0;
@@ -2189,12 +2019,6 @@ function scrollTargetIntoView(target, behavior) {
         matched += 1;
         if (!first) first = item;
       });
-      if (group.count.textContent !== (searching ? visible : total) + ' 项') {
-        group.count.textContent = (searching ? visible : total) + ' 项';
-      }
-      if (searching && !filtering) group.wasOpen = group.node.open;
-      if (!searching && filtering) group.node.open = group.wasOpen;
-      if (searching && visible) group.node.open = true;
       group.node.hidden = searching ? !visible : !total;
       group.optionGroup.hidden = !visible;
       group.directory.hidden = !visible;
@@ -2209,10 +2033,6 @@ function scrollTargetIntoView(target, behavior) {
     else sync();
     return first;
   }
-  function openGroupFor(el) {
-    var group = el && el.closest('.settings-group');
-    if (group) group.open = true;
-  }
   function go(anchor, targetId, move) {
     if (!entries[anchor] && anchor !== 'hosting-status') return false;
     var el = panelEl(anchor);
@@ -2221,7 +2041,6 @@ function scrollTargetIntoView(target, behavior) {
       search.value = '';
       refreshDirectory();
     }
-    openGroupFor(el);
     var target = targetId ? document.getElementById(targetId) : el;
     if (!target || !el.contains(target) || target.hidden) return false;
     for (var parent = target; parent !== el; parent = parent.parentElement) {
@@ -2476,7 +2295,7 @@ function friendlyError(raw) {
   var text = String(raw == null ? '' : raw).trim();
   if (/10061|积极拒绝|Connection refused|ECONNREFUSED/i.test(text)) return '连接被拒绝：对方服务没有在运行，或没有监听这个地址。';
   if (/10060|timed out|超时/i.test(text)) return '连接超时：QQ 或引擎没有响应，请稍后重试。';
-  if (/Chaoxing login session is invalid or expired/i.test(text)) return '学习通登录状态无效或已过期：优先在浏览器重新登录并自动读取；失败时用托盘「读取学习通登录凭证」；仍失败可展开设置里的「高级：手动粘贴登录凭证」（可能缺少 HttpOnly 项）。';
+  if (/Chaoxing login session is invalid or expired/i.test(text)) return '学习通登录状态无效或已过期：在浏览器重新登录学习通，回设置点「自动获取登录凭证」；仍失败可展开「手动粘贴登录凭证」（可能缺少 HttpOnly 项）。';
   if (/^HTTP \d+$/.test(text)) return '请求失败（' + text.slice(5) + '），请重试。';
   if (/Failed to fetch|NetworkError|Load failed|不能连接到远程服务器/i.test(text)) return '本机服务没有响应，先看看群务台是不是还在运行。';
   return text || '未知错误';
@@ -3554,7 +3373,7 @@ function refreshChaoxingExpiredBanner() {
       banner = document.createElement('section');
       banner.id = 'chaoxing-expired-banner'; banner.className = 'chaoxing-expired-banner';
       banner.setAttribute('role', 'alert');
-      var message = document.createElement('p'); message.textContent = status.banner_text || '学习通登录已过期。首选在浏览器重新登录并自动读取；失败时用托盘「读取学习通登录凭证」；仍失败可在设置的「高级：手动粘贴登录凭证」输入（手工粘贴 可能缺少 HttpOnly 项）。';
+      var message = document.createElement('p'); message.textContent = status.banner_text || '学习通登录已过期。在浏览器重新登录学习通，回设置点「自动获取登录凭证」；仍失败可展开「手动粘贴登录凭证」。';
       var link = document.createElement('a'); var lu = safeUrl(status.login_url); if (lu) { link.href = lu; link.target = '_blank'; link.rel = 'noopener noreferrer'; } link.textContent = '点此重新登录学习通';
       var close = document.createElement('button'); close.type = 'button'; close.className = 'btn'; close.setAttribute('aria-label', '关闭学习通登录提示'); close.textContent = '关闭';
       close.onclick = function () { try { localStorage.setItem(key, String(status.last_sync_at || 'never')); } catch (error) {} banner.remove(); };
@@ -4560,7 +4379,7 @@ function loadInbox(append) {
     inboxState.offset += data.items.length;
     document.getElementById('inbox-more').hidden = inboxState.offset >= inboxState.total || data.items.length === 0;
     if (!inboxState.total) {
-      message.textContent = filterCounts.all ? '当前筛选条件下暂无通知。' : '暂无判定结果。先去「设置」里看看消息来源和推送通道接上没有。';
+      message.textContent = filterCounts.all ? '当前筛选条件下暂无通知。' : '暂无判定结果。先去「设置」里看看消息源和通知渠道接上没有。';
     } else {
       message.textContent = '显示 ' + inboxState.offset + ' / ' + inboxState.total + ' 条';
     }
@@ -4938,12 +4757,6 @@ function railExportIcs() {
   railNote('已开始下载 qq-tasks.ics，双击导入系统日历即可。', 'ok');
 }
 
-function railShowSubscription() {
-  if (!window.nhOpenSetting('calendar', 'sync-url')) {
-    showFeedback('没有找到订阅二维码，请在设置里打开「iPhone 日历」。', 'error');
-  }
-}
-
 // 动效开关只留在「设置 → 外观」里（#pref-motion-enabled）。
 // 「快捷操作」那张卡不再放暂停动效按钮——同一个开关出现在两处，用户会以为状态分两套。
 
@@ -4987,7 +4800,7 @@ function renderRailHealth() {
 }
 
 function initRailPanels() {
-  var bindings = [['rail-copy-today', railCopyToday], ['rail-export-ics', railExportIcs], ['rail-show-qr', railShowSubscription], ['rail-recheck', renderRailHealth]];
+  var bindings = [['rail-copy-today', railCopyToday], ['rail-export-ics', railExportIcs], ['rail-recheck', renderRailHealth]];
   bindings.forEach(function (pair) {
     var node = document.getElementById(pair[0]);
     if (node) node.onclick = pair[1];
@@ -5024,323 +4837,8 @@ window.setInterval(fetchHostingStatus, 10000);
 setInterval(loadTasks, 60000);
 </script>
 <script>(function(){
-var WKEY='nh_setup_wizard_seen';
 function tok(){return token;}
 function get(p){return fetch(p,{headers:{'X-Token':tok()},cache:'no-store'}).then(function(r){return r.json();});}
-var w=document.getElementById('platform-setup-wizard');
-// 「还有 N 项没配好」不再挤在页头横幅里：走右上角悬浮通知，点开是体检弹窗。
-// 体检列表在弹窗里按需渲染（同一份 renderCheckupRow，行内动作照旧）。
-var SETUP_NOTICE_ID='setup-checkup';
-var checkup=null;      // 弹窗打开时创建的 ul，renderCheckup 的挂载点
-var setupRows=[];      // 最近一次体检结果，弹窗打开时重渲染
-var s1=document.getElementById('platform-setup-step-1');
-var s2=document.getElementById('platform-setup-step-2');
-var s3=document.getElementById('platform-setup-step-3');
-var s4=document.getElementById('platform-setup-step-4');
-var TUNNEL_SKIP_KEY='nh_setup_wizard_tunnel_skip';
-var list=document.getElementById('platform-setup-list');
-var st=document.getElementById('platform-setup-status');
-var names={qq:'QQ',wechat:'微信',dingtalk:'钉钉',chaoxing:'学习通',push:'推送',llm:'AI'};
-var chosen={};
-// 公网入口这一步的两处 DOM（向导第 4 步、升级引导页 #update-guide）形状不同、流程相同：
-// 用 ui 描述对象把元素与定时器串起来，开通/轮询的实现只有一份，别复制两套。
-var wizardTunnel={timer:null,status:document.getElementById('platform-setup-tunnel-status'),box:document.getElementById('platform-setup-tunnel-url-box'),url:document.getElementById('platform-setup-tunnel-url'),primary:document.getElementById('platform-setup-tunnel-start')};
-function pubTunnelSnapshot(payload){
-  var providers=payload&&payload.providers;
-  if(providers&&providers.cloudflare)return providers.cloudflare||{};
-  // 老后端没有 providers：顶层字段只代表它自己的通道，别拿来当 Cloudflare 的状态。
-  if(!payload||(payload.provider&&payload.provider!=='cloudflare'))return {};
-  return {installed:payload.installed,state:payload.state,message:payload.message,url:payload.url};
-}
-function pubTunnelBusy(state){var name=String(state||'idle');return name==='downloading'||name==='starting';}
-function pubTunnelStop(ui){if(ui&&ui.timer!==null&&ui.timer!==undefined){window.clearInterval(ui.timer);ui.timer=null;}}
-function pubTunnelPaint(ui,snap){
-  snap=snap||{};
-  var state=String(snap.state||'idle');
-  var ready=state==='ready'&&!!snap.url;
-  var busy=!ready&&pubTunnelBusy(state);
-  if(ui.box)ui.box.hidden=!ready;
-  if(ui.url&&ready)ui.url.value=snap.url;
-  if(ui.primary){
-    ui.primary.disabled=busy;
-    ui.primary.dataset.mode=ready?'continue':'start';
-    ui.primary.textContent=ready?'继续':(busy?'正在开通…':(state==='error'?'重试':'开通公网入口'));
-  }
-  if(ui.status){
-    if(ready)ui.status.textContent='公网入口已开通，手机用移动网络也能打开这个地址。';
-    else if(busy)ui.status.textContent='正在开通公网入口…第一次会从 Cloudflare 官方源下载约 55 MB 的通道程序。';
-    else if(state==='error')ui.status.textContent=snap.message||'开通没有成功，可以再试一次。';
-    else ui.status.textContent='还没有开通公网入口。';
-  }
-  return ready;
-}
-function pubTunnelTick(ui){
-  return get('/api/tunnel/status').then(function(payload){
-    var snap=pubTunnelSnapshot(payload);
-    var ready=pubTunnelPaint(ui,snap);
-    if(ready||String(snap.state||'idle')==='error'||!pubTunnelBusy(snap.state))pubTunnelStop(ui);
-    return snap;
-  }).catch(function(error){
-    pubTunnelStop(ui);
-    if(ui.status)ui.status.textContent='状态读取失败：'+((error&&error.message)||error);
-    return null;
-  });
-}
-function pubTunnelPoll(ui){pubTunnelStop(ui);ui.timer=window.setInterval(function(){pubTunnelTick(ui);},2000);}
-function pubTunnelStart(ui){
-  pubTunnelStop(ui);
-  pubTunnelPaint(ui,{state:'starting'});
-  return fetch('/api/tunnel/start',{method:'POST',headers:{'X-Token':tok(),'Content-Type':'application/json'},body:JSON.stringify({confirm:true,provider:'cloudflare'})})
-    .then(function(r){return r.json();})
-    .then(function(payload){
-      if(payload&&payload.ok===false)throw new Error(payload.error||payload.message||'开通没有成功');
-      pubTunnelPoll(ui);
-      return pubTunnelTick(ui);
-    })
-    .catch(function(error){
-      pubTunnelStop(ui);
-      pubTunnelPaint(ui,{state:'error',message:'开通没有成功：'+((error&&error.message)||error)});
-    });
-}
-// 进到这一步先看现状：已经开通就直接显示地址，不重复开通；正在开通就接着轮询。
-function pubTunnelSync(ui){
-  return get('/api/tunnel/status').then(function(payload){
-    var snap=pubTunnelSnapshot(payload);
-    pubTunnelPaint(ui,snap);
-    if(pubTunnelBusy(snap.state)&&!ui.timer)pubTunnelPoll(ui);
-    return snap;
-  }).catch(function(){return null;});
-}
-function bindTunnelPanel(ui,onDone){
-  if(!ui||!ui.primary)return;
-  ui.primary.addEventListener('click',function(){
-    if(ui.primary.dataset.mode==='continue'){if(onDone)onDone();return;}
-    pubTunnelStart(ui);
-  });
-}
-// 各步共用一张卡片，标题与引导语跟着步骤换；不换的话第 4 步还顶着第 1 步的「选择要接入的平台」。
-var WIZ_COPY={1:['选择要接入的平台','选要配置的平台；也可以稍后再设置，主界面照样能用。'],2:['检查配置','下面逐项列出还需要补什么。'],4:['手机在外也能连（可选）','用企业微信机器人接收提醒时可以跳过；只有想用手机浏览器或日历直接打开群务台时才需要。'],3:['配置引导已完成','没配好的平台随时可以从「设置 → 首次配置」回来补。']};
-function show(step){
-  s1.hidden=step!==1;s2.hidden=step!==2;s4.hidden=step!==4;s3.hidden=step!==3;
-  var copy=WIZ_COPY[step]||WIZ_COPY[1];
-  var title=document.getElementById('platform-setup-title'),intro=document.getElementById('platform-setup-intro');
-  if(title)title.textContent=copy[0];
-  if(intro){intro.hidden=step!==1;intro.textContent=copy[1];}
-  if(step!==4)pubTunnelStop(wizardTunnel);else pubTunnelSync(wizardTunnel);
-}
-// 首屏不再自动弹欢迎框（用户要求「不要弹窗」）：入口在右栏「关于与支持」的「使用须知」，点了才开。
-// 所以向导与欢迎框之间不需要再互斥：一个开着另一个本来就不会自己出来。
-function openWizard(step){if(!w)return;if(new URLSearchParams(location.search).get('nowiz')==='1')return;var noticeModal=document.getElementById('announce-modal');if(noticeModal)noticeModal.hidden=true;w.hidden=false;show(step||1);}
-function closeWizard(){if(!w)return;pubTunnelStop(wizardTunnel);w.hidden=true;localStorage.setItem(WKEY,'1');refreshBanner();if(typeof fetchHostingStatus==='function'){try{fetchHostingStatus();}catch(error){}}}
-function selectedKeys(){return Object.keys(chosen).filter(function(k){return chosen[k];});}
-var setupTargets={qq:'connect',wechat:'wechat-settings-card',dingtalk:'dingtalk-settings-card',chaoxing:'chaoxing-settings-card',push:'push-settings',llm:'llm-settings'};
-// 「去配置」的落点不能赌固定 150ms：目标卡片是异步拉数据后才填内容的，滚完之后高度还在变
-// （8767 实测 #connect 在 1000→2500ms 间从 3027 涨到 3047，落点被推走 20px）。
-// 改成：目标出现且有高度、连续两帧高度不变才滚；滚完后版面再变，校正一次。
-// 比视口还高的目标用 block:'start'（先给 scroll-margin-top=页头高+8）——center 会把整块
-// 大目标居中，顶边埋进 sticky 页头（实测 connectTop=-1034、页头底边 76）。
-// 判据在共用 helper scrollTargetIntoView（矮 center / 超高 start+margin），这里只补 tabindex 与 focus。
-function scrollWizardTarget(target){
-  scrollTargetIntoView(target, 'smooth');
-  target.setAttribute('tabindex','-1');
-  target.focus({preventScroll:true});
-}
-function settleScrollWizardTarget(id){
-  var watched=0,scrolled=false,corrected=false,changed=false,last=-1,same=0;// watched 上限 240 帧约 4s，防死循环
-  var settingsTab=document.getElementById('tab-settings');
-  requestAnimationFrame(function tick(){
-    if(watched>240)return;
-    watched++;
-    if(settingsTab&&settingsTab.hidden)return;
-    var target=document.getElementById(id);
-    if(!target||!target.isConnected){requestAnimationFrame(tick);return;}
-    var h=target.offsetHeight;
-    if(h>0&&h===last)same++;
-    else{if(h!==last)changed=true;same=0;last=h;}
-    if(!scrolled){
-      if(same>=2){scrolled=true;changed=false;last=h;same=0;scrollWizardTarget(target);}
-    }else if(!corrected&&changed&&same>=2){
-      corrected=true;scrollWizardTarget(target);// 数据回来版面变了，校正这一次就够了
-    }
-    requestAnimationFrame(tick);
-  });
-}
-function openPlatformSetupTarget(key){var id=setupTargets[key];if(!id)return;closeWizard();window.nhOpenSetting(key,id,settleScrollWizardTarget);}
-// —— 配置体检：横幅点开就地展开，每行「平台 + 后端给的 headline + 一个动作按钮」。 ——
-// 前端只读 headline / action，不自己从 engine_state 等字段推一遍（那正是这轮要消灭的推导）。
-function platformRows(d){
-  var p=(d&&d.platforms)||{};var rows=[];
-  Object.keys(names).forEach(function(k){
-    var c=p[k]||{};
-    if(c.status==='pending')return;      // 开发中的平台不进体检列表
-    if(c.configured===true)return;       // 已配好的不进列表
-    var headline=typeof c.headline==='string'?c.headline:'';
-    if(!headline)return;                 // 后端没给就不编，宁可少一行
-    rows.push({key:k,name:names[k],headline:headline,action:(c.action&&typeof c.action==='object')?c.action:null});
-  });
-  return rows;
-}
-// action.target 有两种命名：panel 类给的是目标卡片 id（wechat-settings-card），也可能是平台 key。
-function checkupTargetKey(target,fallback){
-  if(setupTargets[target])return target;
-  var hit=Object.keys(setupTargets).filter(function(k){return setupTargets[k]===target;});
-  return hit.length?hit[0]:fallback;
-}
-function postCheckupApi(row,button,action){
-  if(!action.target||button.disabled)return;
-  var box=button.closest?button.closest('.setup-checkup-row'):null;
-  var err=box?box.querySelector('.setup-checkup-error'):null;
-  var label=button.textContent;
-  button.disabled=true;button.textContent='正在处理…';
-  if(err){err.hidden=true;err.textContent='';}
-  fetch(action.target,{method:'POST',headers:{'X-Token':tok(),'Content-Type':'application/json'},body:'{}',cache:'no-store'})
-    .then(function(r){return r.json().catch(function(){return {};}).then(function(x){if(!r.ok)throw Error((x&&x.error)||('请求失败 '+r.status));return x||{};});})
-    .then(function(x){
-      if(x.ok===false)throw Error((x&&x.error)||'没成功');
-      button.disabled=false;button.textContent=label;
-      // QQ 的「帮我连上它」成功后，QQ 卡的状态交给后端重新给：调 checkSetup() 刷新，前端不自己推。
-      if(action.target.indexOf('/api/engine/')===0&&typeof checkSetup==='function')checkSetup();
-      refreshBanner();
-    })
-    .catch(function(e){
-      // 失败只在那一行报错、按钮恢复可点：不整块重渲染，用户刚看到的错误不能被冲掉。
-      button.disabled=false;button.textContent=label;
-      if(err){err.textContent='没成功：'+(e&&e.message?e.message:'未知原因')+'。可以再点一次。';err.hidden=false;}
-    });
-}
-function runCheckupAction(row,button){
-  var action=row.action||{};
-  if(action.kind==='panel'){openPlatformSetupTarget(checkupTargetKey(action.target,row.key));return;}
-  if(action.kind==='manual'){
-    var box=button.closest?button.closest('.setup-checkup-row'):null;
-    var pre=box?box.querySelector('.setup-checkup-hint'):null;
-    if(!pre)return;
-    pre.hidden=!pre.hidden;              // hint 原文照抄，前端不改写、不截断、不加解释
-    button.setAttribute('aria-expanded',pre.hidden?'false':'true');
-    return;
-  }
-  if(action.kind==='api')postCheckupApi(row,button,action);
-}
-function renderCheckupRow(row,into){
-  var li=document.createElement('li');
-  li.className='setup-checkup-row';li.dataset.platform=row.key;
-  var name=document.createElement('strong');name.textContent=row.name;li.appendChild(name);
-  var text=document.createElement('span');text.className='setup-checkup-headline';text.textContent=row.headline;li.appendChild(text);
-  var action=row.action;
-  if(action&&action.label){
-    var button=document.createElement('button');
-    button.type='button';button.className='btn setup-checkup-act';button.textContent=action.label;
-    button.setAttribute('data-kind',action.kind||'');
-    button.addEventListener('click',function(){runCheckupAction(row,button);});
-    li.appendChild(button);
-  }
-  if(action&&action.kind==='manual'&&action.hint){
-    var pre=document.createElement('pre');
-    pre.className='setup-checkup-hint';pre.textContent=action.hint;pre.hidden=true;li.appendChild(pre);
-    button.setAttribute('aria-expanded','false');
-  }
-  if(action&&action.kind==='api'){
-    var err=document.createElement('span');err.className='setup-checkup-error';err.hidden=true;li.appendChild(err);
-  }
-  into.appendChild(li);
-}
-function renderCheckup(rows){if(!checkup)return;checkup.textContent='';rows.forEach(function(row){renderCheckupRow(row,checkup);});}
-function renderStep2(){
-  var keys=selectedKeys();
-  if(!keys.length){st.textContent='没有选择平台，可以直接进入主界面。';list.innerHTML='';return;}
-  st.textContent='正在检查配置…';
-  get('/api/setup/status').then(function(d){
-    var p=d.platforms||d||{};list.innerHTML='';
-    var pending=keys.filter(function(k){var c=p[k]||{};return c.configured!==true&&c.status==='pending';}).length;
-    // 和横幅体检用同一个渲染函数：向导里不再自己拼「未配置」这种推导出来的话。
-    var rows=platformRows(d).filter(function(row){return keys.indexOf(row.key)>=0;});
-    rows.forEach(function(row){renderCheckupRow(row,list);});
-    var parts=[];
-    if(rows.length)parts.push('还有 '+rows.length+' 项没配好，可以继续或稍后配置。');
-    if(pending)parts.push('有 '+pending+' 项暂不可用（开发中）。');
-    st.textContent=parts.length?parts.join(''):'都配置好了。';
-  }).catch(function(e){st.textContent='检查失败：'+e.message;});
-}
-// 体检详情弹窗：列表复用 renderCheckupRow（行内「去配置 / 帮我连上 / 看怎么弄」都保留）。
-function openCheckupModal(){
-  var list=document.createElement('ul');
-  list.className='setup-checkup';
-  list.setAttribute('aria-label','配置体检');
-  checkup=list;
-  renderCheckup(setupRows);
-  NHNotify.openModal({
-    title:'还有 '+setupRows.length+' 项没配好',
-    bodyNode:list,
-    actions:[
-      // 原来点横幅会就地展开列表、点「稍后配置」后再点横幅回到向导；横幅没了，两个入口都放进弹窗。
-      {label:'继续配置',primary:true,onClick:function(){openWizard(1);}},
-      {label:'去设置里配',onClick:function(){var tab=document.getElementById('tab-settings-button');if(tab)tab.click();}},
-      {label:'先不管'}
-    ]
-  });
-}
-// 名字沿用 refreshBanner：向导关闭、体检动作成功后都会调它，调用点不必改。
-function refreshBanner(){
-  if(!window.NHNotify)return;
-  get('/api/setup/status').then(function(d){
-    setupRows=platformRows(d);
-    if(!setupRows.length){NHNotify.dismiss(SETUP_NOTICE_ID);return;}
-    NHNotify.push({
-      id:SETUP_NOTICE_ID,
-      level:'warn',
-      title:'还有 '+setupRows.length+' 项没配好',
-      body:setupRows.map(function(row){return row.name;}).join('、'),
-      actionLabel:'查看',
-      onOpen:openCheckupModal,
-      sticky:true
-    });
-  }).catch(function(){NHNotify.dismiss(SETUP_NOTICE_ID);});
-}
-// B4：磁贴点文字也要能切换。别只依赖 label 的默认激活（实测点到 <span>/<strong> 不生效），
-// 给整块磁贴一个显式点击：点 checkbox 本身交给浏览器，点其它地方手动翻转并补发 change。
-function togglePlatformTile(tile) {
-  var box = tile && tile.querySelector ? tile.querySelector('input[type="checkbox"]') : null;
-  if (!box) return null;
-  box.checked = !box.checked;
-  if (box.dispatchEvent) {
-    var event;
-    try { event = new Event('change', {bubbles: true}); }
-    catch (error) { event = document.createEvent('Event'); event.initEvent('change', true, false); }
-    box.dispatchEvent(event);
-  }
-  return box.checked;
-}
-document.querySelectorAll('#platform-setup-choices .preference').forEach(function(tile){
-  var box = tile.querySelector('input[type="checkbox"]');
-  if (!box) return;
-  box.addEventListener('change',function(){chosen[box.value]=box.checked;});
-  tile.addEventListener('click', function(event){
-    if (event.target === box) return;   // 点 checkbox 本身：默认行为已经翻过，别再翻回去
-    if (event.preventDefault) event.preventDefault();
-    togglePlatformTile(tile);
-  });
-});
-var next=document.getElementById('platform-setup-next');
-if(next)next.addEventListener('click',function(){renderStep2();show(2);});
-var back=document.getElementById('platform-setup-back');
-if(back)back.addEventListener('click',function(){show(1);});
-// 「完成」之后先问一句要不要开通公网入口；点过「以后再说」的人下次直接跳到收尾页，但这一步本身还留着。
-var done=document.getElementById('platform-setup-done');
-if(done)done.addEventListener('click',function(){
-  if(localStorage.getItem(TUNNEL_SKIP_KEY)){show(3);return;}
-  // 企业微信机器人已在线时，提醒直接推到手机，公网入口不是必需步骤，别默认把用户拽进第 4 步。
-  get('/api/wecom/status').then(function(v){
-    show(v&&v.longconn&&v.longconn.state==='online'?3:4);
-  }).catch(function(){show(4);});
-});
-bindTunnelPanel(wizardTunnel,function(){show(3);});
-var tunnelBack=document.getElementById('platform-setup-tunnel-back');
-if(tunnelBack)tunnelBack.addEventListener('click',function(){pubTunnelStop(wizardTunnel);show(1);});
-var tunnelLater=document.getElementById('platform-setup-tunnel-later');
-if(tunnelLater)tunnelLater.addEventListener('click',function(){pubTunnelStop(wizardTunnel);localStorage.setItem(TUNNEL_SKIP_KEY,'1');show(3);});
-var enter=document.getElementById('platform-setup-enter');
-if(enter)enter.addEventListener('click',function(){closeWizard();if(window.pointToConnect)window.pointToConnect();});
-document.querySelectorAll('.platform-setup-later').forEach(function(b){b.addEventListener('click',closeWizard);});
 function fmt(ts){try{var d=new Date(ts);return d.toLocaleString('zh-CN',{hour12:false,month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});}catch(e){return ts||'';}}
 function refreshGroupPull(){
   var el=document.getElementById('group-pull-status');
@@ -5372,57 +4870,9 @@ document.addEventListener('click', function(event){
     .catch(function(e){var box=document.getElementById('cx-cred-state');if(box)box.textContent='校验失败：'+e.message;})
     .then(function(){button.disabled=false;button.textContent='立即校验登录凭证';});
 });
-
-// 升级引导页：升级后首次打开弹一次，本版本点过「稍后」或开通完就不再弹。
-var UPDKEY='nh_update_guide_version';
-var ug=document.getElementById('update-guide');
-var updateTunnel={timer:null,status:document.getElementById('update-guide-tunnel-status'),box:document.getElementById('update-guide-tunnel-url-box'),url:document.getElementById('update-guide-tunnel-url'),primary:document.getElementById('update-guide-start')};
-function currentVersion(){
-  // 版本号由服务端替换进徽章；自由版没有徽章，取不到就按「版本未知」处理，本次不弹也不记。
-  var badge=document.querySelector('#channel-badge-slot .channel-badge-version');
-  var text=badge&&badge.textContent?badge.textContent.trim():'';
-  text=text.replace(/^·\s*/,'').trim();
-  return text;
-}
-function closeUpdateGuide(){
-  pubTunnelStop(updateTunnel);
-  if(ug)ug.hidden=true;
-  var version=currentVersion();
-  if(version)localStorage.setItem(UPDKEY,version);
-  // 引导页压住的「还差几步」journey 这时才轮到它出场，让托管状态那一路重新画一次。
-  if(typeof fetchHostingStatus==='function'){try{fetchHostingStatus();}catch(error){}}
-}
-function maybeOpenUpdateGuide(){
-  if(!ug)return;
-  if(new URLSearchParams(location.search).get('nowiz')==='1')return;
-  var version=currentVersion();
-  if(!version)return;
-  if(localStorage.getItem(UPDKEY)===version)return;
-  // 首装向导优先：它这次可见就先不弹，版本键不写，下次打开还能看到。
-  if(w&&!w.hidden)return;
-  var onboarding=document.getElementById('onboarding');
-  if(onboarding&&!onboarding.hidden)return;
-  // 同一个道理：已经顶在最前面的 journey 也先让它说完，两个全屏遮罩不叠。
-  var journeyBox=document.getElementById('journey');
-  if(journeyBox&&!journeyBox.hidden)return;
-  var noticeModal=document.getElementById('announce-modal');
-  if(noticeModal)noticeModal.hidden=true;
-  ug.hidden=false;
-  pubTunnelSync(updateTunnel);
-}
-if(ug){
-  bindTunnelPanel(updateTunnel,function(){closeUpdateGuide();});
-  var ugLater=document.getElementById('update-guide-later');
-  if(ugLater)ugLater.addEventListener('click',function(){closeUpdateGuide();});
-  document.addEventListener('keydown',function(event){if(event.key==='Escape'&&!ug.hidden)closeUpdateGuide();});
-}
-document.addEventListener('click',function(e){if(e.target&&e.target.closest&&e.target.closest('#platform-setup-rerun'))openWizard(1);});
-refreshBanner();
 refreshGroupPull();
 refreshChaoxingCookie();
 window.setInterval(refreshGroupPull, 15000);
-if(!localStorage.getItem(WKEY))openWizard(1);
-maybeOpenUpdateGuide();
 })();
 </script>
 <div id="star-prompt" class="star-prompt" hidden role="dialog" aria-modal="true" aria-labelledby="star-prompt-title">

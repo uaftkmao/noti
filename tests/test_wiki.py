@@ -21,6 +21,7 @@ REQUIRED_PAGES = (
     "architecture.md",
     "changelog.md",
     "faq.md",
+    "outlook.md",
     "guides/linux.md",
     "guides/snowluma-setup.md",
     "guides/android-app.md",

@@ -32,7 +32,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 from . import announce
-from . import community
 from . import qr as qr_encoder
 from .receiver import group_last_active
 from .chaoxing_receiver import ChaoxingAuthError, ChaoxingClient, ChaoxingError, chaoxing_status
@@ -2636,10 +2635,6 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
             "error": stored_message if stored_state == "failed" else "",
         }
 
-    def _community_counts_payload(self) -> dict[str, Any]:
-        """社区计数：读不到的那项是 None，但接口本身永远是 200，别拿它当健康检查。"""
-        return {"ok": True, "counts": community.fetch_counts()}
-
     def _setup_status_payload(self) -> dict[str, Any]:
         settings = self.server.settings  # type: ignore[attr-defined]
         qq = self._engine_status_payload()
@@ -2819,24 +2814,6 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
         if result["status"] == "approved":
             payload["token"] = str(getattr(self.server, "token", "") or "")
         self._json(200, payload)
-        return
-
-    # GET /api/community/counts
-    def _route_get_api_community_counts(self, path: str) -> None:  # noqa: N802 - 路由处理
-        # 页面每次打开都会拉这个接口，正好当「今日打开 / 当前在线」的计数信号。
-        # 计数只是锦上添花：放后台线程发，第三方服务慢/不通时绝不能让页面跟着等。
-        # timeout 必须给足 3 秒：abacus 端点实测要 0.9–1.3 秒才回，给 1 秒会必然超时，
-        # 上报永远写不进去，页面就永远显示「暂不可用」。
-        # 关掉遥测就完全不发请求、不建线程；守卫放在调用点，别让每页都白起一个线程。
-        if getattr(self.server.settings, "community_telemetry", False):
-            try:
-                threading.Thread(
-                    target=community.ping, kwargs={"timeout": 3.0},
-                    name="notice-hub-community-ping", daemon=True,
-                ).start()
-            except Exception:  # noqa: BLE001
-                pass
-        self._json(200, self._community_counts_payload())
         return
 
     # GET /api/lab/status
@@ -3618,7 +3595,7 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
             settings = self.server.settings  # type: ignore[attr-defined]
             cookie = str(settings.chaoxing_cookie or "")
             cx_status = chaoxing_status(settings, self.store)
-            prefs.update({"dingtalk_enabled": bool(settings.dingtalk_enabled), "dingtalk_group_whitelist": list(settings.dingtalk_group_whitelist), "chaoxing_enabled": bool(settings.chaoxing_enabled), "chaoxing_group_whitelist": list(settings.chaoxing_group_whitelist), "chaoxing_scan_interval_seconds": int(settings.chaoxing_scan_interval_seconds), "chaoxing_cookie": {"has_cookie": bool(cookie)}, "chaoxing_status": cx_status, "last_sync_at": cx_status["last_sync_at"], "expired": cx_status["expired"], "has_cookie": bool(cookie), "wechat_enabled": bool(settings.wechat_enabled), "wechat_group_whitelist": list(settings.wechat_group_whitelist), "wechat_group_aliases": dict(settings.wechat_group_aliases), "wechat_scan_interval_seconds": int(settings.wechat_scan_interval_seconds), "lab_rules": bool(settings.lab_rules), "community_telemetry": bool(settings.community_telemetry), "manual_key": bool(str(getattr(settings, "wechat_key", "") or "").strip()), "wechat_dir": str(getattr(settings, "wechat_dir", "") or "")})
+            prefs.update({"dingtalk_enabled": bool(settings.dingtalk_enabled), "dingtalk_group_whitelist": list(settings.dingtalk_group_whitelist), "chaoxing_enabled": bool(settings.chaoxing_enabled), "chaoxing_group_whitelist": list(settings.chaoxing_group_whitelist), "chaoxing_scan_interval_seconds": int(settings.chaoxing_scan_interval_seconds), "chaoxing_cookie": {"has_cookie": bool(cookie)}, "chaoxing_status": cx_status, "last_sync_at": cx_status["last_sync_at"], "expired": cx_status["expired"], "has_cookie": bool(cookie), "wechat_enabled": bool(settings.wechat_enabled), "wechat_group_whitelist": list(settings.wechat_group_whitelist), "wechat_group_aliases": dict(settings.wechat_group_aliases), "wechat_scan_interval_seconds": int(settings.wechat_scan_interval_seconds), "lab_rules": bool(settings.lab_rules), "manual_key": bool(str(getattr(settings, "wechat_key", "") or "").strip()), "wechat_dir": str(getattr(settings, "wechat_dir", "") or "")})
             self._json(200, prefs)
         except Exception as error:  # noqa: BLE001
             self._json(200, {"ok": False, "error": str(error)})

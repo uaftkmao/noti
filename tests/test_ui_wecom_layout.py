@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """企业微信卡的结构：静态读文件，不依赖浏览器。
 
-企业微信不再单开一张卡——它整体并进「推送通道」的方式一（推荐位）。
+企业微信不再单开一张卡——它整体并进「通知渠道」的方式一（推荐位）。
 这里钉死四件事：并进了 push 卡、置顶成方式一、其他通道编号顺延、
 卡内 4 个可折叠小节与徽标仍在。避免下次重排把它又拆成游离卡片。
 """
@@ -33,14 +33,28 @@ class WecomCardLayoutTests(unittest.TestCase):
         # 必须插到现有第一个通道之前，才能是「方式一」
         self.assertIn("box.insertBefore(channel, first)", self.settings)
 
-    def test_other_channels_renumbered(self) -> None:
+    def test_other_channels_consolidated(self) -> None:
+        # 三个微信通道收进「方式二」一组，自己再按推荐顺序列在组内；机器人类统一成方式三。
         for text in (
-            "方式二：微信推送（WxPusher）",
-            "方式三：Server 酱（微信，只需一个值）",
-            "方式四：PushPlus（微信，只需一个值）",
-            "方式五：钉钉 / 飞书 / 自己的机器人",
+            "方式二：微信推送（三选一）",
+            "方式三：钉钉 / 飞书 / 自己的群机器人",
+            "WxPusher（推荐）",
+            "Server 酱（只需一个值）",
+            "PushPlus（只需一个值）",
         ):
-            self.assertIn(text, self.settings, f"缺编号文案：{text}")
+            self.assertIn(text, self.settings, f"缺文案：{text}")
+        self.assertIn("rename('wechat', '方式二：微信推送（三选一）');", self.settings)
+        self.assertIn("rename('custom', '方式三：钉钉 / 飞书 / 自己的群机器人');", self.settings)
+        # 整组默认收起，避免一进设置卡就很长。
+        self.assertIn("if (wx) wx.open = false;", self.settings)
+        # 顺序：WxPusher → Server 酱 → PushPlus，且三者都在微信组里、不单列方式编号。
+        wx_block = self.settings[
+            self.settings.index('data-channel="wechat"'):self.settings.index('data-channel="custom"')
+        ]
+        self.assertLess(wx_block.index('data-channel="wxpusher"'), wx_block.index('data-channel="serverchan"'))
+        self.assertLess(wx_block.index('data-channel="serverchan"'), wx_block.index('data-channel="pushplus"'))
+        for legacy in ("方式二：微信推送（WxPusher）", "方式三：Server 酱", "方式四：PushPlus", "方式五："):
+            self.assertNotIn(legacy, self.settings, legacy)
 
     def test_card_has_four_sections(self) -> None:
         self.assertEqual(

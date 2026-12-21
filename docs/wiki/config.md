@@ -19,9 +19,11 @@
 
 ## AI 摘要
 
+> AI 摘要暂时下线（见 [更新展望](outlook.md)）：设置页不再提供配置入口，新装默认关闭；只有 `.env` 里显式写 `NOTICEHUB_LLM=1` 并配好密钥才会启用。
+
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
-| `NOTICEHUB_LLM` | `1` | 总开关 |
+| `NOTICEHUB_LLM` | `0` | 总开关（默认关闭） |
 | `NOTICEHUB_LLM_API_KEY` | 空 | 任何 OpenAI 兼容厂商的 key。旧名 `DASHSCOPE_API_KEY` 仍可用 |
 | `NOTICEHUB_LLM_ENDPOINT` | DeepSeek 地址 | 兼容端点 |
 | `NOTICEHUB_LLM_MODEL` | `deepseek-flash` | 文本模型 |
@@ -71,8 +73,6 @@
 
 ## QQ / SnowLuma 引擎接入
 
-建议让 agent 来装：把这一段发给它，或者让它直接接手这台电脑。
-
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
 | `NOTICEHUB_ONEBOT_ENABLED` | `1` | 是否接收 OneBot v11 上报 |
@@ -110,7 +110,7 @@
 - **`cloudflare`（默认）**：临时地址，形如 `https://随机名.trycloudflare.com`。不用注册、不用域名、手机不用装东西，适合「偶尔用流量看一眼」。第一次开通会从 Cloudflare 官方 GitHub Release 下载约 55 MB 的 `cloudflared.exe`，并校验大小与 SHA-256；当前没有项目自建镜像。文件放在 `data\bin\`，之后直接使用。服务重启后地址会变，手机主屏幕上存的旧地址就失效了。
 - **`tailscale`**：固定地址，形如 `https://机器名.xxx.ts.net`，适合长期加进主屏幕或 iPhone 日历订阅。需要你在自己的 Tailscale 账号里登录一次并开通 Funnel，这一步程序替不了。
 
-设置页里能直接切换，切完会写回 `.env` 的这一项；切换后点「开通公网」按新通道开通。
+公网入口设置卡随手机 App / 日历订阅一起暂时下线（见 [更新展望](outlook.md)）；`.env` 里的 `NOTICEHUB_TUNNEL_PROVIDER` 仍可手动配置，后端 `/api/tunnel/*` 接口保留。
 
 ## 托管与开机启动
 

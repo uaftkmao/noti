@@ -516,7 +516,7 @@ function handleCurlPaste(event){
   input.value=parsed.cookie;
   result.textContent='已从 cURL 中提取出登录凭证，请确认后保存。';
 }
-function cxManualNextStep(){return '按 F12 → Network → 选任意 chaoxing.com 请求 → 右键 Copy → Copy as cURL → 粘贴到下方「高级：手动粘贴登录凭证」，粘贴时会自动提取。';}
+function cxManualNextStep(){return '按 F12 → Network → 选任意 chaoxing.com 请求 → 右键 Copy → Copy as cURL → 粘贴到下方「手动粘贴登录凭证」，粘贴时会自动提取。';}
 
 // —— 装载列表的统一规则：响应回来时不能吞掉用户刚做的编辑 ——
 // 用户在响应回来之前点了「新增」或改过某行时，把这些行先摘出来，
@@ -610,8 +610,6 @@ function captureSettingDetails(settingsTab) {
   return states;
 }
 var settingsRenderSeq = 0;
-var llmFeedback = {text: '', state: ''};
-var updateMountedLlm = null;
 function loadSettings(restoreScroll) {
 
   if (dingtalkScanTimer !== null) { clearInterval(dingtalkScanTimer); dingtalkScanTimer = null; }
@@ -640,21 +638,16 @@ function loadSettings(restoreScroll) {
   var announcementHeading = document.createElement('div'); announcementHeading.className = 'panel-heading';
   var announcementTitle = document.createElement('h2'); announcementTitle.textContent = '服务公告'; announcementHeading.appendChild(announcementTitle);
   announcementCard.appendChild(announcementHeading);
-  var announcementList = document.createElement('div'); announcementList.id = 'announce-list'; announcementList.className = 'announcement-list'; announcementCard.appendChild(announcementList);
-  root.appendChild(announcementCard);var setupCard=el('section','surface hosting-settings');setupCard.id='platform-setup-settings';setupCard.dataset.settingAnchor='setup';setupCard.innerHTML='<h2 class="section-title">首次配置</h2><p class="setting-note">重新检查平台接入状态，继续尚未完成的配置。</p><button id="platform-setup-rerun" class="btn" type="button">重新运行首次向导</button>';root.appendChild(setupCard); renderAnnouncementList();
+  var announcementList = el('div'); announcementList.id = 'announce-list'; announcementList.className = 'announcement-list'; announcementCard.appendChild(announcementList);
+  root.appendChild(announcementCard); renderAnnouncementList();
   var updateCard = el('section', 'surface update-card');
   updateCard.id = 'update-card';
   updateCard.dataset.settingAnchor = 'update';
-   updateCard.innerHTML = '<div class="section-head"><h2 class="section-title">版本更新</h2><span id="update-current" class="count-pill">读取中…</span></div><p id="update-checked" class="setting-note" role="status" aria-live="polite"></p><div class="agent-hint" role="note"><p class="agent-hint-lead">建议让 agent 来更新</p><p class="agent-hint-note">把这一段发给它，或者让它直接接手这台电脑 · <a href="https://github.com/uaftkmao/notice-hub" target="_blank" rel="noopener noreferrer">项目地址</a> · <button class="agent-hint-open" type="button" aria-haspopup="dialog">什么是 agent？</button></p></div><fieldset class="login-choice"><legend>更新通道</legend><label><input type="radio" name="update-channel" value="stable"> 正式版（稳定）</label><label><input type="radio" name="update-channel" value="beta"> 测试版（尝鲜）</label></fieldset><label class="preference"><input id="patch-auto" type="checkbox"><span><strong>自动下载更新包</strong><small>新版本和同版本修复包都会在后台下好，不会自己重启；关掉只是不自动下载，仍可手动检查</small></span></label><p id="patch-auto-result" class="setting-note" role="status" aria-live="polite"></p><p id="update-channel-result" class="setting-note" role="status" aria-live="polite"></p><div class="update-actions"><button id="update-check" class="btn" type="button">检查更新</button><button id="update-apply" class="btn primary" type="button" hidden>下载更新包</button><button id="update-abandon" class="btn" type="button" hidden>放弃本次下载</button><button id="update-rollback" class="btn" type="button" hidden>回到上一版</button></div><p id="update-rollback-result" class="setting-note" role="status" aria-live="polite"></p><div id="update-latest" class="update-latest" hidden><p id="update-latest-title" class="update-latest-title"></p><div id="update-notes" class="update-notes"></div><p id="update-size" class="setting-note"></p><p id="update-pending-note" class="setting-note" hidden>更新包已就绪。点右下角托盘图标 →『重启并更新』，约 10–30 秒后会自动换好并重开。</p><p class="setting-note">更新包下载好后不会自己装；点托盘『重启并更新』才会换上新版，你的数据和订阅不会丢。</p><a id="update-link" class="setting-note" target="_blank" rel="noopener noreferrer" hidden>查看完整更新说明 ↗</a></div><p id="update-status" class="update-status" role="status" aria-live="polite"></p>';
+   updateCard.innerHTML = '<div class="section-head"><h2 class="section-title">版本更新</h2><span id="update-current" class="count-pill">读取中…</span></div><p id="update-checked" class="setting-note" role="status" aria-live="polite"></p><fieldset class="login-choice"><legend>更新通道</legend><label><input type="radio" name="update-channel" value="stable"> 正式版（稳定）</label><label><input type="radio" name="update-channel" value="beta"> 测试版（尝鲜）</label></fieldset><label class="preference"><input id="patch-auto" type="checkbox"><span><strong>自动下载更新包</strong><small>新版本和同版本修复包都会在后台下好，不会自己重启；关掉只是不自动下载，仍可手动检查</small></span></label><p id="patch-auto-result" class="setting-note" role="status" aria-live="polite"></p><p id="update-channel-result" class="setting-note" role="status" aria-live="polite"></p><div class="update-actions"><button id="update-check" class="btn" type="button">检查更新</button><button id="update-apply" class="btn primary" type="button" hidden>下载更新包</button><button id="update-abandon" class="btn" type="button" hidden>放弃本次下载</button><button id="update-rollback" class="btn" type="button" hidden>回到上一版</button></div><p id="update-rollback-result" class="setting-note" role="status" aria-live="polite"></p><div id="update-latest" class="update-latest" hidden><p id="update-latest-title" class="update-latest-title"></p><div id="update-notes" class="update-notes"></div><p id="update-size" class="setting-note"></p><p id="update-pending-note" class="setting-note" hidden>更新包已就绪。点右下角托盘图标 →『重启并更新』，约 10–30 秒后会自动换好并重开。</p><p class="setting-note">更新包下载好后不会自己装；点托盘『重启并更新』才会换上新版，你的数据和订阅不会丢。</p><a id="update-link" class="setting-note" target="_blank" rel="noopener noreferrer" hidden>查看完整更新说明 ↗</a></div><p id="update-status" class="update-status" role="status" aria-live="polite"></p>';
   root.appendChild(updateCard);
   setupUpdateCard();
   function renderSuggestionSource(id, source, error) { var box=document.getElementById(id);box.textContent='';box.hidden=false;box.dataset.source=source==='llm'||source==='heuristic'?source:'unknown';var strong=document.createElement('strong');strong.textContent=source==='llm'?'AI 识别':source==='heuristic'?'按关键词识别':'来源未提供';box.appendChild(strong);if(error){var note=document.createElement('span');note.textContent=' '+error;box.appendChild(note);} }
   function appendRecommendation(meta, row) { var category=document.createElement('span');category.className='category-badge';category.textContent=groupCategoryName(row.category);meta.appendChild(category);if(row.suggested){var badge=document.createElement('span');badge.className='suggest-badge';badge.textContent='建议订阅';meta.appendChild(badge);}if(row.reason){var reason=document.createElement('span');reason.className='suggest-reason';reason.textContent=row.reason;meta.appendChild(reason);} }
-  var syncBox = el('section', 'surface sync-card');
-  syncBox.dataset.settingAnchor = 'calendar';
-  syncBox.setAttribute('aria-labelledby', 'sync-title');
-  syncBox.innerHTML='<div class="section-head"><h2 id="sync-title" class="section-title">iPhone 日历订阅</h2><span id="sync-events" class="count-pill">读取事项数…</span></div><div class="sync-layout"><div class="sync-qr-wrap"><img id="sync-qr" class="sync-qr" alt="iPhone 日历订阅二维码" hidden><p id="sync-qr-message" class="sync-status" role="status" aria-live="polite">正在生成二维码…</p></div><div class="sync-copy"><label for="sync-url">订阅地址</label><input id="sync-url" class="sync-url" type="url" autocomplete="url" spellcheck="false" aria-describedby="sync-events sync-help"><div class="sync-actions"><button id="sync-copy" class="btn" type="button">复制订阅链接</button><button id="sync-test" class="btn" type="button">测试地址</button><button id="sync-refresh" class="btn" type="button">刷新二维码</button></div><p id="sync-public-note" class="setting-note" hidden></p><p id="sync-public-actions" hidden><button id="sync-public-open" class="btn" type="button">去「手机 App」卡开通公网入口 →</button></p><p id="sync-alts" class="sync-alts" hidden></p><p id="sync-help">日历按 iPhone 的计划刷新，不是实时推送；可在“设置 → 日历 → 账户 → 已订阅的日历”调整刷新频率，也可在日历 App 下拉刷新。手机需能访问此地址（同一 Wi-Fi 或公网地址）。订阅地址包含访问令牌，令牌轮换后需重新订阅。</p><p id="sync-status" class="sync-status" role="status" aria-live="polite"></p></div></div>';
-  root.appendChild(syncBox);
    var backupCard=el('section','surface hosting-settings');
    backupCard.id='backup-card';
    backupCard.dataset.settingAnchor='backup';
@@ -671,7 +664,7 @@ function loadSettings(restoreScroll) {
      }).catch(function(error){result.textContent='备份失败：'+error.message;}).then(function(){button.disabled=false;});
    };
   var cxBox = el('section', 'surface hosting-settings');cxBox.id='chaoxing-settings-card';cxBox.dataset.settingAnchor='chaoxing';
-   cxBox.innerHTML='<h2 class="section-title">学习通</h2><p class="setting-note">仅读取通知；登录凭证只保存在本机数据目录，不会写进 .env。</p><label class="preference"><input id="cx-enabled" type="checkbox"><span><strong>启用学习通</strong><small>仅处理已勾选课程的通知。</small></span></label><div id="cx-cred-methods"><section id="cx-auto-option" class="cx-auto-block"><strong>方式一：浏览器自动获取 <span class="count-pill">推荐</span></strong><ol class="setting-note"><li>① 用 Edge、Chrome 或其他 Chromium 浏览器登录 chaoxing.com <span id="cx-step-login-state" class="count-pill">待操作</span></li><li>② 保持本页打开，群务台会复制一份登录凭证库和日志再读取；浏览器独占文件时，会提示下一步 <span id="cx-step-exit-state" class="count-pill">待操作</span></li><li>③ 点“重试自动获取” <span id="cx-step-retry-state" class="count-pill">待操作</span></li></ol><a class="btn" href="https://i.chaoxing.com/" target="_blank" rel="noopener noreferrer">打开学习通登录页</a><button id="cx-auto-cred" class="btn" type="button">重试自动获取</button><p id="cx-auto-result" class="setting-note" role="status" aria-live="polite">尚未开始自动检查。</p><ul id="cx-auto-attempts" class="setting-note" aria-label="浏览器检查结果"></ul></section><p class="setting-note">首选浏览器自动读取；失败时用托盘右键「读取学习通登录凭证」；仍失败可展开「高级：手动粘贴登录凭证」。手工粘的可能缺 HttpOnly 项。</p></div><div class="field"><span>我的课程</span><button id="cx-load-courses" class="btn" type="button">拉取我的课程</button></div><div id="cx-courses" class="setting-note">请先设置登录凭证。</div><button id="cx-save" class="btn primary" type="button">保存学习通设置</button><p id="cx-status" class="setting-note" role="status" aria-live="polite">正在读取状态…</p><button id="cx-validate" class="btn" type="button">立即校验登录凭证</button><p id="cx-cred-state" class="setting-note" role="status" aria-live="polite"></p><details id="cx-manual-option"><summary>高级：手动粘贴登录凭证</summary><label class="field" for="cx-manual-cred"><span>学习通登录凭证</span><textarea id="cx-manual-cred" rows="5" autocomplete="off" spellcheck="false" placeholder="粘贴登录凭证内容"></textarea></label><button id="cx-manual-cred-save" class="btn" type="button">保存并校验</button><p id="cx-manual-cred-result" class="setting-note" role="status" aria-live="polite"></p></details><p id="cx-result" class="setting-note" role="status"></p>';
+   cxBox.innerHTML='<h2 class="section-title">学习通</h2><p class="setting-note">只读课程通知，登录凭证只存在本机。</p><label class="preference"><input id="cx-enabled" type="checkbox"><span><strong>启用学习通</strong><small>只同步勾选的课程。</small></span></label><div id="cx-cred-methods"><section id="cx-auto-option" class="cx-auto-block"><div class="cx-cred-actions"><a class="btn primary" href="https://i.chaoxing.com/" target="_blank" rel="noopener noreferrer">打开学习通登录页</a><button id="cx-auto-cred" class="btn" type="button">自动获取登录凭证</button></div><p id="cx-auto-result" class="setting-note" role="status" aria-live="polite">在浏览器登录学习通后，点「自动获取登录凭证」。</p><ul id="cx-auto-attempts" class="setting-note" aria-label="浏览器检查结果"></ul></section><details id="cx-manual-option"><summary>自动获取失败？手动粘贴登录凭证</summary><label class="field" for="cx-manual-cred"><span>学习通登录凭证</span><textarea id="cx-manual-cred" rows="5" autocomplete="off" spellcheck="false" placeholder="粘贴登录凭证内容"></textarea></label><button id="cx-manual-cred-save" class="btn" type="button">保存并校验</button><p id="cx-manual-cred-result" class="setting-note" role="status" aria-live="polite"></p></details></div><div class="field"><span>我的课程</span><button id="cx-load-courses" class="btn" type="button">拉取我的课程</button></div><div id="cx-courses" class="setting-note">先获取登录凭证，再拉取课程。</div><button id="cx-save" class="btn primary" type="button">保存学习通设置</button><p id="cx-status" class="setting-note" role="status" aria-live="polite">正在读取状态…</p><button id="cx-validate" class="btn" type="button">校验登录凭证</button><p id="cx-cred-state" class="setting-note" role="status" aria-live="polite"></p><p id="cx-result" class="setting-note" role="status"></p>';
    root.appendChild(cxBox);
    // 手动 Cookie 区（卡片此刻才存在）：粘贴 cURL 自动提取 + 保存按钮接线。
    var manualCookieInput=document.getElementById('cx-manual-cred');
@@ -965,7 +958,7 @@ function loadSettings(restoreScroll) {
       groupUpdateCount(box);
     }
    var dtBox=el('section','surface hosting-settings dingtalk-settings');dtBox.id='dingtalk-settings-card';dtBox.dataset.settingAnchor='dingtalk';
-    dtBox.innerHTML='<h2 class="section-title">钉钉</h2><p class="setting-note">只读本机钉钉数据库；仅处理勾选群聊。</p><label class="preference"><input id="dt-enabled" type="checkbox"><span><strong>启用钉钉</strong><small>需要 Windows 上钉钉已登录。</small></span></label><p id="dt-status" class="setting-note" role="status" aria-live="polite">正在检测…</p><p class="setting-note"><button id="dt-reconnect" class="btn" type="button" hidden>重连监听</button></p><p id="dt-scan" class="setting-note" role="status" aria-live="polite"></p><button id="dt-scan-now" class="btn" type="button">立即扫描一次</button><div class="field"><span>我的群</span><button id="dt-load-groups" class="btn" type="button">拉取我的群</button><button id="dt-cancel-groups" class="btn" type="button" hidden>取消拉取</button></div><div id="dt-suggest-source" class="group-source" hidden></div><div id="dt-groups" class="setting-note">点击拉取钉钉群。</div><button id="dt-save" class="btn primary" type="button">保存钉钉设置</button><p id="dt-result" class="setting-note" role="status" aria-live="polite"></p>';
+    dtBox.innerHTML='<h2 class="section-title">钉钉</h2><p class="setting-note">只读本机钉钉，只同步勾选的群。</p><label class="preference"><input id="dt-enabled" type="checkbox"><span><strong>启用钉钉</strong><small>先在电脑上登录钉钉。</small></span></label><p id="dt-status" class="setting-note" role="status" aria-live="polite">正在检测…</p><div class="field"><span>我的群</span><button id="dt-load-groups" class="btn" type="button">拉取我的群</button><button id="dt-cancel-groups" class="btn" type="button" hidden>取消拉取</button></div><div id="dt-suggest-source" class="group-source" hidden></div><div id="dt-groups" class="setting-note">点「拉取我的群」，勾选要同步的群。</div><button id="dt-save" class="btn primary" type="button">保存钉钉设置</button><p id="dt-result" class="setting-note" role="status" aria-live="polite"></p><p id="dt-scan" class="setting-note" role="status" aria-live="polite"></p><div class="rail-actions"><button id="dt-reconnect" class="btn" type="button" hidden>重连监听</button><button id="dt-scan-now" class="btn" type="button">立即扫描一次</button></div>';
     root.appendChild(dtBox);
     var dtSelected=[];var dtLoaded=false;
     function renderDingtalkGroups(payload){dtLoaded=true;renderGroupPicker('dingtalk',payload);}
@@ -1174,202 +1167,6 @@ function saveWechatKey() {
      saveEnabledToggle('wx-enabled','wx-result','wechat_enabled');
      // 钉钉勾选即存，和微信动作一致：以前只勾不点「保存钉钉设置」，后端仍是未启用，用户读作「未应用」。
      saveEnabledToggle('dt-enabled','dt-result','dingtalk_enabled',refreshDingtalkStatus);
-    // 实验室：默认收起，勾选即存（写 .env 的 QQ_DIGEST_LAB_*，后端热生效），不用再手改 .env。
-    // 1.1.0 转正式版：实验室不再有开关，自动整理规则独立成一张卡，挂进「提醒与订阅」组。
-    var rulesCard=el('section','surface hosting-settings rules-settings');
-    rulesCard.id='rules-settings-card';
-    rulesCard.dataset.settingAnchor='rules';
-    rulesCard.innerHTML='<div class="panel-heading"><h2 class="section-title">自动整理规则</h2><span id="lab-rules-count" class="rules-count"></span></div>'
-      +'<p class="setting-note">写一次规则，以后新到的消息按关键词、发件人自动归类，命中就生成待办。规则只存在这台电脑上。</p>'
-      +'<label class="preference rules-master"><span><strong>自动整理</strong><small>关掉以后新消息不再按规则归类，已经生成的待办不受影响，规则本身也留着。</small></span><input id="lab-rules-master" type="checkbox" checked></label>'
-      +'<div id="lab-rules-editor">'
-      +'<div id="lab-rules-list" class="lab-rule-list"></div>'
-      +'<p id="lab-rules-empty" class="setting-note lab-rule-empty" hidden>还没有规则。一条规则分两半：什么时候命中，命中后怎么处理。</p>'
-      +'<div class="lab-rule-actions"><button id="lab-rules-add" class="btn" type="button">+ 添加一条规则</button><button id="lab-rules-save" class="btn primary" type="button">保存规则</button></div>'
-      +'<p id="lab-rules-status" class="setting-note" role="status" aria-live="polite"></p>'
-      +'<details id="lab-rules-testbox" class="lab-rule-testbox"><summary>试跑一条消息，看会命中哪些规则</summary>'
-      +'<label class="field"><span>试跑用的消息正文</span><input id="lab-rules-sample" type="text" placeholder="粘一条群消息，看规则会不会命中"></label>'
-      +'<button id="lab-rules-test" class="btn" type="button">试跑一条消息</button></details>'
-      +'</div>';
-    root.appendChild(rulesCard);
-    // 规则编辑器：一条规则一张卡片，用户看不到 JSON。规则存在 <data_dir>/rules.json，页面直接读写。
-    // 数据变换（后端规则 <-> 卡片）全在 js/lab-rules.js 的 NhLabRules 里，这里只管渲染和读表单。
-    var rulesEditor=document.getElementById('lab-rules-editor');
-    var rulesList=document.getElementById('lab-rules-list');
-    var rulesEmpty=document.getElementById('lab-rules-empty');
-    // 任何在卡片里敲过的输入都算「未保存编辑」：装载响应回来时要保留（loadRulesKeepingEdits）。
-    if(rulesList){
-      rulesList.addEventListener('input',function(event){var node=event.target&&event.target.closest?event.target.closest('.lab-rule-card'):null;if(node)node.dataset.dirty='1';});
-      rulesList.addEventListener('change',function(event){var node=event.target&&event.target.closest?event.target.closest('.lab-rule-card'):null;if(node)node.dataset.dirty='1';});
-    }
-    var rulesStatus=document.getElementById('lab-rules-status');
-    var CATEGORY_NAMES=window.CATEGORY_LABELS||{urgent:'紧急',action:'待办',academic:'学业',info:'通知'};
-    function setRulesStatus(text,state){if(!rulesStatus)return;rulesStatus.textContent=text;rulesStatus.dataset.state=state||'';}
-    // 自动整理总开关：默认开，写 .env 后热生效，不用重启。关掉不删规则。
-    var rulesMaster=document.getElementById('lab-rules-master');
-    function setRulesMaster(on){if(!rulesMaster)return;rulesMaster.checked=!!on;rulesMaster.disabled=false;}
-    if(rulesMaster)rulesMaster.addEventListener('change',function(){
-      var want=rulesMaster.checked;
-      rulesMaster.disabled=true;
-      api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({lab_rules:want})}).then(function(v){
-        if(!v.ok)throw new Error(v.error||'保存失败');
-        var actual=!!(v.lab&&v.lab.rules);
-        rulesMaster.checked=actual;
-        setRulesStatus(actual?'自动整理已打开。':'自动整理已关闭，新消息不会再自动归类。',actual?'ok':'');
-        if(actual)loadRulesIntoEditor();
-      }).catch(function(e){rulesMaster.checked=!want;setRulesStatus('保存失败，已恢复原状：'+e.message,'error');}).then(function(){rulesMaster.disabled=false;});
-    });
-    function rulesToolkit(){return window.NhLabRules||null;}
-    function refreshRulesEmpty(){if(rulesEmpty)rulesEmpty.hidden=!!(rulesList&&rulesList.children.length);}
-    function categoryOptions(current){return ['urgent','action','academic','info'].map(function(key){return '<option value="'+key+'"'+(key===current?' selected':'')+'>'+(CATEGORY_NAMES[key]||key)+'</option>';}).join('');}
-    function ruleField(node,selector){return node.querySelector(selector);}
-    function makeRuleCard(card){
-      card=card||{};
-      var node=document.createElement('div');node.className='lab-rule-card';
-      node.__nhRaw=card.raw||null;
-      node.dataset.ruleId=card.id||'';   // 服务端原来的名字：改名后刷新时用它认出旧卡，别留一张幽灵卡
-      node.innerHTML='<div class="lab-rule-head">'
-        +'<label class="field lab-rule-name-field"><span>规则名称</span><input class="lab-rule-name" type="text" placeholder="例如：班委通知" autocomplete="off"></label>'
-        +'<button class="btn ghost lab-rule-remove" type="button">删除</button>'
-        +'</div>'
-        +'<div class="lab-rule-block">'
-        +'<p class="lab-rule-legend">什么时候命中</p>'
-        +'<div class="lab-rule-grid">'
-        +'<label class="field"><span>关键词</span><input class="lab-rule-keywords" type="text" placeholder="报名, 截止, 开会" autocomplete="off"></label>'
-        +'<label class="field"><span>指定发件人</span><input class="lab-rule-senders" type="text" placeholder="QQ 号或昵称，留空不限" autocomplete="off"></label>'
-        +'</div>'
-        +'<label class="preference"><input class="lab-rule-atme" type="checkbox"><span><strong>只处理 @我 的消息</strong></span></label>'
-        +'<label class="preference"><input class="lab-rule-useregex" type="checkbox"><span><strong>使用正则（高级）</strong><small>不确定会写正则就别勾。</small></span></label>'
-        +'<label class="field lab-rule-regex" hidden><span>正则（逗号分隔多条）</span><input class="lab-rule-regextext" type="text" placeholder="如 ^【通知】" autocomplete="off"></label>'
-        +'<p class="setting-note lab-rule-hint">关键词、正则、指定发件人、只处理 @我 —— 至少填一项。</p>'
-        +'</div>'
-        +'<div class="lab-rule-block">'
-        +'<p class="lab-rule-legend">命中后生成待办</p>'
-        +'<div class="lab-rule-grid">'
-        +'<label class="field"><span>待办标题</span><input class="lab-rule-summary" type="text" placeholder="留空就用消息第一行" autocomplete="off"></label>'
-        +'<label class="field"><span>分类</span><select class="lab-rule-category">'+categoryOptions(card.category)+'</select></label>'
-        +'</div>'
-        +'</div>'
-        +'<div class="lab-rule-block">'
-        +'<p class="lab-rule-legend">范围</p>'
-        +'<div class="lab-rule-grid">'
-        +'<label class="field"><span>处理哪些群</span><select class="lab-rule-scope"><option value="all">所有群</option><option value="groups">只处理指定群</option></select></label>'
-        +'<label class="field lab-rule-groups" hidden><span>群 ID（逗号分隔）</span><input class="lab-rule-grouptext" type="text" placeholder="例如：123456789, 987654321" autocomplete="off"></label>'
-        +'</div>'
-        +'</div>'
-        +'<div class="lab-rule-foot">'
-        +'<label class="preference"><input class="lab-rule-enabled" type="checkbox"><span><strong>启用这条规则</strong></span></label>'
-        +'<p class="lab-rule-error" role="alert" hidden></p>'
-        +'</div>';
-      ruleField(node,'.lab-rule-name').value=card.id||'';
-      ruleField(node,'.lab-rule-keywords').value=card.keywordText||'';
-      ruleField(node,'.lab-rule-senders').value=card.senderText||'';
-      ruleField(node,'.lab-rule-regextext').value=card.regexText||'';
-      ruleField(node,'.lab-rule-summary').value=card.summary||'';
-      ruleField(node,'.lab-rule-grouptext').value=card.scopeText||'';
-      ruleField(node,'.lab-rule-atme').checked=card.atMe===true;
-      ruleField(node,'.lab-rule-useregex').checked=card.useRegex===true;
-      ruleField(node,'.lab-rule-enabled').checked=card.enabled!==false;
-      ruleField(node,'.lab-rule-scope').value=card.scopeMode==='groups'?'groups':'all';
-      ruleField(node,'.lab-rule-regex').hidden=card.useRegex!==true;
-      ruleField(node,'.lab-rule-groups').hidden=card.scopeMode!=='groups';
-      ruleField(node,'.lab-rule-useregex').addEventListener('change',function(event){ruleField(node,'.lab-rule-regex').hidden=!event.target.checked;});
-      ruleField(node,'.lab-rule-scope').addEventListener('change',function(event){ruleField(node,'.lab-rule-groups').hidden=event.target.value!=='groups';});
-      ruleField(node,'.lab-rule-remove').addEventListener('click',function(){node.remove();refreshRulesEmpty();});
-      return node;
-    }
-    function readRuleCard(node){
-      return {
-        id:ruleField(node,'.lab-rule-name').value,
-        enabled:ruleField(node,'.lab-rule-enabled').checked,
-        scopeMode:ruleField(node,'.lab-rule-scope').value,
-        scopeText:ruleField(node,'.lab-rule-grouptext').value,
-        keywordText:ruleField(node,'.lab-rule-keywords').value,
-        atMe:ruleField(node,'.lab-rule-atme').checked,
-        useRegex:ruleField(node,'.lab-rule-useregex').checked,
-        regexText:ruleField(node,'.lab-rule-regextext').value,
-        senderText:ruleField(node,'.lab-rule-senders').value,
-        summary:ruleField(node,'.lab-rule-summary').value,
-        category:ruleField(node,'.lab-rule-category').value,
-        raw:node.__nhRaw||null
-      };
-    }
-    function ruleNodes(){return Array.prototype.slice.call(document.querySelectorAll('#lab-rules-list .lab-rule-card'));}
-    function clearRuleErrors(nodes){nodes.forEach(function(node){node.classList.remove('is-invalid');var box=ruleField(node,'.lab-rule-error');if(box){box.hidden=true;box.textContent='';}});}
-    function markRuleError(message,nodes){
-      var match=/第\s*(\d+)\s*条/.exec(String(message||''));
-      var index=match?Number(match[1])-1:0;
-      var node=nodes[index]||nodes[0];
-      if(!node)return;
-      node.classList.add('is-invalid');
-      var box=ruleField(node,'.lab-rule-error');
-      if(box){box.hidden=false;box.textContent=String(message||'');}
-    }
-    function renderRuleCards(cards){
-      if(!rulesList)return;
-      rulesList.textContent='';
-      (cards||[]).forEach(function(card){rulesList.appendChild(makeRuleCard(card));});
-      refreshRulesEmpty();
-    }
-    function loadRulesIntoEditor(){
-      var toolkit=rulesToolkit();
-      if(!rulesList||!toolkit){setRulesStatus('规则组件没加载成功，请刷新页面重试。','error');return;}
-      // 装载期间用户可能已点「新增」/改过卡片：响应回来不能把它冲掉（未保存的行原样接回末尾）。
-      loadRulesKeepingEdits({
-        list:rulesList,
-        request:function(){return api('/api/lab/rules');},
-        toCards:function(rules){return toolkit.rulesToCards(rules);},
-        render:renderRuleCards,
-        refreshEmpty:refreshRulesEmpty,
-        readId:function(node){var name=node.querySelector?node.querySelector('.lab-rule-name'):null;return name?String(name.value||'').trim():'';}
-      }).then(function(count){setRulesStatus(count?('已载入 '+count+' 条规则。'):'','');})
-        .catch(function(e){
-          // 总开关关着时读规则会被拒：那就是「关着」，不是故障，把开关摆回关位。
-          if(String(e&&e.message||e).indexOf('已关闭')>=0){setRulesMaster(false);setRulesStatus('自动整理已关闭。打开上面的开关才会按规则归类。','');return;}
-          setRulesStatus('读取规则失败：'+e.message,'error');
-        });
-    }
-    // 进设置页显示编辑区并读取规则；是否执行规则由总开关控制。
-    if(rulesEditor)rulesEditor.hidden=false;
-    loadRulesIntoEditor();
-    var rulesAdd=document.getElementById('lab-rules-add');
-    if(rulesAdd)rulesAdd.onclick=function(){
-      if(!rulesList)return;
-      var before=ruleNodes().length;
-      var freshRule=makeRuleCard({category:'action',enabled:true,id:''});
-      freshRule.dataset.dirty='1';   // 未保存行：装载响应回来时要保住它
-      rulesList.appendChild(freshRule);
-      refreshRulesEmpty();
-      var added=ruleNodes()[before];
-      if(added){var field=ruleField(added,'.lab-rule-keywords');if(field)field.focus();}
-    };
-    var rulesSave=document.getElementById('lab-rules-save');
-    if(rulesSave)rulesSave.onclick=function(){
-      var toolkit=rulesToolkit();
-      var nodes=ruleNodes();
-      if(!toolkit){setRulesStatus('规则组件没加载成功，请刷新页面重试。','error');return;}
-      var mapped=toolkit.cardsToRules(nodes.map(readRuleCard));
-      clearRuleErrors(nodes);
-      if(!mapped.ok){markRuleError(mapped.error,nodes);setRulesStatus(mapped.error,'error');return;}
-      rulesSave.disabled=true;
-      api('/api/lab/rules',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rules:mapped.rules})}).then(function(v){
-        if(!v.ok)throw new Error(v.error||'保存失败');
-        nodes.forEach(function(node){node.dataset.ruleId=String(ruleField(node,'.lab-rule-name').value||'').trim();});
-        setRulesStatus('已保存 '+v.count+' 条规则。','ok');
-      }).catch(function(e){var message=String(e&&e.message||e);markRuleError(message,nodes);setRulesStatus('保存失败：'+message,'error');}).then(function(){rulesSave.disabled=false;});
-    };
-    var rulesTest=document.getElementById('lab-rules-test');
-    if(rulesTest)rulesTest.onclick=function(){
-      var sample=document.getElementById('lab-rules-sample');
-      var text=(sample&&sample.value||'').trim();
-      if(!text){setRulesStatus('先粘一条要试的消息。','error');return;}
-      rulesTest.disabled=true;
-      api('/api/lab/rules/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:{content:text,group_id:'g1'}})}).then(function(v){
-        if(!v.ok)throw new Error(v.error||'试跑失败');
-        var hits=(v&&v.hits)||[];
-        setRulesStatus(hits.length?('命中 '+hits.length+' 条：'+hits.map(function(h){return h.rule_id;}).join('、')):'没有规则命中这条消息。',hits.length?'ok':'');
-      }).catch(function(e){setRulesStatus('试跑失败：'+e.message,'error');}).then(function(){rulesTest.disabled=false;});
-    };
     refreshWechatStatus();
     window.nhOnWxConnectSettled = function (job, live) {
       refreshWechatStatus();
@@ -1403,183 +1200,10 @@ document.getElementById('wx-save').onclick=function(){var boxes=document.querySe
       p.style.borderColor = t || '';
     }
     function updateCxGuide(category){if(!category){setCxStep('login','done','已检测到登录态');setCxStep('exit','done','登录凭证库副本可读取');setCxStep('retry','done','自动获取成功');return;}if(category==='browser_locked'){setCxStep('login','done','已找到浏览器配置');setCxStep('exit','error','数据库副本也无法读取');setCxStep('retry','pending','换浏览器或手机打开本页后再重试');return;}if(category==='no_chaoxing_cookie'){setCxStep('login','error','未找到登录态');setCxStep('exit','pending','先登录学习通');setCxStep('retry','pending','登录后回本页重试');return;}if(category==='decrypt_failed'){setCxStep('login','done','已找到登录态');setCxStep('exit','error','浏览器已加密（v20），自动读不了');setCxStep('retry','pending','改用手动粘贴登录凭证（见「高级」）');return;}setCxStep('login','pending','先安装浏览器并登录');setCxStep('exit','pending','登录后回本页重试');setCxStep('retry','pending','完成前两步后重试');}
-    document.getElementById('cx-auto-cred').onclick=function(){var button=this;button.disabled=true;var note=document.getElementById('cx-auto-result');var done=function(){button.disabled=false;};try{setCxStep('login','active','请确认已登录');setCxStep('exit','active','正在复制登录凭证库副本');setCxStep('retry','active','正在逐个检查浏览器');note.textContent='正在依次检查 Edge、Chrome 和其他 Chromium 浏览器…';api('/api/chaoxing/auto_cookie',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',timeoutMs:120000}).then(function(v){renderCxAttempts(v.attempts||[]);if(!v.ok){updateCxGuide(v.category||'browser_unavailable');note.textContent=cxFailureNote(v.category,v.source,v.next_step);return;}updateCxGuide('');note.textContent='已从 '+cxBrowserName(v.source)+' 自动获取并验证登录凭证，发现 '+(v.courses||0)+' 门课程。';document.getElementById('cx-result').textContent='已配置（不显示内容）';document.getElementById('cx-enabled').checked=true;api('/api/settings').then(function(s){cxSelected=s.chaoxing_group_whitelist||cxSelected;});}).catch(function(e){updateCxGuide('browser_unavailable');note.textContent='自动读取失败：'+e.message+'。请先用托盘右键「读取学习通登录凭证」；仍失败时可展开「高级：手动粘贴登录凭证」，也可以再试一次。';}).then(done,done);}catch(e){note.textContent='自动读取没能开始，可以再试一次。';done();}};
+    document.getElementById('cx-auto-cred').onclick=function(){var button=this;button.disabled=true;var note=document.getElementById('cx-auto-result');var done=function(){button.disabled=false;};try{setCxStep('login','active','请确认已登录');setCxStep('exit','active','正在复制登录凭证库副本');setCxStep('retry','active','正在逐个检查浏览器');note.textContent='正在依次检查 Edge、Chrome 和其他 Chromium 浏览器…';api('/api/chaoxing/auto_cookie',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',timeoutMs:120000}).then(function(v){renderCxAttempts(v.attempts||[]);if(!v.ok){updateCxGuide(v.category||'browser_unavailable');note.textContent=cxFailureNote(v.category,v.source,v.next_step);return;}updateCxGuide('');note.textContent='已从 '+cxBrowserName(v.source)+' 自动获取并验证登录凭证，发现 '+(v.courses||0)+' 门课程。';document.getElementById('cx-result').textContent='已配置（不显示内容）';document.getElementById('cx-enabled').checked=true;api('/api/settings').then(function(s){cxSelected=s.chaoxing_group_whitelist||cxSelected;});}).catch(function(e){updateCxGuide('browser_unavailable');note.textContent='自动读取失败：'+e.message+'。请先用托盘右键「读取学习通登录凭证」；仍失败时可展开「手动粘贴登录凭证」，也可以再试一次。';}).then(done,done);}catch(e){note.textContent='自动读取没能开始，可以再试一次。';done();}};
     document.getElementById('cx-load-courses').onclick=function(){var box=document.getElementById('cx-courses');box.textContent='正在拉取…';api('/api/chaoxing/courses').then(function(v){if(!v.ok)throw new Error(v.error||'课程读取失败');renderCxCourses(v.courses);}).catch(function(e){box.textContent='拉取失败：'+e.message;});};
     document.getElementById('cx-save').onclick=function(){var button=this;var boxes=document.querySelectorAll('#cx-courses input[type=checkbox]');var groups=[];Array.prototype.forEach.call(boxes,function(x){if(x.checked&&x.value)groups.push(x.value);});button.disabled=true;button.textContent='保存中…';document.getElementById('cx-result').textContent='正在保存…';var payload={chaoxing_enabled:document.getElementById('cx-enabled').checked};payload.chaoxing_group_whitelist=boxes.length?groups:cxSelected.slice();Promise.race([api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}),new Promise(function(_,reject){setTimeout(function(){reject(new Error('保存超时：请求没有响应，请刷新页面或改用托盘导入'));},20000);})]).then(function(v){if(!v.ok)throw new Error(v.error||'服务端未保存设置');if(boxes.length)cxSelected=groups.slice();document.getElementById('cx-result').textContent='已保存。';api('/api/chaoxing/status').then(renderChaoxingStatus);}).catch(function(e){cxLoaded=false;document.getElementById('cx-result').textContent=e.message.indexOf('保存超时：')===0?e.message:'保存失败：'+e.message;}).then(function(){button.disabled=false;button.textContent='保存学习通设置';});};
 
-   root.appendChild(pairCard());
-  setupPairCard();
-  (function setupSyncCard() {
-    var input = document.getElementById('sync-url');
-    var qrImage = document.getElementById('sync-qr');
-    var qrMessage = document.getElementById('sync-qr-message');
-    var status = document.getElementById('sync-status');
-    var events = document.getElementById('sync-events');
-    var copyButton = document.getElementById('sync-copy');
-    var testButton = document.getElementById('sync-test');
-    function setStatus(message, state) { status.textContent = message; status.dataset.state = state || ''; }
-    function setQrMessage(message) { qrMessage.textContent = message; }
-    function webcalAddress(raw) {
-      var value = String(raw || '').trim();
-      var parsed = new URL(value);
-      if (!parsed.hostname || parsed.username || parsed.password || !['http:', 'https:', 'webcal:'].includes(parsed.protocol)) throw new Error('请输入包含主机名的 HTTP、HTTPS 或 webcal 订阅地址。');
-      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') input.dataset.testScheme = parsed.protocol;
-      else if (!input.dataset.testScheme) input.dataset.testScheme = 'http:';
-      return value.replace(/^https?:/i, 'webcal:');
-    }
-    function renderSyncQr() {
-      try {
-        var address = webcalAddress(input.value);
-        if (input.value !== address) input.value = address;
-        qrMessage.textContent = '';
-        qrImage.hidden = false;
-        qrImage.onload = function () { setQrMessage(''); };
-        qrImage.onerror = function () { qrImage.hidden = true; setQrMessage('二维码生成失败；请检查地址长度后重试。'); };
-        qrImage.src = '/api/sync/qr.png?text=' + encodeURIComponent(address) + '&token=' + encodeURIComponent(setupToken) + '&t=' + Date.now();
-      } catch (error) {
-        qrImage.hidden = true;
-        qrImage.removeAttribute('src');
-        setQrMessage(error.message || '订阅地址无效。');
-      }
-    }
-    var altList = document.getElementById('sync-alts');
-    // B3：备选地址收进默认折叠的 details，每条写清是哪一类、哪个主机，别让用户在一排按钮里猜。
-    function addressChoiceLabel(item) {
-      var host = '';
-      try { host = new URL(item.url).hostname; } catch (error) {}
-      var kind = {lan: '局域网', public: '公网', tailscale: 'Tailscale', cellular: '手机热点', virtual: '虚拟网卡'}[item.kind] || '';
-      var text = [kind, host].filter(function (part) { return !!part; }).join(' · ');
-      return text || item.name || '备用地址';
-    }
-    function renderAddressChoices(calendars, current) {
-      var others = (calendars || []).filter(function (item) { return item && item.url && item.url !== current; });
-      altList.textContent = '';
-      if (!others.length) { altList.hidden = true; return; }
-      altList.hidden = false;
-      var details = document.createElement('details');
-      details.className = 'sync-alt-details';
-      var summary = document.createElement('summary');
-      summary.textContent = '换一个地址（' + others.length + ' 个）';
-      details.appendChild(summary);
-      var list = document.createElement('div');
-      list.className = 'sync-alt-list';
-      others.forEach(function (item) {
-        var button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'btn ghost sync-alt';
-        button.textContent = addressChoiceLabel(item);
-        button.title = (item.hint ? item.hint + '；' : '') + item.url;
-        button.onclick = function () {
-          input.value = item.url;
-          delete input.dataset.edited;
-          try { input.dataset.testScheme = new URL(item.url).protocol; } catch (error) { input.dataset.testScheme = ''; }
-          // 输入框、二维码、公网/局域网提示都取同一条地址，别再各说各的。
-          renderPublicNote(item);
-          renderSyncQr();
-          renderAddressChoices(calendars, item.url);
-          setStatus('已切换为' + addressChoiceLabel(item) + '，二维码和提示语一起换新。', '');
-        };
-        list.appendChild(button);
-      });
-      details.appendChild(list);
-      altList.appendChild(details);
-    }
-    function manualCopy() {
-      input.focus();
-      input.select();
-      try {
-        if (document.execCommand('copy')) { setStatus('订阅链接已复制。', 'success'); return; }
-      } catch (error) {}
-      setStatus('浏览器不允许复制；地址已选中，请手动复制。', 'error');
-    }
-    copyButton.onclick = function () {
-      try { input.value = webcalAddress(input.value); } catch (error) { setStatus(error.message, 'error'); return; }
-      renderSyncQr();
-      if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') { manualCopy(); return; }
-      try { navigator.clipboard.writeText(input.value).then(function () { setStatus('订阅链接已复制。', 'success'); }, manualCopy); } catch (error) { manualCopy(); }
-    };
-    testButton.onclick = function () {
-      var requestUrl;
-      try {
-        input.value = webcalAddress(input.value);
-        requestUrl = input.value.replace(/^webcal:/i, input.dataset.testScheme || 'http:');
-      } catch (error) { setStatus(error.message, 'error'); return; }
-      testButton.disabled = true;
-      setStatus('正在让本机服务读取这个地址…', '');
-      setupApi('/api/sync/test?url=' + encodeURIComponent(requestUrl)).then(function (data) {
-        setStatus('本机服务能读取这个地址，包含 ' + data.events + ' 条事项。手机能不能订阅，请用手机打开同一地址确认。', 'success');
-      }).catch(function (error) {
-        var raw = String((error && error.message) || error || '').replace(/[。.\s]+$/, '');
-        setStatus('本机服务读不到这个地址：' + raw + '。点上方其他地址可以换一个，或直接用手机打开这个地址确认。', 'error');
-      }).then(function () { testButton.disabled = false; });
-    };
-    input.addEventListener('input', function () { input.dataset.testScheme = ''; input.dataset.edited = '1'; renderSyncQr(); });
-    var lastSyncUrl = '';
-    // 公网地址排第一是后端给的顺序，但页面别依赖它：手机用流量只能走公网那条。
-    // B3：后端会标 primary（公网第一、其次唯一推荐的一条）；没有 primary 再退回公网/第一条。
-    function primaryAddress(calendars) {
-      var list = (calendars || []).filter(function (item) { return item && item.url; });
-      var primary = list.filter(function (item) { return item.primary === true; })[0];
-      if (primary) return primary;
-      var publicItem = list.filter(function (item) { return item.kind === 'public'; })[0];
-      return publicItem || list[0] || null;
-    }
-    function renderPublicNote(item) {
-      var note = document.getElementById('sync-public-note');
-      var actions = document.getElementById('sync-public-actions');
-      if (!note || !actions) return;
-      note.hidden = false;
-      if (item && item.kind === 'public') {
-        note.textContent = '公网地址 · 手机流量可用（用数据也能订阅和刷新）';
-        note.dataset.state = 'ok';
-        actions.hidden = true;
-        return;
-      }
-      note.textContent = '现在只有局域网地址：手机切到流量就收不到更新，去开启公网访问。';
-      note.dataset.state = 'warn';
-      actions.hidden = false;
-    }
-    function scrollToPublicBlock() {
-      window.nhOpenSetting('mobile');
-    }
-    function refreshSyncInfo(manual) {
-      var refresh = document.getElementById('sync-refresh');
-      if (refresh) refresh.disabled = true;
-      fetch('/api/sync/info', {headers: {'X-Token': token}, cache: 'no-store'}).then(function (response) {
-        return response.json().then(function (data) { if (!response.ok || !data.ok) throw new Error(data.error || ('HTTP ' + response.status)); return data; });
-      }).then(function (data) {
-        var calendar = primaryAddress(data.calendars);
-        var count = Number(data.events);
-        if (!calendar || !calendar.url || !Number.isInteger(count) || count < 0) throw new Error('订阅信息格式无效');
-        renderPublicNote(calendar);
-        events.textContent = '当前 ' + count + ' 条事项';
-        var first = !lastSyncUrl;
-        var changed = !first && calendar.url !== lastSyncUrl;
-        lastSyncUrl = calendar.url;
-        // 用户手改过地址（比如粘一条公网地址来测）就别被静默刷新冲掉：
-        // 想换回自动识别的地址，点「换一个地址」里的那条即可（会自动清掉 edited）。
-        if (input.dataset.edited !== '1') {
-          input.value = calendar.url;
-          try { input.dataset.testScheme = new URL(calendar.url).protocol; } catch (error) { input.dataset.testScheme = ''; }
-        }
-        renderSyncQr();
-        renderAddressChoices(data.calendars, calendar.url);
-        if (manual) setStatus(changed ? '地址已更新，二维码已换新。' : '订阅地址没变，二维码内容与上次相同。', changed ? 'success' : '');
-        else if (first) setStatus('订阅地址已生成（' + (calendar.name || '默认地址') + '）。', '');
-      }).catch(function (error) {
-        events.textContent = '事项数暂不可用';
-        renderPublicNote(null);
-        setStatus('无法确定局域网订阅地址：' + (error.message || '请粘贴公网地址重试'), 'error');
-        renderSyncQr();
-      }).then(function () { if (refresh) refresh.disabled = false; });
-    }
-    var refreshButton = document.getElementById('sync-refresh');
-    if (refreshButton) refreshButton.onclick = function () { refreshSyncInfo(true); };
-    var publicButton = document.getElementById('sync-public-open');
-    if (publicButton) publicButton.onclick = scrollToPublicBlock;
-    // 主界面「显示订阅二维码」跳过来时静默重取一次地址，地址变了就自动换码。
-    refreshSyncInfo(false);
-  })();
   var themeBox = document.createElement('section'); themeBox.className='surface hosting-settings'; themeBox.dataset.settingAnchor='appearance';
   themeBox.innerHTML='<h2 class="section-title">外观</h2>'
     +'<fieldset id="pref-font-scale" class="theme-choice-list"><legend>字号</legend>'
@@ -1617,12 +1241,12 @@ document.getElementById('wx-save').onclick=function(){var boxes=document.querySe
   var pushPanel = document.createElement('section');
   pushPanel.className = 'surface hosting-settings';
   pushPanel.dataset.settingAnchor = 'push';
-  pushPanel.innerHTML = '<h2 class="section-title">推送通道</h2>' + '<fieldset class="preference-list" id="push-settings"><legend>提醒怎么送到手机</legend><p>不配也能用：不配置推送，提醒仍会留在网页的铃铛里。</p><h3 class="settings-group-title">日历订阅</h3><p>无需配置推送密钥。快捷操作 →「显示订阅二维码」，用手机日历扫码订阅，到期日程同步进系统日历，由手机提醒。</p><h3 class="settings-group-title">即时推送</h3><ol class="push-steps"><li>选择通道，获取并填写密钥。</li><li>保存配置。</li><li>发一条测试消息，确认手机收到。</li></ol><details class="push-channel" data-channel="wxpusher" open><summary>方式一：微信推送（WxPusher，推荐）</summary><ol class="push-steps"><li>点应用密钥旁的「获取密钥」，用手机扫码登录。</li><li>点「应用管理」→「创建应用」，类型选「标准推送」，建好后复制那串「应用密钥」贴到下面第一格。</li><li>把应用的二维码发给接收人（一般就是你自己）扫码关注，然后在「用户管理」里复制 UID_ 开头的那串，贴到第二格。</li></ol><label class="preference"><span><strong>应用密钥</strong><a class="push-help" data-help="wxpusher" target="_blank" rel="noreferrer">获取密钥</a></span><input id="push-wxpusher_key" type="text" autocomplete="off" spellcheck="false" aria-label="WxPusher 应用密钥"></label><label class="preference"><span><strong>我的 UID</strong><small>关注公众号后，在「用户管理」里复制。多个用逗号分隔。</small></span><input id="push-wxpusher_uids" type="text" autocomplete="off" spellcheck="false" aria-label="WxPusher UID"></label><details><summary>群发（可选）</summary><label class="preference"><span><strong>话题 ID</strong></span><input id="push-wxpusher_topic_ids" type="text" autocomplete="off" spellcheck="false" aria-label="WxPusher 话题 ID"></label></details></details><details class="push-channel" data-channel="serverchan"><summary>方式二：Server 酱（微信，只需一个值）</summary><ol class="push-steps"><li>点密钥旁的「获取密钥」，用手机扫码登录。</li><li>登录后网页上直接给你一串密码一样的字符，整串复制下来贴到下面。</li></ol><label class="preference"><span><strong>密钥</strong><a class="push-help" data-help="serverchan" target="_blank" rel="noreferrer">获取密钥</a></span><input id="push-serverchan_keys" type="text" autocomplete="off" spellcheck="false" aria-label="Server 酱密钥"></label></details><details class="push-channel" data-channel="pushplus"><summary>方式三：PushPlus（微信，只需一个值）</summary><ol class="push-steps"><li>点用户密钥旁的「获取密钥」，用手机扫码登录。</li><li>进「一对一消息」页面，复制那里的「用户密钥」，贴到下面。</li></ol><label class="preference"><span><strong>用户密钥</strong><a class="push-help" data-help="pushplus" target="_blank" rel="noreferrer">获取密钥</a></span><input id="push-pushplus_key" type="text" autocomplete="off" spellcheck="false" aria-label="PushPlus 用户密钥"></label></details><details class="push-channel" data-channel="custom"><summary>方式四：企业微信 / 钉钉 / 自己的机器人</summary><ol class="push-steps"><li>在电脑版企业微信里右键要收提醒的群 →「管理聊天信息」。</li><li>右侧点「消息推送」→「自定义消息推送」，填个名字后复制那条地址。</li><li>把地址整段贴到下面（后面的参数别漏）。</li></ol><label class="preference"><span><strong>机器人地址</strong><small>整段粘贴，别漏掉后面的参数。支持钉钉 / 企业微信 / 飞书群机器人；钉钉开了「加签」就把地址和密钥写成「地址|SEC密钥」。</small></span><input id="push-robot-urls" type="text" autocomplete="off" spellcheck="false" aria-label="机器人地址"></label></details><div class="hosting-actions"><button id="push-save" class="btn primary" type="button">保存</button><button id="push-test" class="btn" type="button">发一条测试消息</button><button id="push-clear" class="btn" type="button">清空重填</button></div><p id="push-result" role="status" aria-live="polite"></p></fieldset>';
+  pushPanel.innerHTML = '<h2 class="section-title">通知渠道</h2>' + '<fieldset class="preference-list" id="push-settings"><legend>提醒怎么送到手机</legend>' + '<details class="push-channel" data-channel="wechat"><summary>方式二：微信推送（三选一）</summary>' + '<p class="setting-note">WxPusher、Server 酱、PushPlus 都是推到微信，挑一个顺手的填就行，不用全填。</p>' + '<details class="push-channel" data-channel="wxpusher" open><summary>WxPusher（推荐）</summary><ol class="push-steps"><li>点应用密钥旁的「获取密钥」，用手机扫码登录。</li><li>点「应用管理」→「创建应用」，类型选「标准推送」，建好后复制那串「应用密钥」贴到下面第一格。</li><li>把应用的二维码发给接收人（一般就是你自己）扫码关注，然后在「用户管理」里复制 UID_ 开头的那串，贴到第二格。</li></ol><label class="preference"><span><strong>应用密钥</strong><a class="push-help" data-help="wxpusher" target="_blank" rel="noreferrer">获取密钥</a></span><input id="push-wxpusher_key" type="text" autocomplete="off" spellcheck="false" aria-label="WxPusher 应用密钥"></label><label class="preference"><span><strong>我的 UID</strong><small>关注公众号后，在「用户管理」里复制。多个用逗号分隔。</small></span><input id="push-wxpusher_uids" type="text" autocomplete="off" spellcheck="false" aria-label="WxPusher UID"></label><details><summary>群发（可选）</summary><label class="preference"><span><strong>话题 ID</strong></span><input id="push-wxpusher_topic_ids" type="text" autocomplete="off" spellcheck="false" aria-label="WxPusher 话题 ID"></label></details></details>' + '<details class="push-channel" data-channel="serverchan"><summary>Server 酱（只需一个值）</summary><ol class="push-steps"><li>点密钥旁的「获取密钥」，用手机扫码登录。</li><li>登录后网页上直接给你一串密码一样的字符，整串复制下来贴到下面。</li></ol><label class="preference"><span><strong>密钥</strong><a class="push-help" data-help="serverchan" target="_blank" rel="noreferrer">获取密钥</a></span><input id="push-serverchan_keys" type="text" autocomplete="off" spellcheck="false" aria-label="Server 酱密钥"></label></details>' + '<details class="push-channel" data-channel="pushplus"><summary>PushPlus（只需一个值）</summary><ol class="push-steps"><li>点用户密钥旁的「获取密钥」，用手机扫码登录。</li><li>进「一对一消息」页面，复制那里的「用户密钥」，贴到下面。</li></ol><label class="preference"><span><strong>用户密钥</strong><a class="push-help" data-help="pushplus" target="_blank" rel="noreferrer">获取密钥</a></span><input id="push-pushplus_key" type="text" autocomplete="off" spellcheck="false" aria-label="PushPlus 用户密钥"></label></details>' + '</details>' + '<details class="push-channel" data-channel="custom"><summary>方式三：钉钉 / 飞书 / 自己的群机器人</summary><ol class="push-steps"><li>在电脑版钉钉或飞书里打开要收提醒的群 → 群设置 → 群机器人 → 添加机器人，复制它的地址。</li><li>把地址整段贴到下面（后面的参数别漏）。</li><li>钉钉开了「加签」就把地址和密钥写成「地址|SEC密钥」。</li></ol><label class="preference"><span><strong>机器人地址</strong><small>整段粘贴，别漏掉后面的参数。支持钉钉、飞书群机器人；钉钉开了「加签」就把地址和密钥写成「地址|SEC密钥」。</small></span><input id="push-robot-urls" type="text" autocomplete="off" spellcheck="false" aria-label="机器人地址"></label></details>' + '<div class="hosting-actions"><button id="push-save" class="btn primary" type="button">保存</button><button id="push-test" class="btn" type="button">发一条测试消息</button><button id="push-clear" class="btn" type="button">清空重填</button></div><p id="push-result" role="status" aria-live="polite"></p></fieldset>';
   root.appendChild(pushPanel);
   var wecomPanel = document.createElement('section');
   wecomPanel.className = 'surface hosting-settings';
   wecomPanel.innerHTML = '<h2 class="section-title">企业微信机器人</h2>'
-    + '<p class="setting-note">智能机器人负责私聊/群聊对话；自建应用只做主动提醒兜底。群里的提醒机器人地址在「推送通道」里配，这里管的是对话机器人。</p>'
+    + '<p class="setting-note">智能机器人负责私聊/群聊对话；自建应用只做主动提醒兜底。</p>'
     + '<div class="wecom-badges" role="status" aria-live="polite">'
     + '<span class="wecom-badge" id="wecom-badge-link" data-state="pending">长连接 · 读取中</span>'
     + '<span class="wecom-badge" id="wecom-badge-model" data-state="pending">对话模型 · 读取中</span>'
@@ -1667,7 +1291,7 @@ document.getElementById('wx-save').onclick=function(){var boxes=document.querySe
     + '<div class="settings-row-actions"><button id="wecom-kb-add" class="btn" type="button">加入我的知识库</button><button id="wecom-kb-sync" class="btn" type="button">同步通知/待办</button></div>'
     + '</div></div></details>'
     + '<pre id="wecom-output" class="setting-note" style="white-space:pre-wrap"></pre>';
-  // 企业微信不再单开一张卡：整体并进「推送通道」的方式一，并置顶推荐。
+  // 企业微信不再单开一张卡：整体并进「通知渠道」的方式一，并置顶推荐。
   wecomPanel.removeAttribute('data-setting-anchor');
   wecomPanel.className = 'wecom-embed';
   (function embedWecomIntoPush(){
@@ -1684,12 +1308,10 @@ document.getElementById('wx-save').onclick=function(){var boxes=document.querySe
     var first = box.querySelector('.push-channel');
     if (first) box.insertBefore(channel, first); else box.appendChild(channel);
     function rename(key, text){ var s = box.querySelector('[data-channel="' + key + '"] > summary'); if (s) s.textContent = text; }
-    rename('wxpusher', '方式二：微信推送（WxPusher）');
-    rename('serverchan', '方式三：Server 酱（微信，只需一个值）');
-    rename('pushplus', '方式四：PushPlus（微信，只需一个值）');
-    rename('custom', '方式五：钉钉 / 飞书 / 自己的机器人');
-    // 默认只摊开方式一；WxPusher 原本自带 open，留着会让卡片一进来就很长。
-    var wx = box.querySelector('[data-channel="wxpusher"]');
+    rename('wechat', '方式二：微信推送（三选一）');
+    rename('custom', '方式三：钉钉 / 飞书 / 自己的群机器人');
+    // 默认只摊开方式一；微信推送这一组收起来，免得卡片一进来就很长。
+    var wx = box.querySelector('[data-channel="wechat"]');
     if (wx) wx.open = false;
   })();
   function wecomUserId(){var node=document.getElementById('wecom-user');return node?node.value.trim():'';}
@@ -1708,32 +1330,7 @@ document.getElementById('wx-save').onclick=function(){var boxes=document.querySe
   document.getElementById('wecom-budget-save').onclick=function(){var button=this;button.disabled=true;function num(id){var el=document.getElementById(id);return el?Number(el.value||0):0;}var body={wecom_context_messages:num('wecom-budget-context'),wecom_memory_private:num('wecom-budget-mem-private'),wecom_memory_group:num('wecom-budget-mem-group'),wecom_kb_chunks:num('wecom-budget-kb'),wecom_kb_chunk_chars:num('wecom-budget-kbchars'),wecom_max_tokens:num('wecom-budget-output'),wecom_tool_rounds:num('wecom-budget-tools')};api('/api/wecom/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(v){wecomOut(v.ok?(v.restart_required?'已保存，需要重启群务台生效':'已保存，立即生效'):'保存失败：'+(v.error||''));refreshWecomStatus();}).catch(function(e){wecomOut('保存失败：'+e.message);}).then(function(){button.disabled=false;});};
   refreshWecomStatus();
   root.appendChild(hostingBox);
-  var llmPanel = el('section', 'surface hosting-settings');
-  llmPanel.id = 'llm-settings';
-  llmPanel.dataset.settingAnchor = 'llm';
-  llmPanel.innerHTML = '<h2 class="section-title">AI 摘要</h2><p id="llm-config-status" class="setting-note">正在读取 AI 设置…</p><section aria-label="AI 使用与费用"><h4 class="settings-group-title">使用与费用</h4><p>无需在电脑安装大模型，可使用云服务。一个月通常花不到一块钱。</p></section><div class="settings-rows">  <label class="field">    <span>1 · 选择服务商<small id="llm-provider-hint">正在读取…</small></span>    <select id="llm-provider" aria-label="选择 AI 服务商"></select>  </label>  <div class="push-steps" id="llm-steps" hidden>    <ol id="llm-steps-list"></ol>    <a id="llm-help-link" class="push-help" target="_blank" rel="noreferrer" hidden></a>  </div>  <label class="field">    <span>2 · 填入密钥<small>粘一次就行；以后留空表示不改。</small></span>    <input id="llm-key" type="text" autocomplete="off" spellcheck="false" aria-label="密钥" placeholder="还没有填">  </label>  <label class="field">    <span>模型名</span>    <input id="llm-model" type="text" autocomplete="off" spellcheck="false" aria-label="模型名">  </label>  <label class="field" id="llm-endpoint-row" hidden>    <span>接口地址<small>只有选「其它」时才需要填。</small></span>    <input id="llm-endpoint" type="text" autocomplete="off" spellcheck="false" aria-label="接口地址">  </label>  <div class="settings-row-actions">    <button id="llm-save" class="btn primary" type="button" disabled>3 · 保存并测试</button>    <button id="llm-test" class="btn" type="button" disabled>测试连接</button>    <button id="llm-off" class="btn" type="button">不用 AI</button>    <p id="llm-result" role="status" aria-live="polite"></p>  </div></div>';
-  root.appendChild(llmPanel);
-  var donateBox = document.createElement('section'); donateBox.className='surface hosting-settings'; donateBox.dataset.settingAnchor='support'; donateBox.innerHTML='<h2 class="section-title">支持开发者</h2><p>如果这个工具帮到了你，可以请作者喝杯咖啡。完全自愿，不影响任何功能。</p><div class="donate-qr-row"><img id="donate-qr" alt="微信收款码" style="width:160px;height:160px;background:#fff;border-radius:var(--r-2);border:1px solid var(--line);"><small id="donate-qr-note">微信扫码支付</small></div><p class="setting-note">打赏不构成任何服务承诺，也不影响功能与更新。</p><fieldset class="preference-list" id="community-telemetry-settings"><legend>社区在线数</legend><label class="preference"><input id="pref-community-telemetry" type="checkbox"><span><strong>显示社区在线数</strong></span></label><h3 class="settings-group-title">隐私与上报</h3><p>打开后会在「关于与支持」里显示现在有多少人在用、今日打开次数。这会向第三方计数服务上报一次匿名打开，不包含任何消息、群号或账号信息；关掉立即生效，不再上报。</p></fieldset><p id="pref-community-telemetry-result" class="setting-note" role="status" aria-live="polite"></p>'; root.appendChild(donateBox); var donateImage=document.getElementById('donate-qr');donateImage.src='/api/donate/qr.png'; donateImage.onerror=function(){donateImage.hidden=true;document.getElementById('donate-qr-note').textContent='收款码加载失败';};
-  // 社区在线数开关：关着时右栏那行显示「未开启」，这里就是用户唯一能打开它的地方。
-  var telemetryToggle=document.getElementById('pref-community-telemetry');
-  var telemetryResult=document.getElementById('pref-community-telemetry-result');
-  if(telemetryToggle){
-    api('/api/settings').then(function(v){telemetryToggle.checked=!!(v&&v.community_telemetry);if(telemetryResult)telemetryResult.textContent=telemetryToggle.checked?'已打开':'已关闭，不再上报';}).catch(function(){});
-    telemetryToggle.addEventListener('change',function(){
-      var enabled=telemetryToggle.checked;
-      telemetryToggle.disabled=true;
-      api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({community_telemetry:enabled})}).then(function(v){
-        if(!v||!v.ok)throw new Error((v&&v.error)||'保存失败');
-        if(telemetryResult)telemetryResult.textContent=enabled?'已打开，正在读取在线数…':'已关闭，不再上报';
-        // 保存成功立刻重跑右栏那一行，不用刷新页面。
-        if(typeof window.initCommunityCounts==='function')window.initCommunityCounts();
-      }).catch(function(e){
-        // 后端原文直接给用户看（例如「community_telemetry 必须是布尔值」），别吞成「保存失败」。
-        telemetryToggle.checked=!enabled;
-        if(telemetryResult)telemetryResult.textContent=String((e&&e.message)||e);
-      }).then(function(){telemetryToggle.disabled=false;});
-    });
-  }
+  var donateBox = document.createElement('section'); donateBox.className='surface hosting-settings'; donateBox.dataset.settingAnchor='support'; donateBox.innerHTML='<h2 class="section-title">支持开发者</h2><p>如果这个工具帮到了你，可以请作者喝杯咖啡。完全自愿，不影响任何功能。</p><div class="donate-qr-row"><img id="donate-qr" alt="微信收款码" style="width:160px;height:160px;background:#fff;border-radius:var(--r-2);border:1px solid var(--line);"><small id="donate-qr-note">微信扫码支付</small></div><p class="setting-note">打赏不构成任何服务承诺，也不影响功能与更新。</p>'; root.appendChild(donateBox); var donateImage=document.getElementById('donate-qr');donateImage.src='/api/donate/qr.png'; donateImage.onerror=function(){donateImage.hidden=true;document.getElementById('donate-qr-note').textContent='收款码加载失败';};
    var motionToggle = document.getElementById('pref-motion-enabled');
   motionToggle.checked = !motionPreferencePaused;
   motionToggle.addEventListener('change', function () { setMotionPreference(motionToggle.checked); });
@@ -1764,245 +1361,6 @@ document.getElementById('wx-save').onclick=function(){var boxes=document.querySe
       }).then(function () { floatballToggle.disabled = false; });
     });
   }
-  // 公网访问：双通道。默认 Cloudflare 快速通道（不用注册、不用域名），Tailscale 作为
-  // 「要固定地址」的备选。状态读 /api/tunnel/status：providers.<通道> 是各通道自己的快照，
-  // 顶层 state/message/url 表示当前通道（老后端没有 providers 时退回读顶层）。
-  // 开通/重试走 /api/tunnel/start（写操作要 confirm:true，带 provider）；关闭走 /api/tunnel/stop。
-  // 轮询只在「开通中」跑，切走设置页即停。
-  var tunnelTimer = null;
-  var tunnelState = {};
-  var tunnelProvider = 'cloudflare';
-  var tunnelSwitchConfirmTo = null;
-  var tunnelSwitchConfirmTimer = null;
-  function stopTunnelPolling() { if (tunnelTimer !== null) { window.clearInterval(tunnelTimer); tunnelTimer = null; } }
-  function tunnelProviderName(provider) { return provider === 'tailscale' ? 'Tailscale' : 'Cloudflare'; }
-  function isTunnelProvider(provider) { return provider === 'cloudflare' || provider === 'tailscale'; }
-  // 各通道自己的「开通中」状态名：Cloudflare 是 downloading/starting，Tailscale 沿用它原来那三个。
-  function isTunnelBusy(provider, state) {
-    var name = String(state || 'idle');
-    if (provider === 'tailscale') return name === 'installing' || name === 'waiting_login' || name === 'enabling';
-    return name === 'downloading' || name === 'starting';
-  }
-  function tunnelSnapshot(payload, provider) {
-    var providers = payload && payload.providers;
-    if (providers && providers[provider]) return providers[provider] || {};
-    // 老后端（没有 providers）：顶层字段只代表它自己的通道，别把它当成另一条通道的状态。
-    if (!payload || (payload.provider && payload.provider !== provider)) return {};
-    return { installed: payload.installed, state: payload.state, message: payload.message, url: payload.url };
-  }
-  function clearTunnelSwitchConfirm() {
-    if (tunnelSwitchConfirmTimer !== null) { window.clearTimeout(tunnelSwitchConfirmTimer); tunnelSwitchConfirmTimer = null; }
-    tunnelSwitchConfirmTo = null;
-  }
-  function tunnelProvidersRow() {
-    var row = '<div class="tunnel-providers" role="group" aria-label="公网通道">';
-    [['cloudflare', 'Cloudflare（不用注册）'], ['tailscale', 'Tailscale（固定地址）']].forEach(function (item) {
-      var active = item[0] === tunnelProvider;
-      row += '<button type="button" class="tunnel-provider" id="tunnel-provider-' + item[0] + '" data-provider="' + item[0] + '"'
-        + ' aria-pressed="' + (active ? 'true' : 'false') + '">' + item[1] + '</button>';
-    });
-    return row + '</div><p id="tunnel-switch-note" class="setting-note" role="status" aria-live="polite"></p>';
-  }
-  function switchTunnelProvider(next) {
-    stopTunnelPolling();
-    var note = document.getElementById('tunnel-switch-note');
-    if (note) note.textContent = '正在切换到 ' + tunnelProviderName(next) + '…';
-    api('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tunnel_provider: next }) }).then(function (result) {
-      if (!result || !result.ok) throw new Error((result && result.error) || '保存失败');
-      tunnelProvider = isTunnelProvider(result.tunnel_provider) ? result.tunnel_provider : next;
-      return refreshTunnelStatus();
-    }).catch(function (error) {
-      // 高亮不跳：没切成功就还按原通道重画，别让人以为已经换了。
-      renderTunnelCard();
-      showFeedback('通道切换没有成功：' + String((error && error.message) || error), 'error');
-    });
-  }
-  function requestTunnelProviderChange(next) {
-    if (!isTunnelProvider(next) || next === tunnelProvider) return;
-    var snap = tunnelSnapshot(tunnelState, tunnelProvider);
-    var readyNow = String(snap.state || 'idle') === 'ready' && !!snap.url;
-    if (readyNow && tunnelSwitchConfirmTo !== next) {
-      // 已开通时切换会切断手机上正在用的地址，先讲清后果，再点一次才动手。
-      var note = document.getElementById('tunnel-switch-note');
-      if (note) note.textContent = '切换后当前公网地址会失效，需要重新开通。再点一次「' + tunnelProviderName(next) + '」确认切换。';
-      tunnelSwitchConfirmTo = next;
-      if (tunnelSwitchConfirmTimer !== null) window.clearTimeout(tunnelSwitchConfirmTimer);
-      tunnelSwitchConfirmTimer = window.setTimeout(function () {
-        tunnelSwitchConfirmTimer = null;
-        tunnelSwitchConfirmTo = null;
-        var reset = document.getElementById('tunnel-switch-note');
-        if (reset) reset.textContent = '';
-      }, 4000);
-      return;
-    }
-    clearTunnelSwitchConfirm();
-    switchTunnelProvider(next);
-  }
-  function refreshTunnelStatus() {
-    return api('/api/tunnel/status').then(function (payload) {
-      if (!payload || payload.ok === false) throw new Error((payload && payload.error) || '状态读取失败');
-      tunnelState = payload;
-      if (isTunnelProvider(payload.provider)) tunnelProvider = payload.provider;
-      renderTunnelCard();
-      if (isTunnelBusy(tunnelProvider, payload.state)) pollTunnel(false);
-      return payload;
-    });
-  }
-  function tunnelCopy(text, noteNode) {
-    function done(ok) { if (noteNode) noteNode.textContent = ok ? '已复制。' : ''; }
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
-    } else {
-      // clipboard API 不可用（http 环境等）：退到老办法选中文本让用户 Ctrl+C。
-      var input = document.getElementById('tunnel-url');
-      if (input && typeof input.select === 'function') { input.select(); try { document.execCommand('copy'); done(true); } catch (e) { done(false); } }
-      else done(false);
-    }
-  }
-  function renderTunnelCard() {
-    var card = document.getElementById('tunnel-card');
-    if (!card) { stopTunnelPolling(); return; }
-    var provider = isTunnelProvider(tunnelProvider) ? tunnelProvider : 'cloudflare';
-    var snap = tunnelSnapshot(tunnelState, provider);
-    var state = String(snap.state || 'idle');
-    var busy = isTunnelBusy(provider, state);
-    if (!busy && tunnelTimer !== null) { stopTunnelPolling(); }
-    var readyUrl = state === 'ready' ? String(snap.url || '') : '';
-    var body;
-    if (readyUrl) {
-      // 地址 + 复制 + 两段式关闭 + 二维码。Cloudflare 的地址每次重启都变，单独用琥珀小字讲清楚。
-      body = '<p class="setting-note">已开通。手机不用装任何客户端，用移动网络在浏览器里直接打开下面这个地址就能用：</p>'
-        + '<input id="tunnel-url" class="sync-url tunnel-url" type="url" readonly value="' + readyUrl.replace(/"/g, '&quot;') + '" aria-label="公网地址">'
-        + '<div class="tunnel-actions"><button id="tunnel-copy" class="btn" type="button">复制链接</button><button id="tunnel-close" class="btn" type="button">关闭公网</button><span id="tunnel-copy-note" class="setting-note"></span></div>'
-        + '<div class="tunnel-qr-row"><img id="tunnel-qr" class="sync-qr" alt="公网地址二维码" hidden><p id="tunnel-qr-message" class="sync-status"></p></div>'
-        + (provider === 'cloudflare' ? '<p class="tunnel-warn">这个地址每次重启会变，重启后回来这里重新复制或扫码。</p>' : '');
-    } else if (state === 'error') {
-      body = '<p class="setting-note tunnel-error">' + String(snap.message || '开通没有成功。').replace(/</g, '&lt;') + '</p>'
-        + '<button id="tunnel-retry" class="btn" type="button">重试</button>';
-    } else if (state === 'waiting_login') {
-      body = '<p class="setting-note">' + String(snap.message || '请在打开的浏览器里登录 Tailscale，登录完会自动继续。') + '</p>';
-      var authUrl = safeUrl(snap.auth_url || '');
-      if (authUrl) {
-        body += '<p><a href="' + authUrl.replace(/"/g, '&quot;') + '" target="_blank" rel="noreferrer">打开 Tailscale 登录页</a></p>';
-      }
-      body += '<p class="setting-note">登录完成后这里会自动变成公网地址，不用刷新页面。</p>';
-    } else if (busy) {
-      body = '<p class="setting-note">' + String(snap.message || '正在开通公网入口…') + '</p>'
-        + '<button id="tunnel-start" class="btn primary" type="button" disabled>正在开通…</button>';
-    } else if (provider === 'cloudflare') {
-      body = '<p class="setting-note">第一次会从 Cloudflare 官方 GitHub Release 下载约 55 MB 的通道程序，之后不用再下；不用注册、不用域名、手机不用装东西。开通后手机用移动网络在浏览器里直接打开链接就能用。</p>'
-        + '<button id="tunnel-start" class="btn primary" type="button">开通公网</button>';
-    } else {
-      body = '<p class="setting-note">用 Tailscale 开通：要登录一次账号，但地址固定不变，适合长期订阅日历。手机同样不用装任何客户端，浏览器直接打开链接就行。</p>'
-        + '<button id="tunnel-start" class="btn primary" type="button">用 Tailscale 开通</button>';
-    }
-    card.innerHTML = tunnelProvidersRow() + '<div id="tunnel-body">' + body + '</div>';
-    Array.prototype.forEach.call(card.querySelectorAll('.tunnel-provider'), function (button) {
-      button.onclick = function () { requestTunnelProviderChange(button.getAttribute('data-provider')); };
-    });
-    var startButton = document.getElementById('tunnel-start');
-    if (startButton) startButton.onclick = function () { startTunnel(); };
-    var retryButton = document.getElementById('tunnel-retry');
-    if (retryButton) retryButton.onclick = function () { startTunnel(); };
-    if (readyUrl) bindTunnelReadyActions(readyUrl);
-  }
-  function bindTunnelReadyActions(url) {
-    var copyNote = document.getElementById('tunnel-copy-note');
-    var copyButton = document.getElementById('tunnel-copy');
-    if (copyButton) copyButton.onclick = function () { tunnelCopy(url, copyNote); };
-    // 关闭公网：两段式确认（跟通知删除同一套，4 秒不点第二下自动复原）——
-    // 这是把手机上的入口切断，误点会让用户以为服务坏了。
-    var closeBtn = document.getElementById('tunnel-close');
-    var closeConfirmTimer = null;
-    if (closeBtn) {
-      closeBtn.onclick = function () {
-        if (closeConfirmTimer === null) {
-          closeBtn.textContent = '确认关闭？（4 秒内再点一次）';
-          closeConfirmTimer = window.setTimeout(function () {
-            closeConfirmTimer = null;
-            closeBtn.textContent = '关闭公网';
-          }, 4000);
-          return;
-        }
-        window.clearTimeout(closeConfirmTimer);
-        closeConfirmTimer = null;
-        stopTunnelPolling();
-        closeBtn.disabled = true;
-        closeBtn.textContent = '正在关闭…';
-        api('/api/tunnel/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then(function (result) {
-          if (!result || !result.ok) throw new Error((result && result.error) || '服务端没有确认关闭');
-          // 写动作之后缓存必须失效：立刻按未开通重画，页面别再挂着旧公网地址。
-          var snapshot = tunnelSnapshot(tunnelState, tunnelProvider) || {};
-          var providers = tunnelState.providers || {};
-          providers[tunnelProvider] = { installed: !!snapshot.installed, state: 'idle', message: '', url: '' };
-          tunnelState = { ok: true, provider: tunnelProvider, state: 'idle', message: '', url: '', auth_url: '', retryable: true, installed: !!snapshot.installed, providers: providers };
-          renderTunnelCard();
-          refreshTunnelStatus().catch(function () {});
-          showFeedback('公网入口已关闭。手机用移动网络打不开了，同一 Wi-Fi 下还能用。', 'success');
-        }).catch(function (error) {
-          closeBtn.disabled = false;
-          closeBtn.textContent = '关闭公网';
-          if (copyNote) copyNote.textContent = '关闭没有成功：' + String((error && error.message) || error);
-        });
-      };
-    }
-    var qrImage = document.getElementById('tunnel-qr');
-    var qrMessage = document.getElementById('tunnel-qr-message');
-    if (!qrImage) return;
-    qrImage.onload = function () { qrMessage.textContent = ''; };
-    qrImage.onerror = function () { qrImage.hidden = true; qrMessage.textContent = '二维码生成失败，可复制链接在手机浏览器打开。'; };
-    qrImage.src = '/api/sync/qr.png?text=' + encodeURIComponent(url) + '&token=' + encodeURIComponent(setupToken) + '&t=' + Date.now();
-    qrImage.hidden = false;
-    qrMessage.textContent = '手机扫码直接打开。';
-  }
-  function startTunnel() {
-    var provider = isTunnelProvider(tunnelProvider) ? tunnelProvider : 'cloudflare';
-    var body = document.getElementById('tunnel-body');
-    if (body) body.innerHTML = '<p class="setting-note">正在开通公网入口，请稍候…</p>';
-    api('/api/tunnel/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: true, provider: provider }) }).then(function (result) {
-      if (!result || !result.ok) throw new Error((result && result.error) || '服务端没有接受开通请求');
-      pollTunnel(true);
-    }).catch(function (error) {
-      // 只换卡片正文，顶上那排通道胶囊留着，换个通道还能再试。
-      var target = document.getElementById('tunnel-body') || document.getElementById('tunnel-card');
-      if (target) target.innerHTML = '<p class="setting-note tunnel-error">开通没有开始：' + String((error && error.message) || error).replace(/</g, '&lt;') + '</p><button id="tunnel-retry" class="btn" type="button">重试</button>';
-      var retry = document.getElementById('tunnel-retry');
-      if (retry) retry.onclick = function () { startTunnel(); };
-    });
-  }
-  function pollTunnel(immediate) {
-    stopTunnelPolling();
-    var tick = function () {
-      // 切走设置页就停（页面只有设置页有这张卡）。
-      if (document.body.dataset.tab !== 'settings') { stopTunnelPolling(); return; }
-      api('/api/tunnel/status').then(function (payload) {
-        if (!payload || payload.ok === false) throw new Error(payload.error || '状态读取失败');
-        tunnelState = payload;
-        if (isTunnelProvider(payload.provider)) tunnelProvider = payload.provider;
-        renderTunnelCard();
-        // 开通中 2 秒后再查（renderTunnelCard 在终态时已经把定时器清掉了）。
-        if (isTunnelBusy(tunnelProvider, payload.state)) {
-          if (tunnelTimer === null) tunnelTimer = window.setInterval(tick, 2000);
-        } else {
-          stopTunnelPolling();
-        }
-      }).catch(function (error) {
-        var card = document.getElementById('tunnel-card');
-        if (card) card.textContent = '公网状态读取失败：' + String((error && error.message) || error);
-        stopTunnelPolling();
-      });
-    };
-    if (immediate) tick(); else tunnelTimer = window.setInterval(tick, 2000);
-  }
-  api('/api/tunnel/status').then(function (payload) {
-    tunnelState = payload || {};
-    if (isTunnelProvider(tunnelState.provider)) tunnelProvider = tunnelState.provider;
-    renderTunnelCard();
-    if (isTunnelBusy(tunnelProvider, tunnelState.state)) pollTunnel(false);
-  }).catch(function (error) {
-    var card = document.getElementById('tunnel-card');
-    if (card) card.textContent = '公网状态读取失败：' + String((error && error.message) || error);
-  });
   function setHostingResult(text){document.getElementById('hosting-result').textContent=text;}
   var preferenceNames=['auto_on_start','autostart'];
   var savedPreferences=null;
@@ -2039,125 +1397,14 @@ document.getElementById('wx-save').onclick=function(){var boxes=document.querySe
   // 通道 id 是内部标识符，给用户看的必须是服务名。
   var PUSH_CHANNEL_NAMES={wxpusher:'WxPusher',serverchan:'Server酱',pushplus:'PushPlus',webhook:'Webhook','qq-bot':'QQ 机器人'};
   function pushChannelName(id){return PUSH_CHANNEL_NAMES[id]||String(id||'未知通道');}
-  function applyPushState(state,channels){if(!state)return;pushFields.forEach(function(pair){var input=pushInput(pair);var item=state[pair[0]];if(!input)return;input.placeholder=(item&&item.set)?('已配置：'+item.masked.join('、')+'（留空不修改）'):'还没设置';});var list=(channels||[]).map(pushChannelName);document.getElementById('push-result').textContent='当前推送通道：'+(list.join('、')||'还没设置 · 去设置里加一个推送通道')+'。';}
-  function savePushSettings(all){var values={};pushFields.forEach(function(pair){var input=pushInput(pair);if(!input)return;var text=input.value.trim();if(text||all)values[pair[0]]=text;});var resultBox=document.getElementById('push-result');if(!Object.keys(values).length){resultBox.textContent='没有要保存的内容：留空的项不会修改，清空请用「清除全部推送设置」。';return;}resultBox.textContent='正在保存…';api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(values)}).then(function(result){if(!result.ok)throw new Error(result.error||'服务端未保存设置');pushFields.forEach(function(pair){var input=pushInput(pair);if(input)input.value='';});applyPushState(result.push, result.channels);resultBox.textContent='已保存，当前推送通道：'+(((result.channels||[]).map(pushChannelName)).join('、')||'还没设置 · 去设置里加一个推送通道')+'。';showFeedback('推送设置已保存','success');}).catch(function(error){resultBox.textContent='保存失败：'+error.message;showFeedback('推送设置未保存：'+error.message,'error',function(){savePushSettings(all);});});}
+  function applyPushState(state,channels){if(!state)return;pushFields.forEach(function(pair){var input=pushInput(pair);var item=state[pair[0]];if(!input)return;input.placeholder=(item&&item.set)?('已配置：'+item.masked.join('、')+'（留空不修改）'):'还没设置';});var list=(channels||[]).map(pushChannelName);document.getElementById('push-result').textContent='当前通知渠道：'+(list.join('、')||'还没设置 · 在上面选一个渠道填好密钥')+'。';}
+  function savePushSettings(all){var values={};pushFields.forEach(function(pair){var input=pushInput(pair);if(!input)return;var text=input.value.trim();if(text||all)values[pair[0]]=text;});var resultBox=document.getElementById('push-result');if(!Object.keys(values).length){resultBox.textContent='没有要保存的内容：留空的项不会修改，清空请用「清空重填」。';return;}resultBox.textContent='正在保存…';api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(values)}).then(function(result){if(!result.ok)throw new Error(result.error||'服务端未保存设置');pushFields.forEach(function(pair){var input=pushInput(pair);if(input)input.value='';});applyPushState(result.push, result.channels);resultBox.textContent='已保存，当前通知渠道：'+(((result.channels||[]).map(pushChannelName)).join('、')||'还没设置 · 在上面选一个渠道填好密钥')+'。';showFeedback('通知渠道已保存','success');}).catch(function(error){resultBox.textContent='保存失败：'+error.message;showFeedback('通知渠道未保存：'+error.message,'error',function(){savePushSettings(all);});});}
   document.getElementById('push-save').onclick=function(){savePushSettings(false);};
-  document.getElementById('push-clear').onclick=function(){if(!window.confirm('确定清空全部推送通道配置吗？清空后「截止提醒」将发不出去。'))return;savePushSettings(true);};
+  document.getElementById('push-clear').onclick=function(){if(!window.confirm('确定清空全部通知渠道配置吗？清空后「截止提醒」将发不出去。'))return;savePushSettings(true);};
   function applyPushHelp(map){if(!map)return;var links=document.querySelectorAll('a.push-help[data-help]');for(var i=0;i<links.length;i++){var url=safeUrl(map[links[i].getAttribute('data-help')]);if(url){links[i].href=url;links[i].rel='noreferrer';}}}
-  function testPush(){var box=document.getElementById('push-result');box.textContent='正在发送测试消息…';return api('/api/settings/test-push',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(function(result){var list=result.results||[];if(!list.length){box.textContent=result.error||'还没有配置任何推送通道：先在上面填好并保存。';return;}var text=list.map(function(item){return (item.ok?'收到：':'失败：')+item.channel+(item.ok?'':(' · '+(item.error||'原因不明')));}).join('；');box.textContent=result.ok?('测试消息已发出——'+text):('有的通道没发成功——'+text);if(result.ok)showFeedback('测试消息已发出','success');}).catch(function(error){box.textContent='测试失败：'+error.message;});}
+  function testPush(){var box=document.getElementById('push-result');box.textContent='正在发送测试消息…';return api('/api/settings/test-push',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(function(result){var list=result.results||[];if(!list.length){box.textContent=result.error||'还没有配置任何通知渠道：先在上面填好并保存。';return;}var text=list.map(function(item){return (item.ok?'收到：':'失败：')+item.channel+(item.ok?'':(' · '+(item.error||'原因不明')));}).join('；');box.textContent=result.ok?('测试消息已发出——'+text):('有的通道没发成功——'+text);if(result.ok)showFeedback('测试消息已发出','success');}).catch(function(error){box.textContent='测试失败：'+error.message;});}
   document.getElementById('push-test').onclick=function(){testPush();};
-  var llmProviders = [], llmState = null, llmReady = false;
-  function llmInput(name) { return document.getElementById('llm-' + name); }
-  function llmProvider(id) { return llmProviders.find(function (item) { return item.id === id; }) || {}; }
-  function renderLlmFeedback() {
-    var box = llmInput('result');
-    box.textContent = llmFeedback.text;
-    box.dataset.state = llmFeedback.state;
-    var disabled = !llmReady || llmFeedback.state === 'loading';
-    ['provider', 'key', 'model', 'endpoint', 'save', 'test', 'off'].forEach(function (name) {
-      llmInput(name).disabled = disabled;
-    });
-  }
-  function setLlmFeedback(state, text) {
-    llmFeedback = {state: state, text: text};
-    updateMountedLlm();
-  }
-  function renderLlmProvider(id) {
-    var item = llmProvider(id);
-    llmInput('provider-hint').textContent = item.hint || '';
-    llmInput('model').value = item.model || '';
-    llmInput('endpoint').value = item.endpoint || '';
-    llmInput('endpoint-row').hidden = id !== 'custom';
-    var list = llmInput('steps-list');
-    list.textContent = '';
-    var steps = item.key_steps || [];
-    steps.forEach(function (text) { list.appendChild(el('li', '', text)); });
-    llmInput('steps').hidden = !steps.length;
-    var link = llmInput('help-link'), url = safeUrl(item.key_url);
-    link.hidden = !url;
-    if (url) {
-      link.href = url;
-      link.textContent = item.needs_key ? '打开拿钥匙的页面' : '打开官网，照着上面做';
-    }
-    var key = llmInput('key');
-    if (document.activeElement !== key) key.value = '';
-    key.closest('label').hidden = !item.needs_key;
-    key.placeholder = !item.needs_key ? '这家不用钥匙' :
-      llmState && llmState.key_set && llmState.provider === id ? '已配置：' + llmState.key_masked + '（留空不修改）' : '粘贴你的钥匙';
-  }
-  function applyLlmState(state, drafts) {
-    llmState = state || {};
-    var savedProvider = llmState.provider || 'off';
-    var select = llmInput('provider');
-    select.value = drafts && drafts['llm-provider'] ? drafts['llm-provider'].value : savedProvider;
-    renderLlmProvider(select.value);
-    if (select.value === savedProvider) {
-      if (llmState.model) llmInput('model').value = llmState.model;
-      if (llmState.endpoint) llmInput('endpoint').value = llmState.endpoint;
-    }
-    if (drafts) restoreSettingsInputs(drafts);
-    var box = llmInput('config-status'), item = llmProvider(savedProvider);
-    if (savedProvider === 'off' || !llmState.enabled) {
-      box.textContent = '现在没有用 AI：群里消息只归档，不生成摘要。想让它替你读消息、写待办，就在上面选一家。';
-    } else if (item.needs_key && !llmState.key_set) {
-      box.textContent = '还差最后一步——钥匙：填入 ' + (item.name || '服务商') + ' 的密钥，再点「保存并测试」。';
-    } else {
-      box.textContent = '正在使用 ' + (llmState.model || '未设置') + '（' + (item.name || '已选服务商') + '）' +
-        (llmState.vision ? '（能读图片）' : '（不能读图片，图片只记录名字）') + '。';
-    }
-  }
-  var llmDrafts = {};
-  ['provider', 'key', 'model', 'endpoint'].forEach(function (name) {
-    var id = 'llm-' + name;
-    if (settingsUnsaved[id]) llmDrafts[id] = settingsUnsaved[id];
-  });
-  updateMountedLlm = function (saved) {
-    if (saved) {
-      llmDrafts = {};
-      llmPanel.querySelectorAll('[data-nh-dirty]').forEach(function (node) { delete node.dataset.nhDirty; });
-      applyLlmState(saved);
-    }
-    renderLlmFeedback();
-  };
-  updateMountedLlm();
-  function testLlm() {
-    setLlmFeedback('loading', '正在测试 AI 连接…');
-    return api('/api/settings/test-llm', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'})
-      .then(function (result) {
-        if (!result.ok) throw new Error(result.error || '原因不明');
-        setLlmFeedback('success', '连通了：' + (result.model || '模型') + ' 回了「' + (result.reply || '') + '」（' + (result.seconds || 0) + ' 秒）。');
-      }).catch(function (error) {
-        setLlmFeedback('error', 'AI 连接测试失败：' + error.message);
-      });
-  }
-  function saveLlm(thenTest) {
-    var provider = llmInput('provider').value;
-    var payload = {llm_provider: provider};
-    var key = llmInput('key').value.trim(), model = llmInput('model').value.trim();
-    if (key) payload.llm_api_key = key;
-    if (model) payload.llm_model = model;
-    if (provider === 'custom') payload.llm_endpoint = llmInput('endpoint').value.trim();
-    setLlmFeedback('loading', '正在保存 AI 设置…');
-    api('/api/settings', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)})
-      .then(function (result) {
-        if (!result.ok) throw new Error(result.error || '服务端未保存设置');
-        updateMountedLlm(result.llm);
-        if (thenTest) return testLlm();
-        setLlmFeedback('success', 'AI 设置已保存。');
-      }).catch(function (error) {
-        setLlmFeedback('error', 'AI 设置未保存：' + error.message);
-      });
-  }
-  llmInput('provider').onchange = function () { renderLlmProvider(this.value); setLlmFeedback('', ''); };
-  llmInput('save').onclick = function () { saveLlm(true); };
-  llmInput('test').onclick = testLlm;
-  llmInput('off').onclick = function () { llmInput('provider').value = 'off'; renderLlmProvider('off'); saveLlm(false); };
   restoreSettingsInputs(settingsUnsaved);
-  var syncDraft = document.getElementById('sync-url');
-  if (settingsUnsaved['sync-url']) {
-    syncDraft.dataset.edited = '1';
-    syncDraft.dispatchEvent(new Event('input'));
-  }
   root.querySelectorAll('[data-setting-anchor]').forEach(function (panel) {
     var states = detailStates[panel.dataset.settingAnchor] || [];
     panel.querySelectorAll('details').forEach(function (details, index) {
@@ -2169,18 +1416,6 @@ document.getElementById('wx-save').onclick=function(){var boxes=document.querySe
   if (!settingsTab.hidden && window.scrollY !== scrollBefore) window.scrollTo({top: scrollBefore, left: 0, behavior: 'instant'});
   api('/api/meta').then(function (data) {
     if (renderSeq !== settingsRenderSeq) return;
-    llmProviders = data.providers || [];
-    var llmSelect = llmInput('provider');
-    llmSelect.innerHTML = '';
-    llmProviders.forEach(function (item) {
-      var option = document.createElement('option');
-      option.value = item.id;
-      option.textContent = item.name;
-      llmSelect.appendChild(option);
-    });
-    applyLlmState(llmState || data.llm, llmDrafts);
-    llmReady = true;
-    renderLlmFeedback();
     applyPushHelp(data.push_help);
     applyPushState(data.push, data.channels);
     // 运行信息/纠错提示原来是散在 .settings-body 里的一堆兄弟节点，
@@ -2205,7 +1440,7 @@ document.getElementById('wx-save').onclick=function(){var boxes=document.querySe
       // 群列表可能很长，而且没填别名时拿到的就是群号：只给数量，别把群号摊出来。
       ['QQ 监控群',
         (data.groups || []).length ? ('已接入 ' + data.groups.length + ' 个群') : '还没设置'],
-      ['推送通道', (data.channels || []).join('、') || '无'],
+      ['通知渠道', (data.channels || []).join('、') || '无'],
       ['截止提醒', data.reminders || '未开启'],
       ['推送预算', data.push_budget || '不限'],
       ['夜间静默', data.quiet_hours || '未设置'],
@@ -2267,47 +1502,7 @@ document.getElementById('wx-save').onclick=function(){var boxes=document.querySe
     }
   }).catch(function (error) {
     if (renderSeq !== settingsRenderSeq) return;
-    llmInput('config-status').textContent = 'AI 设置读取失败：' + error.message + '。请重新打开设置重试。';
+    var pushBox = document.getElementById('push-result');
+    if (pushBox) pushBox.textContent = '设置信息读取失败：' + error.message + '。请重新打开设置重试。';
   });
-}
-/* 「项目地址 / 什么是 agent？」入口：三处提示共用一个原生 dialog。
-   Esc 由 dialog 自己处理；点背景或「知道了」关闭。 */
-function setupAgentHelp() {
-  var dialog = document.getElementById('agent-help-dialog');
-  if (!dialog) return;
-
-  function openDialog() {
-    if (dialog.open) return;
-    if (typeof dialog.showModal === 'function') dialog.showModal();
-    else dialog.setAttribute('open', '');
-    var closeBtn = dialog.querySelector('.agent-help-close');
-    if (closeBtn) closeBtn.focus();
-  }
-
-  function closeDialog() {
-    if (typeof dialog.close === 'function') dialog.close();
-    else dialog.removeAttribute('open');
-  }
-
-  document.addEventListener('click', function (event) {
-    var trigger = event.target.closest ? event.target.closest('.agent-hint-open') : null;
-    if (trigger) {
-      event.preventDefault();
-      openDialog();
-      return;
-    }
-    if (!dialog.open) return;
-    if (event.target.closest('.agent-help-close') ||
-        event.target.closest('.agent-help-actions button')) closeDialog();
-  });
-
-  dialog.addEventListener('click', function (event) {
-    if (event.target === dialog) closeDialog();
-  });
-}
-
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', setupAgentHelp);
-} else {
-  setupAgentHelp();
 }

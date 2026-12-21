@@ -162,8 +162,8 @@ def feature_items(
     if push_source is not None:
         push = _row_from_overview(
             push_source,
-            fallback_value="没有推送通道",
-            fallback_hint="截止提醒现在发不出去。只登录 QQ 不算推送通道——要在「设置 → 提醒怎么送到手机」里填企业微信机器人 / WxPusher / Server酱 / PushPlus，或填一个回调地址；也可以改用手机日历订阅。",
+            fallback_value="没有通知渠道",
+            fallback_hint="截止提醒现在发不出去。只登录 QQ 不算通知渠道——要在「设置 → 通知渠道」里填企业微信机器人 / WxPusher / Server酱 / PushPlus，或填一个机器人地址。",
         )
         push = (push[0], _label_push_detail(push[1]), push[2])
     else:
@@ -176,7 +176,7 @@ def feature_items(
         if channels:
             push = ("ok", "、".join(_push_channel_names(settings, channels)), "")
         else:
-            push = ("warn", "没有推送通道", "截止提醒现在发不出去。只登录 QQ 不算推送通道——要在「设置 → 提醒怎么送到手机」里填企业微信机器人 / WxPusher / Server酱 / PushPlus，或填一个回调地址；也可以改用手机日历订阅。")
+            push = ("warn", "没有通知渠道", "截止提醒现在发不出去。只登录 QQ 不算通知渠道——要在「设置 → 通知渠道」里填企业微信机器人 / WxPusher / Server酱 / PushPlus，或填一个机器人地址。")
 
     rows = []
     for key, label, result in (

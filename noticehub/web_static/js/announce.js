@@ -371,11 +371,9 @@ function announceBodyNodes(item) {
 function renderAnnounceModal() {
   var modal = document.getElementById('announce-modal');
   if (!modal) return;
-  var setupWizard=document.getElementById('platform-setup-wizard');
-  var updateGuide=document.getElementById('update-guide');
   var onboarding=document.getElementById('onboarding');
-  // 公告横幅已经并进悬浮通知，这里只让首装向导、升级引导页与欢迎框优先于公告弹窗。
-  if ((setupWizard&&!setupWizard.hidden)||(updateGuide&&!updateGuide.hidden)||(onboarding&&!onboarding.hidden)){modal.hidden=true;return;}
+  // 公告横幅已经并进悬浮通知，这里只让欢迎框优先于公告弹窗。
+  if (onboarding&&!onboarding.hidden){modal.hidden=true;return;}
   var items = (announcementState && Array.isArray(announcementState.items) ? announcementState.items : []).filter(function (item) { return item && item.id && !announceItemSeen(item); });
   announceModalItems = items;
   if (!items.length) { modal.hidden = true; return; }

@@ -366,7 +366,8 @@ class Settings:
     llm_fast_model: str = ""
     llm_backend: str = "auto"
     codebuddy_cli: str = ""
-    llm_enabled: bool = True
+    # AI 摘要暂时下线：默认关闭，只有 .env 里显式打开 NOTICEHUB_LLM=1 才启用。
+    llm_enabled: bool = False
     include_raw: bool = False
 
     # AI 接入策略：默认关闭「智能路由」，开启后只把规则层拿不准的事件送给模型。
@@ -473,9 +474,6 @@ class Settings:
     # 规则 v2（事件层）：默认关，保证旧行为可回滚；打开后走 A/B/C/D 分节和事件合并。
     rules_v2_enabled: bool = False
 
-    # 社区在线数上报（向公网汇总「同时在线几台」，不涉及任何消息内容）。默认关：
-    # 用户没主动开就一个字节都不外发。
-    community_telemetry: bool = False
     # 待回清单用来认「我」：QQ 号与昵称，都可留空，不写死。
     self_qq: str = ""
     self_nickname: str = ""
@@ -609,7 +607,7 @@ class Settings:
         if self.official_bot_enabled and (not self.appid or not self.secret):
             issues.append("缺少 QQ_BOT_APPID / QQ_BOT_SECRET，官方机器人无法登录。")
         if not self.push_channels():
-            issues.append("未配置任何推送通道（QQ 私聊 openid / WxPusher / Server酱 / PushPlus / Webhook）。")
+            issues.append("未配置任何通知渠道（QQ 私聊 openid / WxPusher / Server酱 / PushPlus / Webhook）。")
         if not self.group_whitelist:
             issues.append("NOTICEHUB_GROUPS 未配置：不会处理任何群；请在 .env 填写要监控的群号。")
         if self.onebot_enabled and not self.onebot_token:
@@ -760,7 +758,6 @@ class Settings:
             "urgent_immediate": self.urgent_immediate,
             "min_score": self.min_score,
             "onebot": {"enabled": self.onebot_enabled, "host": self.onebot_host, "port": self.onebot_port},
-            "community_telemetry": bool(self.community_telemetry),
             "catchup": {
                 "enabled": self.catchup_enabled,
                 "hours": self.catchup_hours,

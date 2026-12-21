@@ -18,7 +18,6 @@ GET_ROUTES: dict[str, tuple[str, bool]] = {
     '/api/chaoxing/cookie/status': ('_route_get_api_chaoxing_cookie_status', False),  # GET
     '/api/chaoxing/courses': ('_route_get_api_chaoxing_courses', False),  # GET
     '/api/chaoxing/status': ('_route_get_api_chaoxing_status', False),  # GET
-    '/api/community/counts': ('_route_get_api_community_counts', False),  # GET
     '/api/config/audit': ('_route_get_api_config_audit', False),  # GET
     '/api/dingtalk/groups': ('_route_get_api_dingtalk_groups', False),  # GET
     '/api/dingtalk/status': ('_route_get_api_dingtalk_status', False),  # GET

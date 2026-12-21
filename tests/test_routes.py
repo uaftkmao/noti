@@ -22,7 +22,6 @@ BASELINE_GET = (
     '/api/chaoxing/cookie/status',
     '/api/chaoxing/courses',
     '/api/chaoxing/status',
-    '/api/community/counts',
     '/api/config/audit',
     '/api/dingtalk/groups',
     '/api/dingtalk/status',
@@ -212,11 +211,11 @@ class RoutesTableTests(unittest.TestCase):
         self.assertEqual(_labels("GET") - set(BASELINE_GET), set())
 
     def test_counts(self) -> None:
-        self.assertEqual(len(routes.GET_ROUTES), 67)  # + 微信一键接入状态
+        self.assertEqual(len(routes.GET_ROUTES), 66)  # 移除了社区在线数后 -1
         self.assertEqual(len(routes.POST_ROUTES), 52)  # + 微信一键接入
         self.assertEqual(len(routes.GET_PATTERN_ROUTES), 1)   # /js/*
         self.assertEqual(len(routes.POST_PATTERN_ROUTES), 1)  # /api/tasks/<id>
-        self.assertEqual(len(_labels("GET")), 68)  # 67 + /js/* 前缀
+        self.assertEqual(len(_labels("GET")), 67)  # 66 + /js/* 前缀
         self.assertEqual(len(_labels("POST")), 53)  # 52 + /api/tasks/<id>，另含基线漏登的 wechat/scan
 
     def test_every_registered_handler_exists(self) -> None:
@@ -228,7 +227,7 @@ class RoutesTableTests(unittest.TestCase):
             *((p, h, pub, lab) for p, h, pub, lab in routes.POST_PATTERN_ROUTES),
         ):
             handlers.add(handler)
-        self.assertEqual(len(handlers), 115, "113 个普通 handler + 2 个前缀 handler")
+        self.assertEqual(len(handlers), 114, "112 个普通 handler + 2 个前缀 handler")
         for name in handlers:
             _handler_node(name)
 

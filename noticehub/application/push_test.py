@@ -1,4 +1,4 @@
-"""向每个已配置的推送通道发一条测试消息。"""
+"""向每个已配置的通知渠道发一条测试消息。"""
 
 from __future__ import annotations
 
@@ -9,9 +9,9 @@ def test_push_channels(settings: Any, *, build: Callable[[Any], list[Any]]) -> d
     try:
         pushers = build(settings)
     except Exception as error:  # noqa: BLE001 - 初始化失败要回到页面，不能把请求打断
-        return {"ok": False, "error": f"推送通道初始化失败：{error}", "results": []}
+        return {"ok": False, "error": f"通知渠道初始化失败：{error}", "results": []}
     if not pushers:
-        return {"ok": False, "error": "还没有配置任何推送通道", "results": []}
+        return {"ok": False, "error": "还没有配置任何通知渠道", "results": []}
     results: list[dict[str, Any]] = []
     for pusher in pushers:
         try:

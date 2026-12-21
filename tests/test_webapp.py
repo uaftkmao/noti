@@ -160,7 +160,7 @@ class PageStructureTest(unittest.TestCase):
         self.assertEqual(PAGE_HTML.count("function scrollTargetIntoView("), 1)
         blocks = re.findall(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", PAGE_HTML, flags=re.S)
         self.assertTrue(any("function scrollTargetIntoView(" in block for block in blocks))
-        self.assertIn("scrollTargetIntoView(target, 'smooth')", PAGE_HTML)
+        self.assertRegex(PAGE_SOURCE, r"scrollTargetIntoView\(target, ?[^)]*'smooth'\)")
 
     def test_settings_page_places_masthead_and_panels_in_the_right_columns(self) -> None:
         # 设置页是两列 grid：抬头通栏、子导航占左列、其余面板全在右列。
@@ -228,14 +228,25 @@ class PageStructureTest(unittest.TestCase):
         self.assertNotIn("padding-top:calc(var(--fs-6)", _css_rule(css, ".settings-subnav{"))
 
     def test_settings_panel_order_matches_the_nav_order(self) -> None:
-        """右列面板自上而下的顺序必须与左侧导航一致——这是这页的基本可用性。"""
+        """右列面板自上而下的顺序必须与左侧导航一致：消息源 → 通知渠道 → 设置。"""
         nav = re.findall(r'data-goto="([a-z-]+)"', PAGE_HTML)
-        self.assertGreaterEqual(len(nav), 15)
-        self.assertEqual(nav[0], "setup")
-        self.assertLess(nav.index("rules"), nav.index("health"))
-        self.assertLess(nav.index("health"), nav.index("insights"))
+        self.assertEqual(nav, [
+            "qq", "wechat", "chaoxing", "dingtalk",
+            "push",
+            "hosting", "health", "runtime", "insights", "update", "backup",
+            "appearance", "announcements", "about", "support",
+        ])
+        # QQ → 微信 连在一起，学习通第三、钉钉第四；通知渠道紧跟消息源。
+        self.assertLess(nav.index("qq"), nav.index("wechat"))
+        self.assertLess(nav.index("wechat"), nav.index("chaoxing"))
+        self.assertLess(nav.index("chaoxing"), nav.index("dingtalk"))
+        self.assertLess(nav.index("dingtalk"), nav.index("push"))
+        # 设置组里外观在服务公告之前，关于在支持开发者之前。
         self.assertLess(nav.index("appearance"), nav.index("announcements"))
         self.assertGreater(nav.index("support"), nav.index("about"))
+        # 已下线的设置项不能再回到导航里。
+        for gone in ("setup", "rules", "llm", "calendar", "mobile", "tunnel", "wecom", "community"):
+            self.assertNotIn(gone, nav)
         self.assertIn("group.box.insertBefore(panel, next)", PAGE_HTML)
 
     def test_settings_subnav_has_no_inner_vertical_scroll(self) -> None:
@@ -291,10 +302,9 @@ class PageStructureTest(unittest.TestCase):
         # 「开始托管前退出 QQ / 结束后恢复 / 退出时打开 QQ」随 NapCat 一起删除，不能又长回来。
         for stale_id in ("pref-quit_qq", "pref-restore_qq", "pref-quit_restore_qq"):
             self.assertNotIn('id="%s"' % stale_id, hosting, stale_id)
-        llm = PAGE_SOURCE.split("llmPanel.innerHTML = '", 1)[1].split("';", 1)[0]
-        for element_id in ("llm-provider", "llm-key", "llm-model", "llm-save", "llm-off"):
-            self.assertIn('id="%s"' % element_id, llm, element_id)
-            self.assertNotIn('id="%s"' % element_id, hosting, element_id)
+        # AI 摘要配置面板已暂时下线，托管卡里外都不该再有它的表单。
+        for gone in ("llmPanel", "llm-settings", "llm-provider", "llm-key", "llm-model", "llm-save", "llm-off"):
+            self.assertNotIn(gone, PAGE_SOURCE, gone)
         # 桌面浮球开关：跟其它自动化选项一样用 label.field（不是 preference），勾选即存，
         # 不能有独立的 result 行（会多占一行让下面内容跳位置）。
         floatball_label = hosting.split("<span>桌面浮球", 1)[1].split("</label>", 1)[0]
@@ -442,29 +452,43 @@ class PageStructureTest(unittest.TestCase):
         self.assertIn("if (event.key === 'Escape')", PAGE_HTML)
         self.assertIn("if (event.key === 'Enter')", PAGE_HTML)
 
-    def test_settings_cards_are_grouped_into_four_collapsible_sections(self) -> None:
-        """19 张卡平铺一列要滚很久：按用途收成四组，默认只展开第一组。"""
-        groups = re.findall(r'<div data-settings-group="([a-z]+)"([^>]*)>.*?<nav aria-label="([^"]+)">(.*?)</nav>',
+    def test_settings_cards_are_grouped_into_three_flat_sections(self) -> None:
+        """左侧导航收成三组（消息源 / 整理与提醒 / 设置），右侧按同样三组常展开排列，不再折叠。"""
+        groups = re.findall(r'<div data-settings-group="([a-z]+)"([^>]*)>.*?<div class="grp">([^<]+)</div><nav aria-label="([^"]+)">(.*?)</nav>',
                             PAGE_HTML, re.S)
-        self.assertEqual([(key, label) for key, _, label, _ in groups], [
-            ("access", "消息来源"), ("notify", "整理与提醒"), ("system", "运行与维护"), ("about", "偏好与帮助")])
-        self.assertEqual([key for key, attrs, _, _ in groups if "data-default-open" in attrs], ["access"])
-        anchors = [anchor for _, _, _, nav in groups for anchor in re.findall(r'data-goto="([a-z-]+)"', nav)]
+        self.assertEqual([(key, label) for key, _, label, _lbl2, _ in groups], [
+            ("access", "消息源"), ("notify", "整理与提醒"), ("system", "设置")])
+        # 分组标题和 nav 标签一致
+        for _, _, label, nav_label, _ in groups:
+            self.assertEqual(label, nav_label)
+        # 不再有默认展开标记，也不再有任何折叠 <details>
+        self.assertEqual([key for key, attrs, _, _, _ in groups if "data-default-open" in attrs], [])
+        self.assertNotIn("data-default-open", PAGE_HTML)
+        anchors = [anchor for _, _, _, _, nav in groups for anchor in re.findall(r'data-goto="([a-z-]+)"', nav)]
         self.assertEqual(len(anchors), len(set(anchors)), "同一张卡不许落进两个组")
-        # 每个导航项都得有归属，否则点了导航会被滚到一张没分组的卡上。
         gotos = set(re.findall(r'data-goto="([a-z-]+)"', PAGE_HTML))
         ungrouped = sorted(a for a in gotos if a not in anchors)
         self.assertEqual(ungrouped, [], f"这些导航项没进任何组：{ungrouped}")
-        # 「托管状态」是实时摘要、没有导航项，不进组。
         self.assertNotIn("hosting-status", anchors)
-        # 折叠是 details/summary，键盘可开可关；展开状态存内存，重渲染后不回弹。
+        # 右侧每组是 <section class="settings-group">，标题是 h2.settings-group-heading，没有 summary。
         self.assertIn("group.className = 'settings-group';", PAGE_HTML)
-        self.assertIn("group.open = section.hasAttribute('data-default-open');", PAGE_HTML)
-        self.assertIn("#tab-settings .settings-group>summary{", PAGE_HTML)
-        # 跳转前先摊开目标所在的组，否则滚到一个收起来的组上什么也看不到。
-        self.assertIn("function openGroupFor(el) {", PAGE_HTML)
-        self.assertIn("openGroupFor(el);", PAGE_HTML)
-        # 目录、下拉和内容在同一个顺序上，重建只清掉旧的动态面板。
+        self.assertIn("heading.className = 'settings-group-heading';", PAGE_HTML)
+        self.assertIn("box.className = 'settings-group-body';", PAGE_HTML)
+        self.assertIn("group.append(heading, box);", PAGE_HTML)
+        self.assertNotIn("group.open = section.hasAttribute('data-default-open');", PAGE_HTML)
+        self.assertNotIn("#tab-settings .settings-group>summary{", PAGE_HTML)
+        self.assertNotIn("function openGroupFor(el) {", PAGE_HTML)
+        self.assertNotIn("openGroupFor(el);", PAGE_HTML)
+        self.assertIn("#tab-settings .settings-group-heading{", PAGE_HTML)
+        # 分组标题字号明显大于子项，且有分隔线；子项缩进并挂在左侧竖线上。
+        css = PAGE_HTML.rsplit("<style>", 1)[1].split("</style>", 1)[0]
+        self.assertIn(".settings-subnav [data-settings-group]{padding-top:var(--space-3);border-top:1px solid var(--line)}", css)
+        self.assertIn(".settings-subnav .grp{", css)
+        nav_rule = _css_rule(css, ".settings-subnav nav{")
+        for part in ("display:flex", "flex-direction:column", "margin:0 0 0 var(--space-3)",
+                     "padding-left:var(--space-2)", "border-left:2px solid var(--line)"):
+            self.assertIn(part, nav_rule)
+        # 目录、下拉和内容在同一个顺序上，重建只搬位置不对的卡片。
         self.assertIn("group.optionGroup.appendChild(item.option)", PAGE_HTML)
         self.assertIn("group.box.insertBefore(panel, next)", PAGE_HTML)
         self.assertIn("settingsTab.querySelectorAll('[data-setting-anchor]:not([data-setting-static])')", PAGE_SOURCE)
@@ -486,82 +510,26 @@ class PageStructureTest(unittest.TestCase):
         )
 
     def test_push_channel_has_its_own_panel(self) -> None:
-        # 推送通道原来塞在「托管设置」里，导航里那一项是死链；现在独立成面板。
+        # 通知渠道（原「推送通道」）原来塞在「托管设置」里，导航里那一项是死链；现在独立成面板。
         self.assertIn("dataset.settingAnchor = 'push'", PAGE_SOURCE)
-        self.assertIn("'<h2 class=\"section-title\">推送通道</h2>' +", PAGE_SOURCE)
+        self.assertIn("'<h2 class=\"section-title\">通知渠道</h2>' +", PAGE_SOURCE)
+        self.assertNotIn("推送通道", PAGE_SOURCE)
         # 推送相关的交互 id 一个都不能丢。
         for element_id in ("push-save", "push-test", "push-clear", "push-result", "push-settings"):
             self.assertIn(element_id, PAGE_SOURCE)
 
-    def test_agent_hint_only_on_napcat_and_update_screens(self) -> None:
-        # 用户口径：提示只放 NapCat 相关与更新功能相关的地方，同一屏只放一次；
-        # 通用配置（平台总览）不放。用户拍板 C 方案后层级反转：
-        # 第一行主句（13px/500），第二行说明（11px，含「项目地址」「什么是 agent？」两个入口）。
-        block = '<div class="agent-hint" role="note">'
-        lead_tag = '<p class="agent-hint-lead">'
-        note_tag = '<p class="agent-hint-note">'
-        entries = ('<a href="https://github.com/uaftkmao/notice-hub" target="_blank" '
-                   'rel="noopener noreferrer">项目地址</a>')
-        note = ('把这一段发给它，或者让它直接接手这台电脑 · ' + entries +
-                ' · <button class="agent-hint-open" type="button" '
-                'aria-haspopup="dialog">什么是 agent？</button>')
-
-        def check(slice_, lead_text, what):
-            self.assertEqual(slice_.count(block), 1, what + "要恰好一块提示")
-            # 主句与说明必须是两个元素，且主句在前。
-            self.assertEqual(slice_.count(lead_tag), 1, what + "要有独立的主句元素")
-            self.assertEqual(slice_.count(note_tag), 1, what + "要有独立的说明元素")
-            self.assertLess(slice_.index(lead_tag), slice_.index(note_tag))
-            self.assertIn('</p>', slice_[slice_.index(lead_tag):slice_.index(note_tag)],
-                          "主句和说明不能挤在同一个 <p> 里")
-            self.assertIn(lead_tag + lead_text + '</p>', slice_)
-            self.assertIn(note_tag + note + '</p>', slice_)
-
-        # 1) 连接页引擎安装块：引擎状态 #engine-status 与安装说明同容器，所以只放这一处。
-        install_box = PAGE_HTML.split('id="install-box"', 1)[1].split('class="connect-actions"', 1)[0]
-        check(install_box, "建议让 agent 来装", "连接页引擎块")
-        self.assertLess(install_box.index('id="engine-status"'), install_box.index(block))
-        # 2) 首次配置向导第 1 步讲的是「一键接入装引擎」，属于 NapCat 接入。
-        onboarding = PAGE_HTML.split('id="onboarding-title"', 1)[1].split('id="onboarding-error"', 1)[0]
-        check(onboarding, "建议让 agent 来装", "向导第 1 步")
-        self.assertLess(onboarding.index("点「一键接入」装好引擎"), onboarding.index(block))
-        # 3) 设置 → 版本更新卡片。
-        update_card = PAGE_SCRIPT.split("updateCard.innerHTML = ", 1)[1][:4000]
-        check(update_card, "建议让 agent 来更新", "版本更新卡片")
-        self.assertLess(update_card.index('id="update-checked"'), update_card.index(block))
-        # 平台配置总览面板不放。
-        wizard = PAGE_HTML.split('id="platform-setup-wizard"', 1)[1].split('id="announce-modal"', 1)[0]
-        self.assertNotIn('class="agent-hint"', wizard, "通用平台配置面板不放 agent 提示")
-        # 全页合计三块，主句文案统一为「建议让 agent 来装/更新」。
-        self.assertEqual(PAGE_SOURCE.count(block), 3)
-        self.assertEqual(PAGE_SOURCE.count('class="agent-hint-open"'), 3)
-        self.assertEqual(PAGE_SOURCE.count("建议让 agent 来"), 3)
-
-        # 层级是这次的重点：主句字号必须大于说明行，且主句更实、说明更淡。
-        lead_css = PAGE_HTML.split('agent-hint-lead{', 1)[1].split('}', 1)[0]
-        note_css = PAGE_HTML.split('agent-hint-note{', 1)[1].split('}', 1)[0]
-        # 不写死具体档位：主句用哪一档就读哪一档，只要它比说明行大，且说明行不再是小字。
-        lead_token = re.search(r"font-size:var\(--(fs-\d)\)", lead_css).group(1)
-        note_token = re.search(r"font-size:var\(--(fs-\d)\)", note_css).group(1)
-        lead_px = int(re.search(r"--%s:[^;]*?(\d+)px" % re.escape(lead_token), PAGE_HTML).group(1))
-        note_px = int(re.search(r"--%s:[^;]*?(\d+)px" % re.escape(note_token), PAGE_HTML).group(1))
-        self.assertGreater(lead_px, note_px, "主句字号必须大于说明行：%s vs %s" % (lead_token, note_token))
-        self.assertGreaterEqual(note_px, 13, "说明行不许退回小字：%s = %spx" % (note_token, note_px))
-        self.assertIn('color:var(--text)', lead_css)
-        self.assertIn('color:var(--dim)', note_css)
-
-        # 三处共用一个原生 dialog，文案要点出几个现成的 agent 工具。
-        self.assertEqual(PAGE_HTML.count('id="agent-help-dialog"'), 1)
-        dialog = PAGE_HTML.split('id="agent-help-dialog"', 1)[1].split('</dialog>', 1)[0]
-        self.assertIn('agent 是什么', dialog)
-        self.assertIn('Trae', dialog)
-        self.assertIn('WorkBuddy', dialog)
-        self.assertIn('Cursor', dialog)
-        self.assertIn('Claude Code', dialog)
-        self.assertIn('Codex', dialog)
-        self.assertIn('知道了', dialog)
-        self.assertIn('function setupAgentHelp()', PAGE_SCRIPT)
-        self.assertIn("showModal()", PAGE_SCRIPT)
+    def test_agent_hints_are_removed_from_settings_and_pages(self) -> None:
+        """QQ 卡、欢迎框、版本更新卡里的「建议让 agent 来装/更新」提示和弹窗已按需求删除。"""
+        for gone in (
+            'class="agent-hint"', "agent-hint-lead", "agent-hint-note", "agent-hint-open",
+            'id="agent-help-dialog"', "function setupAgentHelp()", "建议让 agent 来",
+            "什么是 agent？", "把这一段发给它，或者让它直接接手这台电脑",
+        ):
+            self.assertNotIn(gone, PAGE_SOURCE, gone)
+        # 删除后不能只剩半个 CSS 规则或空函数。
+        self.assertNotIn(".agent-hint{", PAGE_HTML)
+        self.assertNotIn(".agent-hint-lead{", PAGE_HTML)
+        self.assertIn("function runAutoSetup()", PAGE_SOURCE)
 
     def test_update_channel_switches_on_radio_change_without_save_button(self) -> None:
         # 用户口径：保存通道太麻烦，切单选即生效；失败必须把选中项退回去，不许显示成功却没保存。
@@ -1044,7 +1012,11 @@ class DashboardThemeTest(unittest.TestCase):
         self.assertIn('保存并校验', PAGE_SOURCE)
         self.assertNotIn('id="cx-cookie"', PAGE_SOURCE)
         self.assertNotIn('cx-clear', PAGE_SOURCE)
-        self.assertIn('首选浏览器自动读取；失败时用托盘右键「读取学习通登录凭证」；仍失败可展开「高级：手动粘贴登录凭证」', PAGE_SOURCE)
+        self.assertIn('打开学习通登录页', PAGE_SOURCE)
+        self.assertIn('https://i.chaoxing.com/', PAGE_SOURCE)
+        self.assertIn('自动获取登录凭证', PAGE_SOURCE)
+        self.assertIn('自动获取失败？手动粘贴登录凭证', PAGE_SOURCE)
+        self.assertNotIn('高级：手动粘贴登录凭证', PAGE_SOURCE)
         handler = PAGE_SOURCE.split("var manualCookieButton=document.getElementById('cx-manual-cred-save');", 1)[1].split("var dtBox=el(", 1)[0]
         self.assertIn("api('/api/settings'", handler)
         self.assertIn("JSON.stringify({chaoxing_cookie:cookie})", handler)
@@ -1052,18 +1024,18 @@ class DashboardThemeTest(unittest.TestCase):
         self.assertIn("validation.error||'登录凭证校验失败'", handler)
         self.assertIn("replace(/\\r/g,'').replace(/\\n/g,'')", handler)
         self.assertIn("replace(/^\\s*Cookie:\\s*/i,'').trim()", handler)
-    def test_llm_state_copy_distinguishes_off_from_missing_key(self) -> None:
-        """用户报 AI 摘要默认落本地模型：配置好了却还说「没有用 AI」会让人以为坏了。
-
-        provider='off' 才是真的不用 AI；选了服务商只差钥匙时要指路，别只报「没在用」。
-        """
-        self.assertIn("if (savedProvider === 'off' || !llmState.enabled)", PAGE_SOURCE)
-        self.assertIn("else if (item.needs_key && !llmState.key_set)", PAGE_SOURCE)
-        self.assertIn("想让它替你读消息、写待办，就在上面选一家", PAGE_SOURCE)
-        self.assertIn("还差最后一步——钥匙", PAGE_SOURCE)
-        # 不用钥匙的服务商（本机模型）不该显示「已配置：***」的钥匙框。
-        self.assertIn("key.placeholder = !item.needs_key ? '这家不用钥匙'", PAGE_SOURCE)
-        self.assertIn("key.closest('label').hidden = !item.needs_key;", PAGE_SOURCE)
+    def test_llm_settings_panel_is_offline(self) -> None:
+        """AI 摘要暂时下线：设置页不再有配置面板、连接测试入口和状态文案。"""
+        for gone in (
+            "llmPanel", "llm-settings", "llm-provider", "llm-key", "llm-model", "llm-save",
+            "llm-off", "llm-test", "llm-result", "llm-steps-list", "llm-help-link",
+            "function applyLlmState(", "function saveLlm(", "function testLlm()",
+            "if (savedProvider === 'off' || !llmState.enabled)",
+            "还差最后一步——钥匙", "这家不用钥匙", "AI 摘要",
+        ):
+            self.assertNotIn(gone, PAGE_SOURCE, gone)
+        # 后端和自检还在用 LLM 字段（比如列表显示「AI 判定」），但设置表单不再出现。
+        self.assertIn("methods = {llm: 'AI 判定'", PAGE_SOURCE)
 
     def test_engine_status_text_does_not_claim_the_api_is_up(self) -> None:
         """「引擎文件就位」「引擎在跑」「QQ 已登录」是三件事，文案不许混成一句「已运行」。"""
@@ -1101,16 +1073,14 @@ class DashboardThemeTest(unittest.TestCase):
         panel = PAGE_HTML.split('id="calendar-panel"', 1)[1].split("</section>", 1)[0]
         self.assertIn('id="calendar-toggle"', panel)
 
-    def test_sync_address_alternates_are_rendered_and_switchable(self) -> None:
-        self.assertIn('id="sync-alts" class="sync-alts" hidden', PAGE_SOURCE)
-        # 备选地址按钮如今直接用 .btn.ghost 的样式（sync-alt 不再有专属规则）。
-        self.assertIn(".btn.ghost{border-color:transparent;color:var(--dim);background:transparent}", self._current_stylesheet())
-        self.assertIn("function renderAddressChoices(calendars, current)", PAGE_SOURCE)
-        self.assertIn("renderAddressChoices(data.calendars, calendar.url)", PAGE_SOURCE)
-        self.assertIn("button.className = 'btn ghost sync-alt'", PAGE_SOURCE)
-        self.assertIn("input.dataset.testScheme = new URL(item.url).protocol", PAGE_SOURCE)
-        self.assertIn("setupApi('/api/sync/test?url=' + encodeURIComponent(requestUrl))", PAGE_SOURCE)
-        self.assertNotIn("fetch(requestUrl, {method: 'GET', cache: 'no-store'})", PAGE_SOURCE)
+    def test_calendar_subscription_card_is_offline(self) -> None:
+        """iPhone 日历订阅卡暂时下线：设置页不再渲染地址选择、测试按钮和二维码卡片。"""
+        for gone in (
+            'id="sync-alts"', "function renderAddressChoices(", "renderAddressChoices(",
+            "sync-alt-details", "setupApi('/api/sync/test?url=", "syncBox",
+            "输入框里手动改过的地址", "function primaryAddress(",
+        ):
+            self.assertNotIn(gone, PAGE_SOURCE, gone)
 
     def test_reduced_motion_removes_depth_and_active_transform(self) -> None:
         css = self._current_stylesheet()
@@ -1154,9 +1124,9 @@ class DashboardThemeTest(unittest.TestCase):
         self.assertIn("task.urgent_override", task_node)
         self.assertIn("sendUrgentOverride", PAGE_SOURCE)
         self.assertIn("/api/tasks/urgent", PAGE_SOURCE)
-        self.assertIn("/api/sync/info", PAGE_SOURCE)
-        self.assertIn("/api/sync/qr.png?text=", PAGE_SOURCE)
-        self.assertIn("webcal:", PAGE_SOURCE)
+        # 日历订阅卡片下线后，这些同步地址相关调用不再留在前端。
+        for gone in ("/api/sync/info", "/api/sync/qr.png?text=", "webcal:"):
+            self.assertNotIn(gone, PAGE_SOURCE, gone)
 
     def test_task_hitboxes_stay_fixed_across_hover_focus_and_active_states(self) -> None:
         css = self._current_stylesheet()
@@ -1459,51 +1429,49 @@ class DashboardThemeTest(unittest.TestCase):
         self.assertIn("前往 QQ 接入", PAGE_SOURCE)
 
     def test_chaoxing_cookie_setup_orders_recommended_auto_then_collapsed_manual(self) -> None:
-        start = PAGE_SOURCE.index('id="cx-auto-option"')
-        end = PAGE_SOURCE.index("root.appendChild(pairCard())", start)
-        chaoxing = PAGE_SOURCE[start:end]
-        self.assertIn('<details id="cx-manual-option">', chaoxing)
-        self.assertNotIn('<details id="cx-manual-option" open', chaoxing)
-        self.assertNotIn('id="cx-cookie"', chaoxing)
-        self.assertNotIn('cx-clear', chaoxing)
-        self.assertIn("方式一：浏览器自动获取", chaoxing)
-        self.assertIn(">推荐</span>", chaoxing)
-        self.assertIn("托盘右键「读取学习通登录凭证」", chaoxing)
-        self.assertIn("保持本页打开", chaoxing)
-        self.assertIn("复制一份登录凭证库和日志再读取", chaoxing)
-        self.assertIn("会提示下一步", chaoxing)
-        self.assertNotIn("② 完全退出该浏览器（含托盘图标和后台进程）", chaoxing)
-        self.assertNotIn("③ 回到这里点“重试自动获取”", chaoxing)
-        self.assertNotIn("document.cookie", chaoxing)
-        self.assertNotIn("HTTP <status>", PAGE_SOURCE)
-        self.assertIn('href="https://i.chaoxing.com/"', chaoxing)
-        for step in ("login", "exit", "retry"):
-            self.assertIn('id="cx-step-' + step + '-state"', chaoxing)
+        cx_markup = PAGE_SOURCE.split("cxBox.innerHTML='", 1)[1].split("';", 1)[0]
+        # 主入口在最上面：先打开学习通登录页，再点自动获取登录凭证。
+        self.assertIn('href="https://i.chaoxing.com/"', cx_markup)
+        self.assertIn('打开学习通登录页', cx_markup)
+        self.assertIn('id="cx-auto-cred"', cx_markup)
+        self.assertIn('自动获取登录凭证', cx_markup)
+        self.assertLess(cx_markup.index('打开学习通登录页'), cx_markup.index('id="cx-manual-option"'))
+        self.assertLess(cx_markup.index('id="cx-auto-cred"'), cx_markup.index('id="cx-manual-option"'))
+        # 手动粘贴只做兜底，默认折叠。
+        self.assertIn('<details id="cx-manual-option">', cx_markup)
+        self.assertIn('<summary>自动获取失败？手动粘贴登录凭证</summary>', cx_markup)
+        self.assertNotIn('<details id="cx-manual-option" open', cx_markup)
+        self.assertIn('id="cx-manual-cred"', cx_markup)
+        self.assertIn('保存并校验', cx_markup)
+        self.assertNotIn('id="cx-cookie"', cx_markup)
+        self.assertNotIn('cx-clear', cx_markup)
+        # 三步徽标和「方式一」说明已去掉，令牌字段也不能出现。
+        for gone in ('方式一：浏览器自动获取', 'cx-step-login-state', 'cx-step-exit-state',
+                     'cx-step-retry-state', '>推荐</span>', 'document.cookie', 'HTTP <status>', '高级：手动粘贴登录凭证'):
+            self.assertNotIn(gone, cx_markup, gone)
+        self.assertNotIn('<details id="cx-manual-option" open', PAGE_SOURCE)
         # 保存时读 cxLoaded 之前必须先声明：否则用户从未拉取过课程时读未声明变量会抛
         # ReferenceError，按钮停在「保存中…」、请求根本发不出去（用户报的「一直卡住」）
         self.assertIn("var cxLoaded=false,cxSelected=[];", PAGE_SOURCE)
         # 保存群白名单：点「保存」那一刻现读 DOM 勾选（value 即 course_id），不用页面加载时的快照。
         save_start = PAGE_SOURCE.index("document.getElementById('cx-save').onclick")
-        cx_save = PAGE_SOURCE[save_start:PAGE_SOURCE.index("root.appendChild(pairCard())", save_start)]
+        save_end = PAGE_SOURCE.index("var themeBox = document.createElement('section')", save_start)
+        cx_save = PAGE_SOURCE[save_start:save_end]
         self.assertIn("var boxes=document.querySelectorAll('#cx-courses input[type=checkbox]')", cx_save)
-        self.assertIn("if(x.checked&&x.value)groups.push(x.value)", cx_save)  # 只发勾选中的，空 course_id 连勾了也不发
-        self.assertIn("input.value=row.course_id||''", PAGE_SCRIPT)  # 渲染时就把缺失的 course_id 落成空串
-        # 课程没渲染（0 个 checkbox）才回退内存已选集合；有 DOM 就以 DOM 为准
+        self.assertIn("if(x.checked&&x.value)groups.push(x.value)", cx_save)
+        self.assertIn("input.value=row.course_id||''", PAGE_SCRIPT)
         self.assertIn("payload.chaoxing_group_whitelist=boxes.length?groups:cxSelected.slice();", cx_save)
-        # 一个都没勾时发空列表（清空白名单），绝不能退化成「全选」或跳过这个字段
         self.assertNotIn("rows", cx_save)
-        # 保存成功后内存集合跟着 DOM 走，否则下次回退会拿回旧的全量
         self.assertIn("if(boxes.length)cxSelected=groups.slice();", cx_save)
-        # 同一段行为在「合并页面文本」和「只看 JS」两种切分下都要取得到（与文件顺序无关）
-        script_save = PAGE_SCRIPT[PAGE_SCRIPT.index("document.getElementById('cx-save').onclick"):]
-        self.assertIn("payload.chaoxing_group_whitelist=boxes.length?groups:cxSelected.slice();", script_save)
-        auto_cookie_handler = PAGE_SOURCE.split("document.getElementById('cx-auto-cred').onclick", 1)[1].split("document.getElementById('cx-load-courses')", 1)[0]
+        # 自动获取仍走浏览器读取、不上传手动凭证；失败分类帮助和尝试列表仍在。
+        auto_start = PAGE_SOURCE.index("document.getElementById('cx-auto-cred').onclick")
+        auto_cookie_handler = PAGE_SOURCE[auto_start:PAGE_SOURCE.index("document.getElementById('cx-load-courses').onclick", auto_start)]
         self.assertNotIn("chaoxing_cookie:cookie", auto_cookie_handler)
         for category in ("browser_unavailable", "browser_locked", "no_chaoxing_cookie", "decrypt_failed"):
-            self.assertIn(category, chaoxing)
-        self.assertIn("renderCxAttempts(v.attempts||[])", chaoxing)
-        self.assertIn("method:'POST'", chaoxing)
-        self.assertIn("cx-manual-option", chaoxing)
+            self.assertIn(category, PAGE_SOURCE)
+        self.assertIn("renderCxAttempts(v.attempts||[])", PAGE_SOURCE)
+        self.assertIn("method:'POST'", auto_cookie_handler)
+        self.assertIn("托盘右键「读取学习通登录凭证」", PAGE_SOURCE)
 
     def test_chaoxing_wechat_enable_toggles_post_only_the_enabled_field(self) -> None:
         start = PAGE_SOURCE.index("function saveEnabledToggle")
@@ -1519,7 +1487,7 @@ class DashboardThemeTest(unittest.TestCase):
 
     def test_chaoxing_save_reports_failure_and_restores_button(self) -> None:
         start = PAGE_SOURCE.index("document.getElementById('cx-save').onclick")
-        end = PAGE_SOURCE.index("root.appendChild(pairCard())", start)
+        end = PAGE_SOURCE.index("var themeBox = document.createElement('section')", start)
         handler = PAGE_SOURCE[start:end]
         self.assertIn("button.disabled=true", handler)
         self.assertIn("button.textContent='保存中…'", handler)
@@ -1578,51 +1546,28 @@ class DashboardThemeTest(unittest.TestCase):
         self.assertIn("!!status.hosting_active!==desired", hosting, "start/stop must verify the requested state")
 
 
-    def test_setup_wizard_and_group_status_are_wired(self) -> None:
-        self.assertIn('id="platform-setup-wizard"', PAGE_SOURCE)
-        # 「还有 N 项没配好」不再占页头横幅：走右上角悬浮通知 + 详情弹窗。
-        self.assertNotIn('id="platform-setup-banner"', PAGE_SOURCE)
-        self.assertNotIn('id="platform-setup-panel"', PAGE_SOURCE)
-        self.assertIn("NHNotify.push({", PAGE_SOURCE)
-        self.assertIn("id:SETUP_NOTICE_ID", PAGE_SOURCE)
-        self.assertIn("onOpen:openCheckupModal", PAGE_SOURCE)
-        self.assertIn("NHNotify.openModal({", PAGE_SOURCE)
-        self.assertIn("/api/setup/status", PAGE_SOURCE)
+    def test_setup_wizard_and_checkup_are_removed_and_group_pull_stays_wired(self) -> None:
+        """首次配置（平台总览面板、首装向导、体检通知与弹窗）整体删除；QQ 选群状态轮询保留。"""
+        for gone in (
+            'id="platform-setup-wizard"', 'id="platform-setup-rerun"', "openCheckupModal",
+            "SETUP_NOTICE_ID", "/api/setup/status", "openPlatformSetupTarget", "renderCheckupRow",
+            "runCheckupAction", "checkupTargetKey", "settleScrollWizardTarget", "openWizard",
+            "scrollWizardTarget", "system-checkup-card", "setupCheckup",
+        ):
+            self.assertNotIn(gone, PAGE_SOURCE, gone)
+        # 选群状态轮询仍挂在 QQ 卡上。
         self.assertIn("refreshGroupPull", PAGE_SOURCE)
         self.assertIn("/api/qq/groups/status", PAGE_SOURCE)
         self.assertIn('id="group-pull-status"', PAGE_SOURCE)
-        self.assertIn('id="platform-setup-rerun"', PAGE_SOURCE)
-        self.assertIn("function openPlatformSetupTarget(key)", PAGE_SOURCE)
-        # 「去配置」的接线：列表里每个按钮点下去必须带着**那一行自己的 key** 调到 openPlatformSetupTarget。
-        # 体检列表和向导第 2 步共用 renderCheckupRow，所以这里锁三件事：按钮挂的是 runCheckupAction、
-        # panel 动作把 action.target 翻回平台 key 再跳、翻不动时回落本行的 key（不给一个点了没用的按钮）。
-        self.assertIn("button.addEventListener('click',function(){runCheckupAction(row,button);})", PAGE_SOURCE)
-        self.assertIn("openPlatformSetupTarget(checkupTargetKey(action.target,row.key))", PAGE_SOURCE)
-        self.assertIn("function checkupTargetKey(target,fallback)", PAGE_SOURCE)
-        self.assertIn("var hit=Object.keys(setupTargets).filter(function(k){return setupTargets[k]===target;});", PAGE_SOURCE)
-        self.assertIn("return hit.length?hit[0]:fallback;", PAGE_SOURCE)
-        # 「去配置」不能赌固定 150ms：卡片异步填内容，滚完还会变（8767 实测 #connect 1000→2500ms
-        # 从 3027 涨到 3047）；等两帧稳定再滚、版面再变校正一次；超高目标顶边要落在页头下面。
-        self.assertIn("settleScrollWizardTarget(id)", PAGE_SOURCE)
-        self.assertNotIn("window.setTimeout(function(){var target=document.getElementById(id)", PAGE_SOURCE)
-        # 横幅文案由「未配好那几行」的名字拼出来：名字来自同一个 platformRows，不另起一份推导。
-        self.assertIn("setupRows.map(function(row){return row.name;}).join('、')", PAGE_SOURCE)
-        self.assertIn("title:'还有 '+setupRows.length+' 项没配好'", PAGE_SOURCE)
-        self.assertIn("暂不可用（开发中）", PAGE_SOURCE)
 
     def test_dashboard_notices_and_layout_regressions(self) -> None:
         # 公告横幅已并进右上角悬浮通知：公告弹窗只让位给首装向导、升级引导页与欢迎框，不再等页头横幅。
         self.assertNotIn("announcementBanner", PAGE_SOURCE)
-        self.assertIn(
-            "if ((setupWizard&&!setupWizard.hidden)||(updateGuide&&!updateGuide.hidden)"
-            "||(onboarding&&!onboarding.hidden))",
-            PAGE_SOURCE,
-        )
-        self.assertIn("var updateGuide=document.getElementById('update-guide');", PAGE_SOURCE)
-        # 引导页没加进互斥判据时，两层遮罩会叠着弹出来。
-        self.assertNotIn("if ((setupWizard&&!setupWizard.hidden)||(onboarding&&!onboarding.hidden))", PAGE_SOURCE)
-        self.assertIn("setupWizard&&!setupWizard.hidden", PAGE_SOURCE)
-        # 向导不再主动藏欢迎框（那会把 NapCat 封号风险提示推迟到第二次访问）
+        self.assertIn("if (onboarding&&!onboarding.hidden){modal.hidden=true;return;}", PAGE_SOURCE)
+        # 首装向导与升级引导页已删除，不再有它们的变量和遮罩判据。
+        for gone in ("setupWizard", "updateGuide", "platform-setup-wizard", "update-guide"):
+            self.assertNotIn(gone, PAGE_SOURCE, gone)
+        # 欢迎框不被向导顺手藏掉（向导已不在，保留这条防回归）。
         self.assertNotIn("if(ob){ob.hidden=true;}", PAGE_SOURCE)
         self.assertIn('id="top-banner-row"', PAGE_SOURCE)
         # 标签不再截断成「最多 2 个 + N」：按原型全展开（chips 换行）。
@@ -1705,24 +1650,20 @@ class DashboardThemeTest(unittest.TestCase):
         self.assertIn("api('/api/announcements' + (force ? '?refresh=1' : ''))", PAGE_SOURCE)
         self.assertIn("refreshAnnouncements(true);", PAGE_SOURCE)
 
-    def test_tunnel_panel_and_firewall_one_click_are_wired(self) -> None:
-        """公网入口是后台长流程：页面只能点一次 start 再轮询，不能同步等，也不能假装成功。"""
-        self.assertIn("api('/api/tunnel/start'", PAGE_SOURCE)
-        self.assertIn("api('/api/tunnel/status'", PAGE_SOURCE)
-        # 旧实现（同步等 /api/pair/public 后立刻报成功）必须消失，否则用户会看到假成功。
+    def test_tunnel_panel_is_offline_and_firewall_one_click_stays_wired(self) -> None:
+        """公网入口卡暂时下线（手机 App 分支再做），前端不再发开通/轮询；防火墙一键放行仍保留。"""
+        settings_js = _read_normalized(PAGE_DIR / "js" / "settings.js")
+        for gone in (
+            "api('/api/tunnel/start'", "api('/api/tunnel/status'", "var tunnelTimer = null;",
+            "function pollTunnel(immediate)", "stopTunnelPolling()", "tunnel-provider-",
+        ):
+            self.assertNotIn(gone, PAGE_SOURCE, gone)
+        # 公网卡片不再挂在页面和设置脚本里（js/pair.js 保留给后续手机端分支，目前不初始化）。
+        for gone in ('id="tunnel-retry"', 'id="tunnel-card"', "tunnel-compare-row"):
+            self.assertNotIn(gone, PAGE_HTML, gone)
+            self.assertNotIn(gone, settings_js, gone)
         self.assertNotIn("/api/pair/public", PAGE_SOURCE)
         self.assertNotIn("公网入口开通成功", PAGE_SOURCE)
-        # 轮询要有定时器句柄、切走设置页能停、错误态能重试，不能把用户锁在弹层里。
-        self.assertIn("var tunnelTimer = null;", PAGE_SOURCE)
-        self.assertIn("function pollTunnel(immediate)", PAGE_SOURCE)
-        self.assertIn("stopTunnelPolling()", PAGE_SOURCE)
-        self.assertIn("document.body.dataset.tab !== 'settings'", PAGE_SOURCE)
-        self.assertIn('id="tunnel-retry"', PAGE_SOURCE)
-        self.assertIn("getElementById('tunnel-retry')", PAGE_SOURCE)
-        # 旧 pair.js 那套独立状态机/轮询必须删干净，别留两套定时器。
-        self.assertNotIn("TUNNEL_MAX_POLL_MS", PAGE_SOURCE)
-        self.assertNotIn("tunnelCancel.addEventListener", PAGE_SOURCE)
-        self.assertNotIn("tunnelRetry.addEventListener", PAGE_SOURCE)
         # 一键放行：服务只写请求，托盘提权；页面轮询 /api/firewall/status 看结果，不靠返回瞬间判定。
         self.assertIn("api('/api/firewall/allow'", PAGE_SOURCE)
         self.assertIn("api('/api/firewall/status'", PAGE_SOURCE)
@@ -1789,8 +1730,8 @@ class DashboardThemeTest(unittest.TestCase):
         self.assertIn(".top-banner-row{margin-top:var(--space-4);display:flex;flex-direction:column;gap:var(--space-2)}", PAGE_SOURCE)
         self.assertIn(".top-banner-row:not(:has(> :not([hidden]))){display:none}", PAGE_SOURCE)
         self.assertIn(".announcement-copy{min-width:0;white-space:normal}", PAGE_SOURCE)
-        # 体检列表现在渲染在通知弹窗里：去掉外框与左侧竖线，交给弹窗卡片承载。
-        self.assertIn(".setup-checkup{margin:0;padding:0;list-style:none}", PAGE_SOURCE)
+        # 体检列表随首次配置一起删除，旧样式不能残留。
+        self.assertNotIn(".setup-checkup", PAGE_SOURCE)
         self.assertNotIn(".platform-setup-banner{", PAGE_SOURCE)
         # 悬浮通知的堆叠容器与卡片（右侧、纸面、语义色圆点）
         self.assertIn(".notice-stack{", PAGE_SOURCE)
@@ -1875,18 +1816,14 @@ class DashboardThemeTest(unittest.TestCase):
 
     def test_dashboard_first_view_is_single_layer_and_readable(self) -> None:
         self.assertIn('id="top-banner-row"', PAGE_SOURCE)
-        # 公告横幅已并进右上角悬浮通知：公告弹窗只让位给首装向导、升级引导页与欢迎框，不再等页头横幅。
+        # 公告横幅已并进右上角悬浮通知：公告弹窗只让位给欢迎框，不再等页头横幅；向导与引导页已删除。
         self.assertNotIn("announcementBanner", PAGE_SOURCE)
-        self.assertIn(
-            "if ((setupWizard&&!setupWizard.hidden)||(updateGuide&&!updateGuide.hidden)"
-            "||(onboarding&&!onboarding.hidden))",
-            PAGE_SOURCE,
-        )
-        self.assertIn("var updateGuide=document.getElementById('update-guide');", PAGE_SOURCE)
-        self.assertNotIn("if ((setupWizard&&!setupWizard.hidden)||(onboarding&&!onboarding.hidden))", PAGE_SOURCE)
-        self.assertIn("setupWizard&&!setupWizard.hidden", PAGE_SOURCE)
-        self.assertIn("var noticeModal=document.getElementById('announce-modal')", PAGE_SOURCE)
-        # 欢迎框带着封号风险提示，打开向导时不能顺手把它藏掉
+        self.assertIn("var onboarding=document.getElementById('onboarding');", PAGE_SOURCE)
+        self.assertIn("if (onboarding&&!onboarding.hidden){modal.hidden=true;return;}", PAGE_SOURCE)
+        self.assertIn("var modal = document.getElementById('announce-modal');", PAGE_SOURCE)
+        for gone in ("setupWizard", "updateGuide", "platform-setup-wizard", "update-guide"):
+            self.assertNotIn(gone, PAGE_SOURCE, gone)
+        # 欢迎框带着封号风险提示，任何时候都不能被顺手藏掉
         self.assertNotIn("if(ob){ob.hidden=true;}", PAGE_SOURCE)
         # 状态标签全展开（原型 .chips），不再「最多 2 个 + N」。
         self.assertIn("function addChip(css, label)", PAGE_SOURCE)
@@ -2131,7 +2068,11 @@ class DashboardThemeTest(unittest.TestCase):
         self.assertIn("status.engine_running", PAGE_SOURCE)
         self.assertIn("status.engine_online", PAGE_SOURCE)
         self.assertIn("Number(status.groups_selected||0)>0", PAGE_SOURCE)
-        self.assertIn("Array.isArray(info.calendars)&&info.calendars.length", PAGE_SOURCE)
+        # 新手引导 3 步只看引擎/登录/选群，不再等日历订阅地址。
+        self.assertNotIn("info.calendars", PAGE_SOURCE)
+        self.assertNotIn("/api/sync/info", PAGE_SOURCE)
+        self.assertIn("在「设置 → 托管设置」里点「开始托管」启动引擎", PAGE_SOURCE)
+        self.assertIn("在「设置 → 消息源 → QQ」里点「选择订阅群」", PAGE_SOURCE)
         self.assertIn("localStorage.getItem('qq_digest_journey_hidden')", PAGE_SOURCE)
         self.assertIn("window.setInterval(fetchHostingStatus, 10000)", PAGE_SOURCE)
         self.assertIn("initPinnedResize();", PAGE_SOURCE)
@@ -2189,10 +2130,11 @@ class DashboardThemeTest(unittest.TestCase):
         self.assertIn("['rail-stat-overdue', stats.overdue]", PAGE_SOURCE)
         # 快捷操作：每个按钮都绑定到页面里已有的能力，不留摆设。
         # 动效开关不在这里——它只在「设置 → 外观」里，同一开关出现两处会让人以为状态分两套。
+        self.assertNotIn('id="rail-show-qr"', PAGE_HTML, "订阅二维码入口随日历订阅卡下线")
+        self.assertNotIn("railShowSubscription", PAGE_SOURCE)
         for button_id, handler in (
             ("rail-copy-today", "railCopyToday"),
             ("rail-export-ics", "railExportIcs"),
-            ("rail-show-qr", "railShowSubscription"),
         ):
             self.assertRegex(
                 PAGE_SOURCE,
@@ -2241,16 +2183,14 @@ class DashboardThemeTest(unittest.TestCase):
         self.assertNotIn('id="rail-settings"', health_block, "设置页里不需要「打开设置」")
         self.assertIn('id="rail-recheck"', health_block)
 
-    def test_subscription_qr_refresh_refetches_the_address(self) -> None:
-        """订阅二维码的内容就是订阅地址；刷新必须重新取地址，并把「地址没变」说清楚。"""
-        self.assertIn('id="sync-refresh" class="btn" type="button">刷新二维码</button>', PAGE_SOURCE)
-        self.assertIn("function refreshSyncInfo(manual)", PAGE_SOURCE)
-        self.assertIn("refreshButton.onclick = function () { refreshSyncInfo(true); };", PAGE_SOURCE)
-        self.assertIn("window.nhOpenSetting('calendar', 'sync-url')", PAGE_SOURCE)
-        self.assertIn("订阅地址没变，二维码内容与上次相同。", PAGE_SOURCE)
-        self.assertIn("地址已更新，二维码已换新。", PAGE_SOURCE)
-        # 同一 URL 的图片不会真正重新请求：带时间戳强制重取
-        self.assertIn("encodeURIComponent(setupToken) + '&t=' + Date.now();", PAGE_SOURCE)
+    def test_subscription_qr_and_refresh_are_removed(self) -> None:
+        """日历订阅卡下线：刷新二维码按钮、刷新函数与提示文案不再存在。"""
+        for gone in (
+            'id="sync-refresh"', "function refreshSyncInfo(", "refreshSyncInfo(",
+            "订阅地址没变，二维码内容与上次相同。", "地址已更新，二维码已换新。",
+            "window.nhOpenSetting('calendar', 'sync-url')", "刷新二维码",
+        ):
+            self.assertNotIn(gone, PAGE_SOURCE, gone)
 
     def test_create_task_form_and_calendar_detail_transition_are_wired(self) -> None:
         css = self._current_stylesheet()
@@ -7302,51 +7242,19 @@ class TaskApiTest(unittest.TestCase):
         self.assertEqual(mixed_status, 400)
         self.assertIn("自动整理规则设置请单独保存", mixed["error"])
 
-    def test_community_telemetry_settings_round_trip(self) -> None:
-        """社区在线数开关：GET 必须能看到状态（前端靠它判断），POST 走同一套热生效。"""
-        self.addCleanup(os.environ.pop, "QQ_DIGEST_COMMUNITY_TELEMETRY", None)
-        env_path = Path(self.tmp.name) / ".env"
-        env_path.write_text("KEEP=yes\n", encoding="utf-8")
-        self.server.settings.env_file = env_path
-        self.server.settings.community_telemetry = False
-
+    def test_community_telemetry_is_removed_from_api_and_page(self) -> None:
+        """社区在线数下线：/api/settings 不再回这个字段，页面不再请求 /api/community/counts。"""
         before = self._get("/api/settings", "secret")
-        self.assertIn("community_telemetry", before)
-        self.assertFalse(before["community_telemetry"])
-
-        result = self._post("/api/settings", {"community_telemetry": True})
-        self.assertTrue(result["ok"], result)
-        self.assertTrue(result["community_telemetry"])
-        self.assertTrue(self.settings.community_telemetry, "保存后当次运行就要生效")
-
-        after = self._get("/api/settings", "secret")
-        self.assertTrue(after["community_telemetry"])
-        text = env_path.read_text(encoding="utf-8")
-        self.assertIn("NOTICEHUB_COMMUNITY_TELEMETRY=1", text)
-        self.assertIn("KEEP=yes", text, "只写这一项，别的行要原样保留")
-
-    def test_community_counts_skips_ping_when_telemetry_disabled(self) -> None:
-        """遥测关着时页面请求不许发上报（守卫在调用点，别白建线程）。"""
-        self.server.settings.community_telemetry = False
-        self.addCleanup(setattr, self.server.settings, "community_telemetry", False)
-        calls: list[int] = []
-        with mock.patch.object(webapp.community, "ping", side_effect=lambda *a, **k: calls.append(1)), \
-             mock.patch.object(webapp.community, "fetch_counts", return_value={"online": None, "today": None}):
-            body = self._get("/api/community/counts", "secret")
-            time.sleep(0.3)
-        self.assertEqual(calls, [], "关闭遥测时不许发上报")
-        self.assertTrue(body["ok"])
-
-    def test_community_counts_pings_when_telemetry_enabled(self) -> None:
-        """开着遥测时仍要照常上报：守卫不能把功能一起关掉。"""
-        self.server.settings.community_telemetry = True
-        self.addCleanup(setattr, self.server.settings, "community_telemetry", False)
-        done = threading.Event()
-        with mock.patch.object(webapp.community, "ping", side_effect=lambda *a, **k: done.set()), \
-             mock.patch.object(webapp.community, "fetch_counts", return_value={"online": None, "today": None}):
-            body = self._get("/api/community/counts", "secret")
-            self.assertTrue(done.wait(3.0), "开着遥测时应发出上报")
-        self.assertTrue(body["ok"])
+        self.assertNotIn("community_telemetry", before)
+        self.assertNotIn("community_telemetry", self.server.settings.describe())
+        self.assertFalse(hasattr(self.server.settings, "community_telemetry"))
+        self.assertNotIn("/api/community/counts", PAGE_SOURCE)
+        self.assertNotIn("community_telemetry", PAGE_SOURCE)
+        request = urllib.request.Request(self.base + "/api/community/counts", headers={"X-Token": "secret"})
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            urllib.request.urlopen(request, timeout=5)
+        self.assertEqual(caught.exception.code, 404)
+        caught.exception.close()
 
     def test_push_settings_form_is_present_and_prefilled_from_meta(self) -> None:
         for marker in (
@@ -7505,34 +7413,40 @@ class TaskApiTest(unittest.TestCase):
         self.assertEqual(status, 400)
         self.assertEqual(env_path.read_text(encoding="utf-8"), "KEEP=yes\n")
 
-    def test_llm_settings_form_is_present_and_plain_language(self) -> None:
+    def test_llm_settings_form_is_removed_and_push_form_stays_plain(self) -> None:
+        """AI 摘要表单下线；通知渠道表单的字段、分步说明和去术语口径保持不变。"""
+        for gone in (
+            "llmPanel.id = 'llm-settings'", 'id="llm-test"', 'id="llm-provider"', 'id="llm-key"',
+            'id="llm-model"', 'id="llm-endpoint"', 'id="llm-save"', 'id="llm-off"',
+            'id="llm-result"', 'id="llm-steps-list"', 'id="llm-help-link"',
+            "function applyLlmState(state, drafts)", "function saveLlm(thenTest)",
+            "function testLlm()", "llmProviders = data.providers || [];",
+            "applyLlmState(llmState || data.llm, llmDrafts);", "不配也能用", "无需配置推送密钥",
+        ):
+            self.assertNotIn(gone, PAGE_SOURCE, gone)
         for marker in (
-            "llmPanel.id = 'llm-settings'",
-            'id="llm-test"',
-            'id="llm-provider"',
-            'id="llm-key"',
-            'id="llm-model"',
-            'id="llm-endpoint"',
-            'id="llm-save"',
-            'id="llm-off"',
-            'id="llm-result"',
-            'id="llm-steps-list"',
-            'id="llm-help-link"',
+            'id="push-settings"',
+            'id="push-wxpusher_key"',
+            'id="push-wxpusher_uids"',
+            'id="push-wxpusher_topic_ids"',
+            'id="push-serverchan_keys"',
+            'id="push-pushplus_key"',
+            'id="push-robot-urls"',
+            'id="push-save"',
             'id="push-test"',
             'class="push-help"',
-            "function applyLlmState(state, drafts)",
-            "function saveLlm(thenTest)",
-            "function testLlm()",
             "function testPush()",
             "function applyPushHelp(map)",
-            "llmProviders = data.providers || [];",
-            "applyLlmState(llmState || data.llm, llmDrafts);",
             "applyPushHelp(data.push_help);",
+            "applyPushHelp(data.push_help);",
+            "applyPushState(data.push, data.channels);",
         ):
             self.assertIn(marker, PAGE_SOURCE)
-        # 新手引导：每个通道都要有「一步一步怎么做」，说明里不出现接口术语
+        # 新手引导：每种渠道都有分步说明，说明里不出现接口术语
         self.assertIn("提醒怎么送到手机", PAGE_SOURCE)
-        self.assertIn("不配也能用", PAGE_SOURCE)
+        self.assertIn("方式一：企业微信机器人", PAGE_SOURCE)
+        self.assertIn("方式二：微信推送（三选一）", PAGE_SOURCE)
+        self.assertIn("方式三：钉钉 / 飞书 / 自己的群机器人", PAGE_SOURCE)
         self.assertIn("<ol class=\"push-steps\">", PAGE_SOURCE)
         self.assertIn("data-help=\"wxpusher\"", PAGE_SOURCE)
         self.assertIn("data-help=\"serverchan\"", PAGE_SOURCE)
@@ -7614,7 +7528,7 @@ class TaskApiTest(unittest.TestCase):
         # 没配任何通道时给一句人话，而不是抛异常
         push = self._post("/api/settings/test-push", {})
         self.assertFalse(push["ok"])
-        self.assertEqual(push["error"], "还没有配置任何推送通道")
+        self.assertEqual(push["error"], "还没有配置任何通知渠道")
         self.assertEqual(push["results"], [])
         # 没填钥匙时同样给一句人话
         llm = self._post("/api/settings/test-llm", {})
@@ -7661,12 +7575,20 @@ class TaskApiTest(unittest.TestCase):
         request = urllib.request.Request(f"{self.base}/?token=secret")
         with urllib.request.urlopen(request, timeout=5) as response:
             page = response.read().decode("utf-8")
-        for text in ("不会动你平时使用的电脑版 QQ", "移除该目录即可卸载",
-                     "引擎注入的是你电脑上正在登录的 QQ", "不用在这里扫码", "一个 QQ 一份登录"):
-            self.assertIn(text, PAGE_SOURCE)
-        for element_id in ("auto-setup", "go", "open-qq", "restart-engine", "engine-status", "qq-next-step"):
+        # QQ 卡文案精简后只留：独立目录不动平时 QQ、保持登录、点启动引擎/打开 QQ、登录后自动接入。
+        for text in ("引擎装在独立目录，不会动你平时用的 QQ。", "保持 QQ 登录。",
+                     "登录后群务台会自动接入，不用在这里扫码。",
+                     "点「启动引擎」，再点「打开 QQ」，在 QQ 窗口里登录要接入的账号。",
+                     "选择订阅群", "QQ 接入由第三方运行时 SnowLuma 完成"):
+            self.assertIn(text, PAGE_SOURCE, text)
+        # 长说明与 agent 提示已删除，避免设置页再变长。
+        for gone in ("不会动你平时使用的电脑版 QQ", "移除该目录即可卸载",
+                     "引擎注入的是你电脑上正在登录的 QQ", "一个 QQ 一份登录", "建议让 agent",
+                     "把这一段发给它"):
+            self.assertNotIn(gone, PAGE_SOURCE, gone)
+        for element_id in ("auto-setup", "go", "open-qq", "restart-engine", "engine-status",
+                           "qq-next-step", "open-group-picker"):
             self.assertIn('id="%s"' % element_id, page)
-        self.assertIn("QQ 接入由第三方运行时 SnowLuma 完成", PAGE_SOURCE)
 
     def test_auto_setup_installs_then_launches_and_reports_failure(self) -> None:
         request = urllib.request.Request(f"{self.base}/?token=secret")
@@ -8436,75 +8358,6 @@ function scenarioBellReadState() {
   return {pass: problems.length === 0, detail: problems.join('; ') || 'ok'};
 }
 
-// ===== 公网入口：全站单套实现（结构契约）=====
-// 旧 pair.js 那套独立状态机/轮询已删除：不再有 TUNNEL_POLL_MS / pair-tunnel / pair-enable。
-// 全站公网 UI 只剩 settings.js 的双通道实现，DOM 挂在「手机 App」卡内；
-// 行为级覆盖由 tests/test_ui_browser.py 的三个 tunnel 用例承担（两段式关闭 / 通道切换 / 轮询到 ready）。
-function scenarioTunnelPollStopsAtReady() {
-  const problems = [];
-  const pairStart = page.indexOf('var pairTimer = null;');
-  const pairEnd = page.indexOf('function pairRow(', pairStart);
-  if (pairStart < 0 || pairEnd < 0) return {pass: false, detail: '找不到 pair.js 区段'};
-  const pair = page.slice(pairStart, pairEnd);
-  ['TUNNEL_POLL_MS', 'TUNNEL_MAX_POLL_MS', 'pair-tunnel', 'pair-enable',
-    'pollTunnelOnce', 'scheduleTunnelPoll', 'renderTunnelStatus', '/api/tunnel/start'].forEach(function (token) {
-    if (pair.indexOf(token) >= 0) problems.push('pair.js 仍残留公网实现：' + token);
-  });
-  const cardCount = (page.match(/id="tunnel-card"/g) || []).length;
-  if (cardCount !== 1) problems.push('id="tunnel-card" 数量=' + cardCount);
-  const syncStart = page.indexOf('id="sync-title"');
-  const syncEnd = page.indexOf('root.appendChild(syncBox)', syncStart);
-  const sync = page.slice(syncStart, syncEnd);
-  if (sync.indexOf('sync-public-block') >= 0 || sync.indexOf('tunnel-compare') >= 0
-      || sync.indexOf('tunnel-card') >= 0) problems.push('日历卡仍残留公网区块');
-  if (sync.indexOf('id="sync-public-open"') < 0) problems.push('日历卡缺 #sync-public-open');
-  const mobileStart = page.indexOf('function pairCard()');
-  const mobileEnd = page.indexOf('function pollPairInfo()', mobileStart);
-  const mobile = page.slice(mobileStart, mobileEnd);
-  if (mobile.indexOf('id="sync-public-block"') < 0) problems.push('App 卡里没有公网区块');
-  if (mobile.indexOf('id="tunnel-card"') < 0) problems.push('App 卡里没有 #tunnel-card');
-  if (mobile.indexOf('tunnel-compare-row') < 0) problems.push('App 卡里没有六行对比');
-  // 日历卡的 #sync-public-open 复用设置目录，展开分组后定位手机 App。
-  const jumpMarker = "window.nhOpenSetting('mobile');";
-  const jumpCount = page.split(jumpMarker).length - 1;
-  if (jumpCount !== 1) problems.push('跳转实现应恰好 1 处，实际 ' + jumpCount + ' 处');
-  if (page.indexOf("getElementById('sync-public-open')") < 0) problems.push('日历卡跳转按钮未接线');
-  if (page.indexOf('去「iPhone 日历订阅」卡开通公网入口') >= 0) problems.push('brief 仍指向日历卡');
-  if (page.indexOf('公网入口在「手机 App」卡里管理') >= 0) problems.push('托管卡仍残留公网入口 brief');
-  return {pass: problems.length === 0, detail: problems.join('; ') || '公网单套实现结构契约 11 项检查全部通过'};
-}
-
-// settings.js 双通道实现：错误态露重试、危险地址过滤、切走设置页停轮询、两段式关闭、带 provider 开通。
-function scenarioTunnelErrorShowsRetry() {
-  const problems = [];
-  const a = page.indexOf('// 公网访问：双通道');
-  const b = page.indexOf('function setHostingResult', a);
-  if (a < 0 || b < 0) return {pass: false, detail: '找不到 settings.js 公网实现区段'};
-  const impl = page.slice(a, b);
-  const required = [
-    ['id="tunnel-retry"', '错误态重试按钮'],
-    ["getElementById('tunnel-retry')", '重试按钮接线'],
-    ['id="tunnel-close"', '两段式关闭按钮'],
-    ['确认关闭？（4 秒内再点一次）', '两段式关闭确认文案'],
-    ['/api/tunnel/stop', '关闭接口'],
-    ['/api/tunnel/start', '开通接口'],
-    ['provider: provider', '开通带通道参数'],
-    ['confirm: true', '写操作 confirm'],
-    ['safeUrl(', '危险地址过滤'],
-    ["document.body.dataset.tab !== 'settings'", '切走设置页停轮询'],
-    ['stopTunnelPolling()', '停止轮询收口'],
-    ['这个地址每次重启会变', 'Cloudflare 地址提示'],
-    ['tunnel-provider-', '通道按钮 id 前缀'],
-    ['Cloudflare（不用注册）', 'Cloudflare 通道定义'],
-    ['Tailscale（固定地址）', 'Tailscale 通道定义']
-  ];
-  required.forEach(function (item) {
-    if (impl.indexOf(item[0]) < 0) problems.push('公网实现缺：' + item[1] + '（' + item[0] + '）');
-  });
-  if (page.indexOf('id="tunnel-card"') < 0) problems.push('全站没有 #tunnel-card');
-  return {pass: problems.length === 0, detail: problems.join('; ') || '公网双通道实现 16 项检查全部通过'};
-}
-
 function scenarioUpdatePollTimeout() {
   const env = makeEnv(['update-status', 'update-apply', 'update-abandon'], {fastTimers: true});
   const fetches = {count: 0};
@@ -8947,234 +8800,6 @@ function scenarioColdStartGuide() {
   };
 }
 
-function extractWizardModule(env, options) {
-  options = options || {};
-  // 只取这个闭包里跟弹窗互斥有关的两个函数；s1/s2/s3/s4、w、公网定时器由外面注入同名变量模拟 page.html 的闭包。
-  const parts = ['openWizard', 'closeWizard'].map((name) => extractFunction(page, name)).join('\n');
-  const prelude = "var WKEY = 'nh_setup_wizard_seen';\n"
-    + "var w = document.getElementById('platform-setup-wizard');\n"
-    + "var s1 = document.getElementById('platform-setup-step-1');\n"
-    + "var s2 = document.getElementById('platform-setup-step-2');\n"
-    + "var s3 = document.getElementById('platform-setup-step-3');\n"
-    + "var s4 = document.getElementById('platform-setup-step-4');\n"
-    + "var wizardTunnel = { timer: null };\n"
-    + "function pubTunnelStop(ui) { if (ui && ui.timer !== null) { window.clearInterval(ui.timer); ui.timer = null; } }\n"
-    + "function pubTunnelSync() { return Promise.resolve({}); }\n"
-    + "var wizardSearch = " + JSON.stringify(options.search || '') + ";\n"
-    + "function show(step) { s1.hidden = step !== 1; s2.hidden = step !== 2; s4.hidden = step !== 4; s3.hidden = step !== 3; }\n"
-    + "function refreshBanner() {}\n"
-    + "var location = { search: wizardSearch };\n";
-  const factory = new Function('document', 'window', 'localStorage',
-    prelude + parts + '\nreturn {openWizard: openWizard, closeWizard: closeWizard};');
-  return factory(env.document, env.window, env.localStorage);
-}
-
-function scenarioOnboardingWizardMutex() {
-  const store = {};
-  const env = makeEnv(
-    ['platform-setup-wizard', 'platform-setup-step-1', 'platform-setup-step-2', 'platform-setup-step-3', 'platform-setup-step-4', 'onboarding', 'announce-modal'],
-    { storage: store },
-  );
-  const mod = extractWizardModule(env);
-  const checks = [];
-  const onboarding = env.elements['onboarding'];
-  // 模拟 initOnboarding：欢迎框按服务端 required 先弹出来（带着 NapCat 封号风险提示）。
-  onboarding.hidden = false;
-
-  mod.openWizard();
-  checks.push(['打开向导不主动藏掉欢迎框（封号风险提示不能丢）', onboarding.hidden === false]);
-  checks.push(['向导本身要显示', env.elements['platform-setup-wizard'].hidden === false]);
-
-  mod.closeWizard();
-  checks.push(['关掉向导后欢迎框仍在（首装就能看到风险提示）', onboarding.hidden === false]);
-  checks.push(['关向导记下「看过」，不再每次都弹', store['nh_setup_wizard_seen'] === '1']);
-
-  // nowiz=1（截图/自查专用）时向导不出现，但也绝不能顺手改欢迎框的显隐。
-  const env2 = makeEnv(['platform-setup-wizard', 'platform-setup-step-1', 'platform-setup-step-2', 'platform-setup-step-3', 'platform-setup-step-4', 'onboarding'], { storage: {}, search: '?nowiz=1' });
-  const mod2 = extractWizardModule(env2, { search: '?nowiz=1' });
-  env2.elements['onboarding'].hidden = false;
-  env2.elements['platform-setup-wizard'].hidden = true;
-  mod2.openWizard();
-  checks.push(['nowiz=1 时不打开向导', env2.elements['platform-setup-wizard'].hidden === true]);
-  checks.push(['nowiz=1 时不动欢迎框', env2.elements['onboarding'].hidden === false]);
-
-  const failed = checks.filter((row) => !row[1]);
-  return {
-    pass: failed.length === 0,
-    detail: failed.length ? failed.map((row) => row[0]).join('；') : '向导与欢迎框互斥 6 项检查全部通过',
-  };
-}
-
-function scenarioWizardTunnelStep() {
-  const checks = [];
-  const wizard = page.split('id="platform-setup-wizard"', 2)[1].split('id="announce-modal"', 1)[0];
-  checks.push(['向导里有第 4 步「手机在外也能连」', wizard.includes('id="platform-setup-step-4"')]);
-  checks.push(['第 4 步有开通按钮', wizard.includes('id="platform-setup-tunnel-start"') && wizard.includes('开通公网入口')]);
-  checks.push(['第 4 步有可达性播报区', wizard.includes('id="platform-setup-tunnel-status"') && wizard.includes('role="status"')]);
-  checks.push(['第 4 步有「以后再说」', wizard.includes('id="platform-setup-tunnel-later"')]);
-  checks.push(['第 4 步换上自己的标题（不顶着「选择要接入的平台」）',
-    page.includes('var WIZ_COPY={') && page.includes('title.textContent=copy[0]') && page.includes('手机在外也能连（可选）')]);
-  checks.push(['show() 认第 4 步', page.includes('s4.hidden=step!==4')]);
-  // 「完成」后的去向：先看跳过键；没跳过再问企微状态，长连接在线就不拦公网这一步。
-  checks.push(['点过「以后再说」的人下次直接跳到收尾页',
-    page.includes("if(localStorage.getItem(TUNNEL_SKIP_KEY)){show(3);return;}")]);
-  checks.push(['企业微信长连接在线时跳过公网步骤',
-    page.includes("get('/api/wecom/status')") && page.includes("longconn.state==='online'?3:4")]);
-  checks.push(['「以后再说」记下跳过键', page.includes("localStorage.setItem(TUNNEL_SKIP_KEY,'1')")]);
-  checks.push(['关向导会停掉公网轮询', page.includes('pubTunnelStop(wizardTunnel)')]);
-
-  const start = page.indexOf('function pubTunnelSnapshot(');
-  const end = page.indexOf('\nfunction show(', start);
-  if (start < 0 || end < 0) throw new Error('找不到公网开通实现区段');
-  const src = page.slice(start, end);
-  const timers = [];
-  const statusQueue = [
-    { providers: { cloudflare: { state: 'starting' } } },
-    { providers: { cloudflare: { state: 'starting' } } },
-    { providers: { cloudflare: { state: 'ready', url: 'https://demo.trycloudflare.com' } } },
-  ];
-  const posts = [];
-  const fakeWindow = {
-    setInterval(fn, ms) { timers.push({ fn: fn, ms: ms }); return timers.length; },
-    clearInterval() {},
-  };
-  const get = function () { return Promise.resolve(statusQueue.shift() || { providers: { cloudflare: { state: 'idle' } } }); };
-  const fetchStub = function (url, options) {
-    posts.push({ url: url, body: JSON.parse(options.body) });
-    return Promise.resolve({ json: function () { return Promise.resolve({ ok: true }); } });
-  };
-  const factory = new Function('get', 'fetch', 'window', 'tok',
-    src + '\nreturn {pubTunnelStart: pubTunnelStart, pubTunnelTick: pubTunnelTick};');
-  const mod = factory(get, fetchStub, fakeWindow, function () { return 'test-token'; });
-  const ui = { timer: null, status: { textContent: '' }, box: { hidden: true }, url: { value: '' }, primary: { disabled: false, dataset: {}, textContent: '' } };
-
-  return mod.pubTunnelStart(ui).then(function () {
-    checks.push(['开通请求带 confirm 与 cloudflare',
-      posts.length === 1 && posts[0].url === '/api/tunnel/start' && posts[0].body.confirm === true && posts[0].body.provider === 'cloudflare']);
-    checks.push(['开通中按钮禁用并播报进度', ui.primary.disabled === true && ui.status.textContent.indexOf('正在开通') === 0]);
-    checks.push(['开通中按 2 秒轮询', timers.length === 1 && timers[0].ms === 2000]);
-    return mod.pubTunnelTick(ui);
-  }).then(function () {
-    checks.push(['还在开通时继续轮询', ui.timer !== null]);
-    return mod.pubTunnelTick(ui);
-  }).then(function () {
-    checks.push(['就绪后停止轮询', ui.timer === null]);
-    checks.push(['就绪后显示地址', ui.box.hidden === false && ui.url.value === 'https://demo.trycloudflare.com']);
-    checks.push(['就绪后按钮变「继续」',
-      ui.primary.textContent === '继续' && ui.primary.dataset.mode === 'continue' && ui.primary.disabled === false]);
-    checks.push(['就绪后播报可访问', ui.status.textContent.indexOf('已开通') >= 0]);
-    const failed = checks.filter((row) => !row[1]);
-    return {
-      pass: failed.length === 0,
-      detail: failed.length ? failed.map((row) => row[0]).join('；') : '向导公网步骤 15 项检查全部通过',
-    };
-  });
-}
-
-function scenarioUpdateGuideMutex() {
-  const checks = [];
-  const guide = page.split('id="update-guide"', 2)[1].split('id="onboarding"', 1)[0];
-  checks.push(['引导页标题是「手机在外也能连」', guide.includes('id="update-guide-title"') && guide.includes('手机在外也能连')]);
-  checks.push(['引导页两条通道都写了', guide.includes('Cloudflare') && guide.includes('Tailscale')]);
-  checks.push(['引导页有开通与「稍后」', guide.includes('id="update-guide-start"') && guide.includes('id="update-guide-later"')]);
-  checks.push(['引导页是可访问的对话框', guide.includes('role="dialog"') && guide.includes('aria-modal="true"') && guide.includes('aria-labelledby="update-guide-title"')]);
-  checks.push(['引导页有播报区', guide.includes('id="update-guide-tunnel-status"') && guide.includes('role="status"')]);
-
-  const parts = ['currentVersion', 'closeUpdateGuide', 'maybeOpenUpdateGuide']
-    .map((name) => extractFunction(page, name)).join('\n');
-
-  function build(store, version, options) {
-    options = options || {};
-    const elements = {};
-    ['update-guide', 'update-guide-tunnel-status', 'update-guide-tunnel-url-box', 'update-guide-tunnel-url', 'update-guide-start', 'announce-modal', 'platform-setup-wizard', 'onboarding', 'journey']
-      .forEach((id) => { elements[id] = makeElement(id); });
-    elements['update-guide'].hidden = true;
-    elements['platform-setup-wizard'].hidden = true;
-    elements['onboarding'].hidden = true;
-    elements['journey'].hidden = true;
-    const document = {
-      getElementById(id) { if (!elements[id]) elements[id] = makeElement(id); return elements[id]; },
-      createElement() { return makeElement(''); },
-      querySelector() { return version ? { textContent: version } : null; },
-      querySelectorAll() { return []; },
-      addEventListener() {},
-    };
-    const localStorage = {
-      getItem(key) { return Object.prototype.hasOwnProperty.call(store, key) ? store[key] : null; },
-      setItem(key, value) { store[key] = String(value); },
-    };
-    const synced = [];
-    const factory = new Function('document', 'window', 'localStorage', 'location', 'ug', 'w', 'UPDKEY', 'updateTunnel', 'pubTunnelStop', 'pubTunnelSync',
-      parts + '\nreturn {currentVersion: currentVersion, closeUpdateGuide: closeUpdateGuide, maybeOpenUpdateGuide: maybeOpenUpdateGuide};');
-    const mod = factory(
-      document, { setInterval: setInterval, clearInterval: clearInterval }, localStorage,
-      { search: options.search || '' }, elements['update-guide'], elements['platform-setup-wizard'],
-      'nh_update_guide_version', { timer: null }, function () {}, function () { synced.push(1); },
-    );
-    return { mod: mod, elements: elements, synced: synced, store: store };
-  }
-
-  // 版本未知（自由版没有徽章）：本次不弹，也不写版本键，免得真版本来了反而不弹。
-  const noVersion = build({}, '');
-  noVersion.mod.maybeOpenUpdateGuide();
-  checks.push(['版本未知时不弹引导页', noVersion.elements['update-guide'].hidden === true]);
-  checks.push(['版本未知时不写版本键', !Object.prototype.hasOwnProperty.call(noVersion.store, 'nh_update_guide_version')]);
-
-  // 版本对不上、也没别的弹层挡着：弹出来，并先把公告弹窗藏掉（只延后不丢弃）。
-  const fresh = build({}, ' · 1.1.0-beta.19');
-  fresh.mod.maybeOpenUpdateGuide();
-  checks.push(['新版本首次打开会弹引导页', fresh.elements['update-guide'].hidden === false]);
-  checks.push(['弹引导页时让开公告弹窗', fresh.elements['announce-modal'].hidden === true]);
-  checks.push(['弹引导页时查一次公网现状', fresh.synced.length === 1]);
-  checks.push(['弹出来时还没写版本键', !Object.prototype.hasOwnProperty.call(fresh.store, 'nh_update_guide_version')]);
-
-  fresh.mod.closeUpdateGuide();
-  checks.push(['点「稍后」后关掉引导页', fresh.elements['update-guide'].hidden === true]);
-  checks.push(['点「稍后」后记下本版本', fresh.store['nh_update_guide_version'] === '1.1.0-beta.19']);
-
-  // 本版本已经点过「稍后」：不再弹。
-  const seen = build({ 'nh_update_guide_version': '1.1.0-beta.19' }, ' · 1.1.0-beta.19');
-  seen.mod.maybeOpenUpdateGuide();
-  checks.push(['本版本点过「稍后」后不再弹', seen.elements['update-guide'].hidden === true]);
-
-  // 首装向导开着：这次先不弹，也先不记版本，下次打开还能看到。
-  const blocked = build({}, ' · 1.1.0-beta.19');
-  blocked.elements['platform-setup-wizard'].hidden = false;
-  blocked.mod.maybeOpenUpdateGuide();
-  checks.push(['首装向导开着时先不弹引导页', blocked.elements['update-guide'].hidden === true]);
-  checks.push(['被向导挡住时不写版本键（下次还能弹）', !Object.prototype.hasOwnProperty.call(blocked.store, 'nh_update_guide_version')]);
-
-  // ?nowiz=1（截图/自查专用）不弹。
-  const nowiz = build({}, ' · 1.1.0-beta.19', { search: '?nowiz=1' });
-  nowiz.mod.maybeOpenUpdateGuide();
-  checks.push(['nowiz=1 时不弹引导页', nowiz.elements['update-guide'].hidden === true]);
-
-  // 「还差几步」journey 已经顶在最前面：引导页让路，两个全屏遮罩不叠（叠了按钮会被挡死）。
-  const journeyFirst = build({}, ' · 1.1.0-beta.19');
-  journeyFirst.elements['journey'].hidden = false;
-  journeyFirst.mod.maybeOpenUpdateGuide();
-  checks.push(['journey 开着时先不弹引导页', journeyFirst.elements['update-guide'].hidden === true]);
-  checks.push(['被 journey 挡住时不写版本键', !Object.prototype.hasOwnProperty.call(journeyFirst.store, 'nh_update_guide_version')]);
-  const renderJourneySrc = extractFunction(page, 'renderJourney');
-  checks.push(['引导页可见时 journey 自己不画', renderJourneySrc.includes("overlayAhead('update-guide')")]);
-  checks.push(['首装向导开着时 journey 也不画', renderJourneySrc.includes("overlayAhead('platform-setup-wizard')")]);
-  const closeSrc = extractFunction(page, 'closeUpdateGuide');
-  checks.push(['关掉引导页后叫 journey 补画', closeSrc.includes('fetchHostingStatus()')]);
-  const closeWizardSrc = extractFunction(page, 'closeWizard');
-  checks.push(['关掉首装向导后也叫 journey 补画', closeWizardSrc.includes('fetchHostingStatus()')]);
-
-  // 公告侧：引导页可见时公告弹窗让位；函数末尾不把 modal 永久压住（公告只延后不丢弃）。
-  const render = extractFunction(page, 'renderAnnounceModal');
-  checks.push(['公告判据带上引导页', render.includes('updateGuide&&!updateGuide.hidden')]);
-  checks.push(['公告只是延后、不被永久压住', !render.includes('modal.hidden = false')]);
-
-  const failed = checks.filter((row) => !row[1]);
-  return {
-    pass: failed.length === 0,
-    detail: failed.length ? failed.map((row) => row[0]).join('；') : '升级引导页与公告互斥 ' + checks.length + ' 项检查全部通过',
-  };
-}
-
 // 取一个「写在别的函数体内、结尾缩进」的函数：按花括号配平切，不用行首 } 作结束标记。
 function extractBracedFunction(src, name) {
   const marker = 'function ' + name + '(';
@@ -9274,155 +8899,6 @@ function scenarioWechatDirClearedSurvivesRerender() {
       });
     }, 30);
   });
-}
-
-// 「去配置」跳转：等目标稳定（出现、有高度、连续两帧不变）才滚；版面滚动后再变要校正一次；
-// 比视口高的目标用 block:'start'，顶边落在页头下 8px。用逐帧 height 序列驱动假 rAF 全跑真实代码。
-function scenarioWizardScroll() {
-  const header = { getBoundingClientRect() { return { top: 0, bottom: 76, height: 76 }; } };
-  function buildTarget() {
-    return {
-      isConnected: true, style: {}, tabindexSet: false, _h: 0, scrolls: [], focuses: [],
-      get offsetHeight() { return this._h; },
-      scrollIntoView(options) { this.scrolls.push(options); },
-      focus(options) { this.focuses.push(options || {}); },
-      setAttribute() { this.tabindexSet = true; },
-      getBoundingClientRect() { return { top: 100, bottom: 100 + this._h, height: this._h }; },
-    };
-  }
-  // 每个用例自己一条 rAF 队列：每帧先设定这一帧的目标高度，再执行队列里的一个回调。
-  function buildModule(target, options) {
-    options = options || {};
-    const rafQ = [];
-    const raf = function (fn) { rafQ.push(fn); };
-    const pump = function (frames, heights) {
-      for (let i = 0; i < frames; i += 1) {
-        if (heights) target._h = heights[Math.min(i, heights.length - 1)];
-        const fn = rafQ.shift();
-        if (!fn) break;
-        fn();
-      }
-      return rafQ.length;
-    };
-    // page 里的函数用裸 requestAnimationFrame / document.getElementById / document.querySelector，
-    // 在这里全部注入：rAF 走假队列，getElementById 按用例需要返回。
-    const doc = {
-      querySelector(sel) { return sel === '.masthead-row' ? header : null; },
-      getElementById(id) { return options.getElementById ? options.getElementById(id) : (id === 'mock-target' ? target : null); },
-    };
-    const win = { requestAnimationFrame: raf, innerHeight: options.vh || 300,
-                  getComputedStyle() { return {position: 'fixed'}; }, nhOpenSetting: options.openSetting };
-    const parts = ['var requestAnimationFrame = window.requestAnimationFrame;\n'];
-    if (options.wizard) {
-      parts.push('var setupTargets = {qq: "mock-target"};\nfunction closeWizard() {}\n');
-      parts.push(extractFunction(page, 'scrollTargetIntoView') + '\n');
-      parts.push(extractFunction(page, 'scrollWizardTarget') + '\n');
-      parts.push(extractFunction(page, 'settleScrollWizardTarget') + '\n');
-      parts.push(extractFunction(page, 'openPlatformSetupTarget') + '\nreturn {open: openPlatformSetupTarget};');
-    } else {
-      parts.push(extractFunction(page, 'scrollTargetIntoView') + '\n');
-      parts.push(extractFunction(page, 'scrollWizardTarget') + '\n');
-      parts.push(extractFunction(page, 'settleScrollWizardTarget') + '\nreturn {settle: settleScrollWizardTarget};');
-    }
-    return { mod: new Function('document', 'window', parts.join('\n'))(doc, win), pump };
-  }
-  const checks = [];
-  {
-    // A：普通高度目标（< 视口）稳定后 center，且不重复滚
-    const t = buildTarget();
-    const run = buildModule(t);
-    run.mod.settle('mock-target');
-    run.pump(10, [0, 0, 0, 150, 150, 150, 150, 150, 150, 150]);
-    checks.push(['稳定后滚一次且用 center', t.scrolls.length === 1 && t.scrolls[0].block === 'center']);
-    checks.push(['滚后不动就不校正', t.scrolls.length === 1]);
-    checks.push(['滚后 focus 关掉自动拽滚动', t.focuses.length === 1 && t.focuses[0].preventScroll === true]);
-    checks.push(['滚后打 tabindex=-1', t.tabindexSet]);
-  }
-  {
-    // B：比视口还高的目标用 block:'start'，顶边落在页头下 8px（实测 8767 的 #connect 就是这种）
-    const t = buildTarget();
-    const run = buildModule(t);
-    run.mod.settle('mock-target');
-    run.pump(10, [0, 500, 500, 500, 500, 500, 500, 500, 500, 500]);
-    checks.push(['超高目标滚一次', t.scrolls.length === 1]);
-    checks.push(['超高目标用 start 对齐顶边', t.scrolls.length && t.scrolls[0].block === 'start']);
-    checks.push(['超高目标补了 scroll-margin-top=页头+8', t.style.scrollMarginTop === '84px']);
-  }
-  {
-    // C：滚完后版面再长高 → 校正一次；再变第三次也不校（只一次）。视口用 1000，别让 360 被误判成超高。
-    const t = buildTarget();
-    const run = buildModule(t, { vh: 1000 });
-    run.mod.settle('mock-target');
-    run.pump(16, [0, 0, 0, 150, 150, 150, 150, 150, 360, 360, 360, 360, 400, 400, 400, 400]);
-    checks.push(['版面再变只校正一次', t.scrolls.length === 2]);
-    checks.push(['两次都用 center', t.scrolls.length === 2 && t.scrolls[1].block === 'center']);
-  }
-  {
-    // D：目标一直不在 DOM，4s 帧上限后自动停，不滚也不死循环
-    const rafQ = [];
-    const raf = function (fn) { rafQ.push(fn); };
-    const emptyDoc = { getElementById() { return null; }, querySelector() { return null; } };
-    const factory = new Function(
-      'document', 'window',
-      'var requestAnimationFrame = window.requestAnimationFrame;\n'
-      + extractFunction(page, 'settleScrollWizardTarget') + '\n'
-      + 'return {settle: settleScrollWizardTarget};'
-    );
-    factory(emptyDoc, { requestAnimationFrame: raf, innerHeight: 200 }).settle('ghost');
-    let driven = 0;
-    for (; driven < 300; driven += 1) {
-      const fn = rafQ.shift();
-      if (!fn) break;
-      fn();
-    }
-    // 帧上限 240：watched 在自增前判断，幽灵目标跑满一轮后第 242 个 tick 直接 return，不再入队。
-    checks.push(['目标不存在时不滚、不超帧上限即停', driven <= 242 && rafQ.length === 0]);
-  }
-  {
-    // E：真实入口：openPlatformSetupTarget('qq') 切设置 tab 并 settle 到 connect
-    // （1.1.0 修过 QQ「去配置」落到任务页签：目标 #connect 在设置页里，切错就滚不到）
-    const t = buildTarget();
-    let opened;
-    const run = buildModule(t, { vh: 1000, wizard: true, openSetting(anchor, id, move) {
-      opened = [anchor, id];
-      move(id);
-    } });
-    run.mod.open('qq');
-    run.pump(10, [0, 0, 0, 300, 300, 300, 300, 300, 300, 300]);
-    checks.push(['入口通过设置目录打开了正确的面板', opened && opened.join(',') === 'qq,mock-target']);
-    checks.push(['入口滚到了目标一次（center）', t.scrolls.length === 1 && t.scrolls[0].block === 'center']);
-  }
-  {
-    // F：共用 helper scrollTargetIntoView 自身的分挡：矮目标 center（保持历史落点），
-    // 超高目标 start + scroll-margin-top=页头底边+8；behavior 原样透传、不传就不加这个键。
-    function stubModule(headerBottom, vh) {
-      const head = { getBoundingClientRect() { return { top: 0, bottom: headerBottom, height: headerBottom }; } };
-      const doc = { querySelector(sel) { return sel === '.masthead-row' ? head : null; } };
-      const factory = new Function(
-        'document', 'window',
-        extractFunction(page, 'scrollTargetIntoView') + '\nreturn scrollTargetIntoView;'
-      );
-      return factory(doc, { innerHeight: vh, getComputedStyle() { return {position: 'fixed'}; } });
-    }
-    const shortCard = buildTarget();
-    shortCard._h = 452; // 更新卡片的实测高度量级
-    const shortOpts = stubModule(76, 1000)(shortCard, 'smooth');
-    checks.push(['矮目标 helper 给 center', shortOpts === 'center' && shortCard.scrolls[0].block === 'center']);
-    checks.push(['矮目标让出固定栏、behavior 透传 smooth', shortCard.style.scrollMarginTop === '84px' && shortCard.scrolls[0].behavior === 'smooth']);
-    const tallCard = buildTarget();
-    tallCard._h = 3027; // 8767 实测的 #connect
-    const tallOpts = stubModule(76, 1000)(tallCard);
-    checks.push(['超高目标 helper 给 start', tallOpts === 'start' && tallCard.scrolls[0].block === 'start']);
-    checks.push(['超高目标 margin=页头底边+8', tallCard.style.scrollMarginTop === '84px']);
-    checks.push(['不传 behavior 就不加该键（保持浏览器默认）', !('behavior' in tallCard.scrolls[0])]);
-  }
-  const failed = checks.filter(function (row) { return !row[1]; });
-  return {
-    pass: failed.length === 0,
-    detail: failed.length
-      ? failed.map(function (row) { return row[0]; }).join('；')
-      : '向导滚动与共用判据 ' + checks.length + ' 项检查全部通过',
-  };
 }
 
 // 手工任务纠错：manual: 前缀的任务不出 AI 快捷纠错三键、给「删除这条待办」（POST action:delete 的入口），
@@ -9702,7 +9178,6 @@ function scenarioUpdateBannerPercentFollowsPolling() {
 }
 
 const scenarios = [
-  ['onboarding_wizard_mutex', scenarioOnboardingWizardMutex],
   ['api_timeout', scenarioApiTimeout],
   ['api_cancel', scenarioApiCancel],
   ['api_success_unchanged', scenarioApiSuccess],
@@ -9712,10 +9187,6 @@ const scenarios = [
   ['announce_failure_keeps_items', scenarioAnnounceFailureKeepsItems],
   ['announce_panel_position', scenarioAnnouncePanelPosition],
   ['bell_read_state', scenarioBellReadState],
-  ['tunnel_poll_stops_at_ready', scenarioTunnelPollStopsAtReady],
-  ['tunnel_error_shows_retry', scenarioTunnelErrorShowsRetry],
-  ['wizard_tunnel_step', scenarioWizardTunnelStep],
-  ['update_guide_mutex', scenarioUpdateGuideMutex],
   ['update_poll_timeout', scenarioUpdatePollTimeout],
   ['update_abandon_stops_pending', scenarioUpdateAbandonStopsPolling],
   ['update_banner_three_states', scenarioUpdateBannerThreeStates],
@@ -9735,7 +9206,6 @@ const scenarios = [
   ['firewall_script_download_failure_hint', scenarioFirewallScriptDownloadFailureHint],
   ['cold_start_guide', scenarioColdStartGuide],
   ['wechat_dir_cleared_survives_rerender', scenarioWechatDirClearedSurvivesRerender],
-  ['wizard_target_scroll', scenarioWizardScroll],
   ['manual_task_correction_swapped', scenarioManualDelete],
   ['qq_connect_state_buttons', scenarioQQButtons],
 ];
@@ -9823,28 +9293,18 @@ chain.then(function () {
         """铃铛未读（行为级）：按日期倒序、重复标记不重复计、localStorage 只留最近 200 条、脏数据当全未读。"""
         self._assert_scenario("bell_read_state")
 
-    def test_wizard_does_not_hide_onboarding_risk_notice(self) -> None:
-        """首装向导与欢迎框互斥（行为级）：开/关向导都不藏欢迎框，封号风险提示第一次就能看到。"""
-        self._assert_scenario("onboarding_wizard_mutex")
-
-    def test_tunnel_poll_stops_at_ready_and_cancel_exits(self) -> None:
-        """公网入口（行为级）：start 只发一次 → 轮询到 ready 立刻停、「取消」当场停并收起、危险地址不展示。"""
-        self._assert_scenario("tunnel_poll_stops_at_ready")
-
-    def test_tunnel_error_shows_retry_and_keeps_retrying(self) -> None:
-        """公网入口失败态（行为级）：error 停轮询并露出「重试」、不显示也没法复制地址；点重试重新 start；
-        retryable=false 时不出「重试」，但面板必须留着让用户看到原因。"""
-        self._assert_scenario("tunnel_error_shows_retry")
-
-    def test_wizard_tunnel_step_offers_one_click_and_remembers_skip(self) -> None:
-        """首装向导公网步骤（行为级）：第 4 步有开通按钮与播报区；开通后按 2 秒轮询、ready 立刻停并显示地址；
-        「以后再说」记下跳过键，下次不再拦这一步。"""
-        self._assert_scenario("wizard_tunnel_step")
-
-    def test_update_guide_shows_once_per_version_and_yields_to_announce(self) -> None:
-        """升级引导页（行为级）：版本未知或 ?nowiz=1 不弹也不记；新版本弹一次并让开公告弹窗；
-        点「稍后」记下本版本；首装向导开着时先不弹、也不写键（下次还能看到）。"""
-        self._assert_scenario("update_guide_mutex")
+    def test_removed_tunnel_wizard_and_update_guide_scenarios_are_not_registered(self) -> None:
+        """公网入口卡、首装向导、升级引导页已下线：旧场景和旧挂载点都不能留在页面或场景表里。"""
+        for name in ("tunnel_poll_stops_at_ready", "tunnel_error_shows_retry", "wizard_tunnel_step",
+                     "update_guide_mutex", "onboarding_wizard_mutex", "wizard_target_scroll"):
+            self.assertNotIn("'" + name + "'", self.HARNESS_JS, name)
+        for gone in ("platform-setup-wizard", "update-guide", "sync-public-open",
+                     "function openWizard", "function scrollWizardTarget", "function closeUpdateGuide",
+                     "function maybeOpenUpdateGuide"):
+            self.assertNotIn(gone, PAGE_SOURCE, gone)
+        # 引导与欢迎框的互斥只剩欢迎框与选群弹窗。
+        self.assertIn("if (onboarding&&!onboarding.hidden){modal.hidden=true;return;}", PAGE_SOURCE)
+        self.assertIn("if(overlayAhead('onboarding')||overlayAhead('group-picker-dialog')){box.hidden=true; return;}", PAGE_SOURCE)
 
     def test_update_download_poll_stops_after_no_progress_limit(self) -> None:
         self._assert_scenario("update_poll_timeout")
@@ -9902,10 +9362,8 @@ chain.then(function () {
         """首次非提权（checked=false）也要看得到「一键放行」，且不许把「没查成」说成「没放行」。"""
         self._assert_scenario("firewall_render_unchecked_keeps_entry")
 
-    def test_wizard_scroll_fixed(self) -> None:
-        """「去配置」不能赌固定 150ms：等稳定才滚、版面再变校正一次、超高目标顶部落页头下。"""
-        self._assert_scenario("wizard_target_scroll")
-        # 四个旧 `block:'center'` 直调点全部收编到共用 helper（超高目标的判据集中在那里）。
+    def test_scroll_helpers_are_shared_and_wired(self) -> None:
+        """滚动落点走共用 helper：向导与设置跳转都调它，不再各自直调 scrollIntoView。"""
         self.assertIn("if (focused) setTimeout(function () { scrollTargetIntoView(focused); }, 40);", PAGE_SOURCE)
         self.assertIn("scrollTargetIntoView(target, motionIsPaused() ? 'instant' : 'smooth');", PAGE_SOURCE)
         self.assertIn("scrollTargetIntoView(target, frozen ? 'auto' : 'smooth');", PAGE_SOURCE)

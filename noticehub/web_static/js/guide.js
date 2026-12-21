@@ -605,8 +605,7 @@ function initOnboarding() {
   if(opener)opener.onclick=openOnboarding;
 }
 
-// 托管状态胶囊 + 新手引导：让「启动引擎 → 登录 QQ → 选群 → 订阅日历」这条路径自己找上门。
-var journeyCalendarReady=false, journeyCalendarChecked=false;
+// 托管状态胶囊 + 新手引导：让「启动引擎 → 登录 QQ → 选群」这条路径自己找上门。
 // CTA 只收起当前页面的引导；刷新页面或主动点托管胶囊可以重新打开。
 var journeyPaused=false;
 function journeyDismissed(){try{return localStorage.getItem('qq_digest_journey_hidden')==='1';}catch(error){return false;}}
@@ -641,10 +640,6 @@ function startHostingAction(desired,trigger){
 function fetchHostingStatus(){
   return api('/api/hosting/status').then(function(status){
     applyHostingState(status);
-    if(!journeyCalendarReady&&!journeyCalendarChecked&&!journeyDismissed()&&status&&status.engine_online&&Number(status.groups_selected||0)>0){
-      journeyCalendarChecked=true;
-      api('/api/sync/info').then(function(info){journeyCalendarReady=!!(info&&Array.isArray(info.calendars)&&info.calendars.length); renderJourney(status);}).catch(function(){journeyCalendarChecked=false;});
-    }
     renderJourney(status);
     return status;
   }).catch(function(){applyHostingState({ok:false}); renderJourney({ok:false}); return null;});
@@ -654,15 +649,14 @@ function showSettingsTab(){var button=document.getElementById('tab-settings-butt
 function renderJourney(status){
   var box=document.getElementById('journey'); if(!box)return;
   if(journeyPaused||journeyDismissed()){box.hidden=true; return;}
-  // 别的全屏对话框正开着就先不画：升级引导页、首装向导、欢迎框都自带遮罩，叠在一起按钮会被挡住。
+  // 别的全屏对话框正开着就先不画：欢迎框和选群弹窗自带遮罩，叠在一起按钮会被挡住。
   function overlayAhead(id){var el=document.getElementById(id); return !!(el&&!el.hidden);}
-  if(overlayAhead('update-guide')||overlayAhead('platform-setup-wizard')||overlayAhead('onboarding')||overlayAhead('group-picker-dialog')){box.hidden=true; return;}
+  if(overlayAhead('onboarding')||overlayAhead('group-picker-dialog')){box.hidden=true; return;}
   var reachable=!!(status&&status.ok);
   var steps=[
     {label:'启动引擎',hint:'让引擎接管群消息',done:reachable&&(!!status.hosting_active||!!status.engine_running)},
     {label:'登录 QQ',hint:'在你电脑上打开 QQ 并登录',done:reachable&&!!status.engine_online},
-    {label:'选择 QQ 订阅群',hint:'勾选要转成待办的群',done:reachable&&Number(status.groups_selected||0)>0},
-    {label:'订阅日历',hint:'把 .ics 地址加到手机日历',done:journeyCalendarReady}
+    {label:'选择 QQ 订阅群',hint:'勾选要转成待办的群',done:reachable&&Number(status.groups_selected||0)>0}
   ];
   var current=-1;
   steps.forEach(function(step,index){if(current<0&&!step.done)current=index;});
@@ -681,14 +675,13 @@ function renderJourney(status){
       item.appendChild(badge); item.appendChild(body); list.appendChild(item);
     });
   }
-  var titles=['先启动引擎，QQ 消息才能被接手','在你电脑上打开 QQ 并登录','挑出要订阅的 QQ 群','把日历订阅到手机'];
+  var titles=['先启动引擎，QQ 消息才能被接手','在你电脑上打开 QQ 并登录','挑出要订阅的 QQ 群'];
   var texts=[
     '在「设置 → 托管设置」里点「开始托管」启动引擎；你自己的 QQ 不会被关掉。',
-    '到「设置 → QQ 接入」点「打开 QQ」，在 QQ 窗口里登录；登录后群务台会自动接入。',
-    '在「设置 → QQ 接入」里点「选择订阅群」，勾选要变成待办的群，再点「保存订阅」。',
-    '在「设置 → iPhone 日历订阅」里选一个地址，用手机相机扫二维码，或复制链接到手机日历订阅。'
+    '到「设置 → 消息源 → QQ」点「打开 QQ」，在 QQ 窗口里登录；登录后群务台会自动接入。',
+    '在「设置 → 消息源 → QQ」里点「选择订阅群」，勾选要变成待办的群，再点「保存订阅」。'
   ];
-  var labels=['去开启托管','去登录 QQ','去选群','去订阅'];
+  var labels=['去开启托管','去登录 QQ','去选群'];
   var title=document.getElementById('journey-title'); if(title)title.textContent='第 '+(current+1)+' 步 · '+titles[current];
   var next=document.getElementById('journey-next'); if(next)next.textContent=texts[current];
   var action=document.getElementById('journey-action');
@@ -699,7 +692,7 @@ function initJourney(){
   if(action){
     action.onclick=function(){
       var step=Number(action.dataset.step);
-      var targets=[['hosting-status','host-quick'],['qq','qq-login-guide'],['qq','open-group-picker'],['calendar','sync-url']];
+      var targets=[['hosting-status','host-quick'],['qq','qq-login-guide'],['qq','open-group-picker']];
       var target=targets[step];
       journeyPaused=true;
       var box=document.getElementById('journey'); if(box)box.hidden=true;
@@ -711,48 +704,3 @@ function initJourney(){
   if(pill)pill.onclick=function(){journeyPaused=false;try{localStorage.removeItem('qq_digest_journey_hidden');}catch(error){} fetchHostingStatus();};
   if(quick)quick.onclick=function(){startHostingAction(quick.getAttribute('data-desired')==='stop'?'stop':'start',quick);};
 }
-
-// —— 社区在线数：第三方的免费计数器。上报开关关着时也要留一行「未开启」并告诉用户开关在哪，
-// 藏起来等于这个功能不存在（用户 2026-10-28 报的）。请求失败才说「暂不可用」，绝不编数字 ——
-// 这个接口要鉴权，必须走 api() 带上 X-Token；直接 fetch 会 401，整行永远「暂不可用」。
-// 另外 guide.js 是同步加载在 page.html 内联脚本之前的，api() 还没定义，所以必须等 DOM 就绪再跑。
-// 开关状态只信 /api/settings 的 community_telemetry，不靠「两个数都是 null」去猜。
-function initCommunityCounts(){
-  var line=document.getElementById('rail-community');
-  if(!line)return;
-  if(typeof api!=='function'){return;}
-  var closedText='社区在线：未开启（在「设置 → 支持开发者」里打开）';
-  function showClosed(){line.hidden=false;line.textContent=closedText;}
-  function showUnavailable(){line.hidden=false;line.textContent='社区在线：暂不可用';}
-  function load(attempt){
-    api('/api/community/counts',{cache:'no-store'}).then(function(data){
-      var counts=(data&&data.counts)||{};
-      var online=counts.online;
-      var today=counts.today;
-      var hasOnline=online!==null&&online!==undefined;
-      var hasToday=today!==null&&today!==undefined;
-      if(!hasOnline&&!hasToday){
-        // 后端如实返回双 null（刚打开、还没攒出数）：不编数字，也不无限重试。
-        showUnavailable();
-        return;
-      }
-      var parts=[];
-      if(hasOnline)parts.push('社区在线：'+online+' 人在用');
-      if(hasToday)parts.push('今日 '+today+' 次打开');
-      line.hidden=false;
-      line.textContent=parts.join(' · ');
-    }).catch(function(){
-      if(attempt<1){window.setTimeout(function(){load(attempt+1);},1500);return;}
-      showUnavailable();
-    });
-  }
-  api('/api/settings',{cache:'no-store'}).then(function(settings){
-    // 关闭态不发计数请求：后端只会返回双 null，这一行直接说「未开启」。
-    if(settings&&settings.community_telemetry===false){showClosed();return;}
-    load(0);
-  }).catch(function(){
-    // 设置读不到就按老行为去取数：取不到说「暂不可用」，别拿「未开启」冤枉用户。
-    load(0);
-  });
-}
-if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',initCommunityCounts);}else{initCommunityCounts();}
