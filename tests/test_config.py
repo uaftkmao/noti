@@ -211,6 +211,13 @@ class ConfigTest(unittest.TestCase):
         self.assertFalse(settings.accepts_group("789"))
         self.assertFalse(settings.accepts_group(""))
 
+    def test_qq_pinned_groups_parse_from_env_and_default_empty(self) -> None:
+        self.assertEqual(Settings().qq_pinned_groups, ())
+        settings = Settings.from_env(env={"NOTICEHUB_QQ_PINNED_GROUPS": " 123, ,456 ,456, "})
+        self.assertEqual(settings.qq_pinned_groups, ("123", "456"))
+        legacy = Settings.from_env(env={"QQ_DIGEST_QQ_PINNED_GROUPS": "789"})
+        self.assertEqual(legacy.qq_pinned_groups, ("789",))
+
     def test_accepts_group(self) -> None:
         only = Settings(group_whitelist=("g1",))
         self.assertTrue(only.accepts_group("g1"))

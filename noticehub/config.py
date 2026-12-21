@@ -302,6 +302,8 @@ class Settings:
     sandbox: bool = False
     official_bot_enabled: bool = True
     group_whitelist: tuple[str, ...] = ()
+    # 选群弹窗里用户手动置顶的 QQ 群号（.env: NOTICEHUB_QQ_PINNED_GROUPS）：只影响排序，不影响订阅。
+    qq_pinned_groups: tuple[str, ...] = ()
     dingtalk_enabled: bool = False
     dingtalk_group_whitelist: tuple[str, ...] = ()
     dingtalk_scan_interval_seconds: int = 30

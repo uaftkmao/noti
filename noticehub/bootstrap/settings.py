@@ -106,6 +106,7 @@ def build_settings(
         sandbox=parse_bool(get("QQ_BOT_SANDBOX"), False),
         official_bot_enabled=parse_bool(env_value(source, "OFFICIAL_BOT_ENABLED", "1"), True),
         group_whitelist=split_list(env_value(source, "GROUPS")),
+        qq_pinned_groups=tuple(dict.fromkeys(split_list(env_value(source, "QQ_PINNED_GROUPS")))),
         dingtalk_enabled=parse_bool(env_value(source, "DINGTALK_ENABLED", "0"), False),
         dingtalk_group_whitelist=split_list(env_value(source, "DINGTALK_GROUP_WHITELIST")),
         dingtalk_scan_interval_seconds=max(

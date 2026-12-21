@@ -415,11 +415,16 @@ class PageStructureTest(unittest.TestCase):
         # 其余锚点只是空挂载位（settings.js 往里建面板），不需要标记。
         self.assertEqual(
             set(re.findall(r'data-setting-anchor="([a-z-]+)"\s+data-setting-static', PAGE_HTML)),
-            {'qq', 'groups', 'hosting-status', 'about', 'health'},
+            {'qq', 'hosting-status', 'about', 'health'},
             '静态设置卡片没标 data-setting-static，切两次设置页就会消失')
-        # QQ 的群和微信 / 钉钉 / 学习通的群不是一回事，界面上必须写明是 QQ 订阅群。
-        self.assertIn('<h2 id="groups-title">QQ 订阅群</h2>', PAGE_HTML)
-        self.assertIn('<button type="button" data-goto="groups">QQ 订阅群</button>', PAGE_HTML)
+        # QQ 的群和微信 / 钉钉 / 学习通的群不是一回事，选群弹窗必须写明是 QQ 订阅群；
+        # 选群列表收进弹窗（入口在 QQ 卡里），不再单占左侧导航、也不摊在设置页里。
+        self.assertIn('<h2 id="groups-title">选择 QQ 订阅群</h2>', PAGE_HTML)
+        self.assertNotIn('data-goto="groups"', PAGE_HTML)
+        self.assertNotIn('data-setting-anchor="groups"', PAGE_HTML)
+        self.assertIn('<button id="open-group-picker" class="btn" type="button" aria-haspopup="dialog" aria-controls="group-picker-dialog">选择订阅群</button>', PAGE_HTML)
+        self.assertIn('<div id="group-picker-dialog" class="group-picker-dialog" role="dialog" aria-modal="true" aria-labelledby="groups-title" hidden>', PAGE_HTML)
+        self.assertIn('<section id="groupbox" class="group-picker-card" aria-labelledby="groups-title">', PAGE_HTML)
 
     def test_settings_search_filters_panels_and_nav(self) -> None:
         self.assertIn('id="settings-search"', PAGE_HTML)
@@ -1627,9 +1632,9 @@ class DashboardThemeTest(unittest.TestCase):
         self.assertNotIn("tag-more", PAGE_SOURCE)
         self.assertIn('class="connect-actions-primary"', PAGE_SOURCE)
         self.assertIn('class="connect-actions-secondary"', PAGE_SOURCE)
-        # 订阅群是 #connect 的兄弟卡片（自己一整块 surface），不再嵌在 QQ 卡片里：
-        # 以前 #connect 少了 </section>，后面 5 张卡全被吞进一张 2700px 的 QQ 卡片。
-        self.assertRegex(PAGE_SOURCE, r'<div id="steps" role="status" aria-live="polite"></div>\s*</section>\s*<section id="groupbox" class="subscription-panel"')
+        # QQ 卡最后是选群入口（弹窗独立在页面顶层）：#connect 完整收口，选群列表不再作为兄弟卡片摊在设置页里。
+        self.assertRegex(PAGE_SOURCE, r'<div id="steps" role="status" aria-live="polite"></div>\s*<div id="group-entry" class="group-entry">[\s\S]*?</section>')
+        self.assertIn('<div id="group-picker-dialog" class="group-picker-dialog" role="dialog" aria-modal="true" aria-labelledby="groups-title" hidden>', PAGE_SOURCE)
         # 登录说明块在动作按钮之后；页面不再有二维码/登录方式单选框。
         self.assertLess(PAGE_HTML.index('class="connect-actions"'), PAGE_HTML.index('id="qq-login-guide"'))
         self.assertNotIn('class="login-choice"', PAGE_HTML)
@@ -1888,9 +1893,9 @@ class DashboardThemeTest(unittest.TestCase):
         self.assertNotIn("cardTags.slice(0,2)", PAGE_SOURCE)
         self.assertIn('class="connect-actions-primary"', PAGE_SOURCE)
         self.assertIn('class="connect-actions-secondary"', PAGE_SOURCE)
-        # 订阅群是 #connect 的兄弟卡片（自己一整块 surface），不再嵌在 QQ 卡片里：
-        # 以前 #connect 少了 </section>，后面 5 张卡全被吞进一张 2700px 的 QQ 卡片。
-        self.assertRegex(PAGE_SOURCE, r'<div id="steps" role="status" aria-live="polite"></div>\s*</section>\s*<section id="groupbox" class="subscription-panel"')
+        # QQ 卡最后是选群入口（弹窗独立在页面顶层）：#connect 完整收口，选群列表不再作为兄弟卡片摊在设置页里。
+        self.assertRegex(PAGE_SOURCE, r'<div id="steps" role="status" aria-live="polite"></div>\s*<div id="group-entry" class="group-entry">[\s\S]*?</section>')
+        self.assertIn('<div id="group-picker-dialog" class="group-picker-dialog" role="dialog" aria-modal="true" aria-labelledby="groups-title" hidden>', PAGE_SOURCE)
         self.assertIn(".connect-actions{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-top:var(--space-3)}", PAGE_SOURCE)
         self.assertIn("font-family:var(--font-sans);font-size:var(--fs-4);line-height:1.65;", PAGE_SOURCE)
 
@@ -6345,7 +6350,65 @@ class TaskApiTest(unittest.TestCase):
             data = self._get("/api/engine/groups", token="secret")
         self.assertTrue(data["ok"])
         self.assertEqual(data["groups"], [{"group_id": "123", "name": "学院通知群",
-                                           "member_count": 40, "selected": False}])
+                                           "member_count": 40, "selected": False,
+                                           "pinned": False, "last_active_at": ""}])
+
+    def test_engine_groups_exposes_pinned_and_recent_activity(self) -> None:
+        from noticehub.receiver import note_group_activity
+
+        self.settings.qq_pinned_groups = ("123",)
+        note_group_activity(self.settings, "456", at=dt.datetime(2026, 12, 20, 9, 30, tzinfo=dt.timezone.utc))
+        response = {"data": [
+            {"group_id": 123, "group_name": "置顶群", "member_count": 40},
+            {"group_id": 456, "group_name": "活跃群", "member_count": 30},
+            {"group_id": 789, "group_name": "普通群", "member_count": 20},
+        ]}
+        with mock.patch.object(webapp.snowluma_admin, "api_call", return_value=response):
+            data = self._get("/api/engine/groups", token="secret")
+        by_id = {g["group_id"]: g for g in data["groups"]}
+        self.assertTrue(by_id["123"]["pinned"])
+        self.assertFalse(by_id["456"]["pinned"])
+        self.assertEqual(dt.datetime.fromisoformat(by_id["456"]["last_active_at"]).timestamp(),
+                         dt.datetime(2026, 12, 20, 9, 30, tzinfo=dt.timezone.utc).timestamp())
+        self.assertEqual(by_id["789"]["last_active_at"], "")
+        self.assertEqual([g["group_id"] for g in data["groups"]], ["123", "456", "789"],
+                         "接口保持引擎返回顺序，置顶/活跃排序交给页面")
+
+    def test_subscriptions_pinned_only_save_preserves_whitelist(self) -> None:
+        env_path = Path(self.tmp.name) / "subs.env"
+        env_path.write_text("NOTICEHUB_GROUPS=g1,g2\nNOTICEHUB_GROUP_ALIASES=g1=一班\nKEEP=yes\n", encoding="utf-8")
+        self.settings.env_file = str(env_path)
+        self.settings.group_whitelist = ("g1", "g2")
+        self.settings.group_aliases = {"g1": "一班"}
+        result = self._post("/api/subscriptions", {"pinned": ["9", "3", "9"]})
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["applied"], True)
+        self.assertEqual(result["pinned"], ["9", "3"])
+        self.assertEqual(self.settings.qq_pinned_groups, ("9", "3"))
+        text = env_path.read_text(encoding="utf-8")
+        self.assertIn("NOTICEHUB_QQ_PINNED_GROUPS=9,3", text)
+        self.assertIn("NOTICEHUB_GROUPS=g1,g2", text)
+        self.assertIn("NOTICEHUB_GROUP_ALIASES=g1=一班", text)
+        self.assertIn("KEEP=yes", text)
+        # 只是改置顶，不碰当前订阅（即使页面上还有没保存的勾选）。
+        self.assertEqual(self.settings.group_whitelist, ("g1", "g2"))
+        # 再保存订阅但不带 pinned：置顶设置保留，不顺带清掉。
+        second = self._post("/api/subscriptions", {"groups": ["g2"]})
+        self.assertTrue(second["ok"], second)
+        self.assertEqual(second["pinned"], ["9", "3"])
+        self.assertEqual(self.settings.qq_pinned_groups, ("9", "3"))
+        self.assertIn("NOTICEHUB_QQ_PINNED_GROUPS=9,3", env_path.read_text(encoding="utf-8"))
+
+    def test_subscriptions_rejects_bad_pinned_without_touching_env(self) -> None:
+        env_path = Path(self.tmp.name) / "subs-bad.env"
+        env_path.write_text("KEEP=yes\n", encoding="utf-8")
+        self.settings.env_file = str(env_path)
+        for bad in ("123", ["ok", ""], [1]):
+            with self.subTest(bad=bad):
+                status, body = self._lab_request("POST", "/api/subscriptions", payload={"pinned": bad})
+                self.assertEqual(status, 400, (bad, body))
+                self.assertIn("群号列表", body["error"])
+        self.assertEqual(env_path.read_text(encoding="utf-8"), "KEEP=yes\n")
 
     def test_engine_actions_clear_the_live_cache(self) -> None:
         with mock.patch.object(webapp, "_clear_engine_live_cache") as clear, \
@@ -6425,10 +6488,16 @@ class TaskApiTest(unittest.TestCase):
         check_start = PAGE_SOURCE.index("function checkSetup()")
         check_setup = PAGE_SOURCE[check_start:PAGE_SOURCE.index("function showQqMissingGuide()", check_start)]
         groups_start = PAGE_SOURCE.index("function loadGroups()")
-        group_loader = PAGE_SOURCE[groups_start:PAGE_SOURCE.index("function runAutoSetup()", groups_start)]
-        # 只有 online 才去读群列表；没登录时明确告诉用户先登录。
-        self.assertIn("if (ok) loadGroups();", check_setup)
-        self.assertIn("先登录 QQ 才能读取群列表。", check_setup)
+        group_loader = PAGE_SOURCE[groups_start:PAGE_SOURCE.index("function saveGroupSelection()", groups_start)]
+        opener_start = PAGE_SOURCE.index("function openGroupPicker()")
+        opener = PAGE_SOURCE[opener_start:PAGE_SOURCE.index("window.openGroupPicker = openGroupPicker;", opener_start)]
+        # 引擎在线才去读群列表；没登录时明确告诉用户先登录。读列表只在打开选群弹窗时发生。
+        self.assertIn("if (engineOnline) loadGroups();", opener)
+        self.assertIn("先登录 QQ 才能读取群列表。", opener)
+        # 旧 bug：5 秒状态轮询每次都重跑 loadGroups()（先清空文案再重建列表），弹窗里的群列表一闪一闪。
+        # 现在轮询只更新登录状态，绝不重载群列表。
+        self.assertNotIn("loadGroups(", check_setup)
+        self.assertIn("engineOnline = ok;", check_setup)
         # 状态分发统一走 applyQQConnectState，checkSetup 不再自己拼按钮。
         self.assertIn("applyQQConnectState(state", check_setup)
         self.assertNotIn("document.getElementById('engine-status').textContent =", check_setup)
@@ -6436,6 +6505,8 @@ class TaskApiTest(unittest.TestCase):
         self.assertRegex(group_loader, r"throw Error\(")
         self.assertIn("群列表读取失败：", group_loader)
         self.assertIn("groups-connect-link", group_loader)
+        # 已有列表时的刷新不清空旧行、不藏按钮，避免闪一下。
+        self.assertIn("if (!groupsLoaded) {", group_loader)
         self.assertNotRegex(PAGE_SOURCE, r"setInterval\( *loadGroups")
 
     def test_login_action_is_bound_and_calls_engine_open_qq(self) -> None:

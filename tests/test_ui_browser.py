@@ -1517,11 +1517,11 @@ class QrViewportBrowserTest(unittest.TestCase):
             browser.close()
 
     def test_settings_cards_survive_rerender_and_long_announcement_wraps(self) -> None:
-        # 两处都是用户 2026-11-15 报的：切几次设置页之后「QQ 接入」和「QQ 订阅群」整块消失；
+        # 两处都是用户 2026-11-15 报的：切几次设置页之后「QQ 接入」卡片整块消失（选群入口在卡里，弹窗在页面顶层）；
         # 公告正文里一条不换行的长段落把卡片撑破、整页冒出横向滚动条。
         access = ("() => { const g=document.querySelector('#tab-settings .settings-group[data-group=access]');"
                   " return g ? [...g.querySelectorAll('[data-setting-anchor]')].map(e=>e.dataset.settingAnchor) : null; }")
-        expected = ['setup', 'qq', 'groups', 'dingtalk', 'wechat', 'chaoxing']
+        expected = ['setup', 'qq', 'dingtalk', 'wechat', 'chaoxing']
         with sync_playwright() as runner:
             browser = runner.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
             context = browser.new_context(viewport={'width': 1280, 'height': 900}, reduced_motion='reduce')
@@ -1536,7 +1536,7 @@ class QrViewportBrowserTest(unittest.TestCase):
                     page.evaluate("document.getElementById('tab-settings-button').click()")
                     page.wait_for_timeout(600)
                 self.assertEqual(page.evaluate(access), expected,
-                                 '切两次设置页之后 QQ 接入 / QQ 订阅群卡片被删了')
+                                 '切两次设置页之后 QQ 接入卡片被删了')
                 self.assertEqual(page.locator('.settings-group[data-group="notify"] #push-settings').count(), 1)
                 page.locator('.settings-group[data-group="about"] #announce-list').wait_for(state='visible')
                 wide = page.evaluate("""() => {
@@ -1765,7 +1765,8 @@ class QrViewportBrowserTest(unittest.TestCase):
                 json={"ok": True, "hosting_active": False, "engine_running": False,
                       "engine_online": False}))
             self._open_settings(context, page)
-            for step, target in enumerate(("host-quick", "qq-login-guide", "groupbox", "sync-url")):
+            # 第 3 步「去选群」：先落到 QQ 卡里的选群入口，再打开选群弹窗（焦点在关闭按钮上）。
+            for step, target in enumerate(("host-quick", "qq-login-guide", "open-group-picker", "sync-url")):
                 with self.subTest(step=step):
                     page.evaluate("""step => {
                         localStorage.removeItem('qq_digest_journey_hidden');
@@ -1773,29 +1774,40 @@ class QrViewportBrowserTest(unittest.TestCase):
                         ['platform-setup-wizard','update-guide','onboarding'].forEach(id=>{
                             const e=document.getElementById(id); if(e)e.hidden=true;
                         });
-                        document.getElementById('groupbox').hidden=false;
+                        const dialog=document.getElementById('group-picker-dialog'); if(dialog)dialog.hidden=true;
+                        document.body.classList.remove('group-picker-open');
                         document.querySelectorAll('.settings-group').forEach(e=>e.open=false);
                         renderJourney({ok:true});
                         document.getElementById('journey-action').dataset.step=String(step);
                     }""", step)
                     page.locator('#journey-action').click()
-                    page.wait_for_function("id=>document.activeElement.id===id", arg=target)
+                    if step == 2:
+                        page.wait_for_function("() => !document.getElementById('group-picker-dialog').hidden")
+                        self.assertTrue(page.locator('#group-picker-dialog').is_visible())
+                        self.assertEqual(page.evaluate("document.activeElement.id"), 'group-picker-close')
+                    else:
+                        page.wait_for_function("id=>document.activeElement.id===id", arg=target)
                     self.assertTrue(page.locator('#journey').is_hidden())
                     self.assertTrue(page.locator('#'+target).is_visible())
+                    if step == 2:
+                        page.keyboard.press('Escape')
+                        self.assertTrue(page.locator('#group-picker-dialog').is_hidden())
+                        self.assertEqual(page.evaluate("document.activeElement.id"), 'open-group-picker')
                     page.evaluate("renderJourney({ok:false})")
                     self.assertTrue(page.locator('#journey').is_hidden())
                     self.assertIsNone(page.evaluate("localStorage.getItem('qq_digest_journey_hidden')"))
                     page.evaluate("document.getElementById('host-state').click()")
                     page.wait_for_function("!document.getElementById('journey').hidden")
             action = page.locator('#journey-action')
-            # QQ 状态轮询会更新分组可见性，在点击事件里固定这次要覆盖的未就绪状态。
+            # 当前步骤对应的目标还没就绪时：给出提示、收起引导，不静默失败。
             action.evaluate("""button => button.addEventListener('click', () => {
                 button.dataset.step = '2';
-                document.getElementById('groupbox').hidden = true;
+                document.getElementById('connect').hidden = true;
             }, {capture: true, once: true})""")
             action.click()
             page.wait_for_function("document.body.textContent.includes('此设置项尚未就绪')")
             self.assertTrue(page.locator('#journey').is_hidden())
+            self.assertTrue(page.locator('#group-picker-dialog').is_hidden())
             context.close()
             browser.close()
 
@@ -1926,31 +1938,45 @@ class QrViewportBrowserTest(unittest.TestCase):
                 el.clientHeight > 0 && el.scrollHeight > el.clientHeight + 1)
                 scrollers.push(el.id || String(el.className || '').slice(0, 40));
         });
-        // 「其它群」details 收起时里面的行不占位，展开后才是真实长列表。
-        const other = document.querySelector('#groups details.other-groups');
-        if (other) other.open = true;
-        const save = document.getElementById('save');
-        const rows = [...document.querySelectorAll('#groups .group-row')]
-            .filter((r) => r.getBoundingClientRect().height > 0);
-        const last = rows.length ? rows[rows.length - 1] : null;
-        // 文档坐标，不受「点微信卡把页面滚下去」的当前 scrollY 影响。
-        const docRect = (el) => { const r = el.getBoundingClientRect();
-            return {top: r.top + window.scrollY, bottom: r.bottom + window.scrollY}; };
-        const sr = save ? docRect(save) : null;
-        const lr = last ? docRect(last) : null;
-        const groups = document.getElementById('groups');
-        const subnav = document.querySelector('.settings-subnav');
         return {
             scrollingInner: scrollers,
-            groupsOverflowY: groups ? getComputedStyle(groups).overflowY : null,
-            groupsSH: groups ? groups.scrollHeight : null,
-            groupsCH: groups ? groups.clientHeight : null,
-            subnavOverflowY: subnav ? getComputedStyle(subnav).overflowY : null,
-            rowCount: rows.length,
-            saveAfterRows: !!(sr && lr && sr.top >= lr.bottom - 1),
-            saveOverlapsLastRow: !!(sr && lr && sr.top < lr.bottom - 1),
+            subnavOverflowY: getComputedStyle(document.querySelector('.settings-subnav')).overflowY,
             docScrollW: document.documentElement.scrollWidth,
             winW: window.innerWidth,
+        };
+    }"""
+
+    _QQ_PICKER_STATE = """() => {
+        const card = document.getElementById('groupbox');
+        const groups = document.getElementById('groups');
+        const save = document.getElementById('save');
+        const other = document.querySelector('#groups details.other-groups');
+        if (other) other.open = true;
+        const rows = [...document.querySelectorAll('#groups .group-row')]
+            .filter((r) => r.getBoundingClientRect().height > 0);
+        const cr = card.getBoundingClientRect(), gr = groups.getBoundingClientRect(), sr = save.getBoundingClientRect();
+        return {
+            rowCount: rows.length,
+            cardInViewport: cr.top >= -1 && cr.left >= -1 && cr.bottom <= innerHeight + 1 && cr.right <= innerWidth + 1,
+            saveVisibleInCard: save.offsetParent !== null && sr.top >= cr.top && sr.bottom <= cr.bottom + 1,
+            saveOverlapsGroups: !(sr.top >= gr.bottom - 1 || sr.bottom <= gr.top + 1),
+            listScrollable: getComputedStyle(groups).overflowY === 'auto' && groups.scrollHeight > groups.clientHeight,
+            docScrollW: document.documentElement.scrollWidth,
+            winW: window.innerWidth,
+        };
+    }"""
+
+    _QQ_PICKER_BOTTOM_STATE = """() => {
+        const groups = document.getElementById('groups');
+        groups.scrollTop = groups.scrollHeight;
+        const rows = [...document.querySelectorAll('#groups .group-row')]
+            .filter((r) => r.getBoundingClientRect().height > 0);
+        const last = rows[rows.length - 1];
+        const g = groups.getBoundingClientRect(), l = last.getBoundingClientRect();
+        const s = document.getElementById('save').getBoundingClientRect();
+        return {
+            lastRowFullyVisible: l.top >= g.top - 1 && l.bottom <= g.bottom + 1,
+            saveOverlapsLastRow: !(s.top >= l.bottom - 1 || s.bottom <= l.top + 1),
         };
     }"""
 
@@ -1969,11 +1995,11 @@ class QrViewportBrowserTest(unittest.TestCase):
     }"""
 
     def test_group_picker_has_single_page_scroll_axis(self) -> None:
-        """群列表按内容自然增高：设置页内不得再有第二根垂直滚动轴，保存订阅不盖住群行。
+        """QQ 选群收进独立弹窗：设置页内不再摊开群列表，弹窗里保存订阅始终可见且不盖住群行。
 
-        旧版 `.group-list{max-height:220px;overflow:auto}` 让 QQ 订阅群自带一根滚动条，
-        嵌在整页滚动里；`.settings-subnav` 也自带一根。去掉后整页只剩一条轴，
-        「保存订阅」跟随列表末尾，不再贴在 220px 滚动盒下沿像盖住最后几行。
+        旧版把上百个群直接铺在设置页里，再给 `.group-list` 加 `max-height:220px;overflow:auto`，
+        等于在整页滚动里又嵌一根滚动条。现在设置页只留「选择订阅群」入口，点开弹窗后群列表在弹窗里
+        滚动、底部「保存订阅」固定可见；微信群选择区仍在设置页内按内容自然增高，整页只剩一条滚动轴。
         """
         qq_status = json.dumps({
             "ok": True, "online": True, "nickname": "验收账号",
@@ -2013,29 +2039,45 @@ class QrViewportBrowserTest(unittest.TestCase):
                     label = "%d 宽" % width
                     try:
                         self._open_settings(context, page)
+                        # 选群列表不再直接摊在设置页里：只有一个入口按钮，点了才开弹窗。
+                        self.assertTrue(page.locator("#group-picker-dialog").is_hidden())
+                        self.assertEqual(page.locator("#groups .group-row").count(), 0)
+                        self.assertTrue(page.locator("#open-group-picker").is_visible())
+                        page.click("#open-group-picker")
+                        page.wait_for_selector("#group-picker-dialog", state="visible", timeout=10000)
                         page.wait_for_selector("#groups .group-row", timeout=20000)
                         page.wait_for_selector("#save", state="visible", timeout=20000)
-                        page.click("#wx-load-groups")
-                        page.wait_for_selector("#wx-groups .gsel", timeout=20000)
-                        state = page.evaluate(self._GSEL_SCROLL_STATE)
-                        self.assertEqual(state["scrollingInner"], [],
-                                         "%s 设置页内出现第二根滚动轴：%s" % (label, state))
-                        self.assertEqual(state["groupsOverflowY"], "visible",
-                                         "%s 群列表不该自带滚动：%s" % (label, state))
-                        self.assertEqual(state["groupsSH"], state["groupsCH"],
-                                         "%s 群列表内容溢出被裁：%s" % (label, state))
-                        self.assertIn(state["subnavOverflowY"], ("visible", "hidden"),
-                                      "%s 左导航不该自带竖向内滚：%s" % (label, state))
+                        state = page.evaluate(self._QQ_PICKER_STATE)
+                        self.assertTrue(state["cardInViewport"], "%s 选群弹窗超出视口：%s" % (label, state))
                         self.assertEqual(state["rowCount"], 26,
                                          "%s 群行数应等于接口条数：%s" % (label, state))
-                        self.assertTrue(state["saveAfterRows"],
-                                        "%s「保存订阅」没跟随列表末尾：%s" % (label, state))
-                        self.assertFalse(state["saveOverlapsLastRow"],
-                                         "%s「保存订阅」盖住了最后一行群：%s" % (label, state))
+                        self.assertTrue(state["listScrollable"], "%s 长列表应在弹窗内滚动：%s" % (label, state))
+                        self.assertTrue(state["saveVisibleInCard"],
+                                        "%s「保存订阅」没固定在弹窗底部可见区：%s" % (label, state))
+                        self.assertFalse(state["saveOverlapsGroups"],
+                                         "%s「保存订阅」盖住了群列表：%s" % (label, state))
                         self.assertLessEqual(state["docScrollW"], state["winW"],
                                              "%s 出现横向滚动：%s" % (label, state))
+                        bottom = page.evaluate(self._QQ_PICKER_BOTTOM_STATE)
+                        self.assertTrue(bottom["lastRowFullyVisible"],
+                                        "%s 滚到底后最后一行群没完整露出：%s" % (label, bottom))
+                        self.assertFalse(bottom["saveOverlapsLastRow"],
+                                         "%s「保存订阅」盖住了最后一行群：%s" % (label, bottom))
+                        page.keyboard.press("Escape")
+                        self.assertTrue(page.locator("#group-picker-dialog").is_hidden())
+                        self.assertEqual(page.evaluate("document.activeElement.id"), "open-group-picker")
 
-                        # 推荐区收起后高度必须真的收掉，不能留一块空滚动区。
+                        # 微信群选择区仍在设置页内：整页单轴滚动，推荐区折叠后高度真的收掉。
+                        page.click("#wx-load-groups")
+                        page.wait_for_selector("#wx-groups .gsel", timeout=20000)
+                        gsel = page.evaluate(self._GSEL_SCROLL_STATE)
+                        self.assertEqual(gsel["scrollingInner"], [],
+                                         "%s 设置页内出现第二根滚动轴：%s" % (label, gsel))
+                        self.assertIn(gsel["subnavOverflowY"], ("visible", "hidden"),
+                                      "%s 左导航不该自带竖向内滚：%s" % (label, gsel))
+                        self.assertLessEqual(gsel["docScrollW"], gsel["winW"],
+                                             "%s 出现横向滚动：%s" % (label, gsel))
+
                         page.click('#wx-groups [data-gsel-fold="rec"]')
                         folded = page.evaluate(self._GSEL_FOLDED_STATE)
                         self.assertTrue(folded["recHidden"],
@@ -2049,6 +2091,127 @@ class QrViewportBrowserTest(unittest.TestCase):
                     finally:
                         safe_close(context)
             finally:
+                browser.close()
+
+    def _qq_picker_routes(self, page, *, groups_extra=None, calls=None, suggest_groups=None):
+        """QQ 选群弹窗的接口桩：在线状态 + 5 个群（引擎顺序 101→105）。"""
+        status = {"ok": True, "online": True, "nickname": "验收账号", "installed": True,
+                  "running": True, "engine_up": True, "phase": "online", "stage": "online",
+                  "user_id": "10001", "error": ""}
+        groups = [
+            {"group_id": "101", "name": "普通群一", "member_count": 10, "selected": False, "pinned": False, "last_active_at": ""},
+            {"group_id": "102", "name": "活跃群二", "member_count": 20, "selected": False, "pinned": False, "last_active_at": "2026-12-20T10:00:00+08:00"},
+            {"group_id": "103", "name": "建议群三", "member_count": 30, "selected": True, "pinned": False, "last_active_at": ""},
+            {"group_id": "104", "name": "活跃群四", "member_count": 40, "selected": False, "pinned": False, "last_active_at": "2026-12-20T11:00:00+08:00"},
+            {"group_id": "105", "name": "置顶群五", "member_count": 50, "selected": False, "pinned": True, "last_active_at": ""},
+        ]
+        if groups_extra:
+            groups.extend(groups_extra)
+        suggestion = suggest_groups if suggest_groups is not None else [
+            {"group_id": "101", "name": "普通群一", "category": "chat", "suggested": False, "reason": ""},
+            {"group_id": "102", "name": "活跃群二", "category": "chat", "suggested": False, "reason": ""},
+            {"group_id": "103", "name": "建议群三", "category": "course", "suggested": True, "reason": "课程通知"},
+            {"group_id": "104", "name": "活跃群四", "category": "chat", "suggested": False, "reason": ""},
+            {"group_id": "105", "name": "置顶群五", "category": "chat", "suggested": False, "reason": ""},
+        ]
+
+        def json_route(body):
+            return lambda route: route.fulfill(status=200, content_type="application/json",
+                                               body=json.dumps(body, ensure_ascii=False))
+
+        page.route("**/api/engine/status", json_route(status))
+        page.route("**/api/groups/suggest*", json_route({"ok": True, "source": "heuristic", "groups": suggestion}))
+        if calls is not None:
+            def count_groups(route):
+                calls["groups"] += 1
+                route.fulfill(status=200, content_type="application/json",
+                              body=json.dumps({"ok": True, "groups": groups}, ensure_ascii=False))
+            page.route("**/api/engine/groups*", count_groups)
+        else:
+            page.route("**/api/engine/groups*", json_route({"ok": True, "groups": groups}))
+
+    def test_qq_picker_orders_pinned_and_active_first_and_pin_persists(self) -> None:
+        """选群顺序：手动置顶 → 最近来消息的活跃群 → 其余按 QQ 返回顺序；置顶点击只提交 pinned。"""
+        with sync_playwright() as runner:
+            browser = runner.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
+            context = browser.new_context(viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
+            page = context.new_page()
+            posted = []
+            mode = {"fail_next": False}
+
+            def subscriptions(route):
+                body = json.loads(route.request.post_data or "{}")
+                posted.append(body)
+                if mode["fail_next"]:
+                    route.fulfill(status=200, content_type="application/json",
+                                  body=json.dumps({"ok": False, "applied": False, "error": "磁盘只读"}))
+                    return
+                route.fulfill(status=200, content_type="application/json", body=json.dumps(
+                    {"ok": True, "applied": True, "groups": [], "pinned": body.get("pinned", [])},
+                    ensure_ascii=False))
+
+            self._qq_picker_routes(page)
+            page.route("**/api/subscriptions", subscriptions)
+            order_js = "() => [...document.querySelectorAll('#groups .group-row')].map(e => e.dataset.groupId)"
+            try:
+                self._open_settings(context, page)
+                page.click("#open-group-picker")
+                page.wait_for_selector("#groups .group-row", timeout=20000)
+                self.assertEqual(page.evaluate(order_js), ["105", "104", "102", "103", "101"],
+                                 "应先是置顶群，再是按最近活跃时间倒序的活跃群，最后是其余群（各自保持 QQ 顺序）")
+                self.assertIn("置顶与活跃（3）", page.locator("#groups").inner_text())
+                self.assertEqual(page.locator('#groups .group-row[data-group-id="105"] .pin-badge').count(), 1)
+                self.assertEqual(page.locator('#groups .group-row[data-group-id="104"] .active-badge').count(), 1)
+                self.assertEqual(page.locator('#groups .group-row[data-group-id="103"]').get_attribute("data-pinned"), "false")
+
+                page.evaluate("() => { const d=document.querySelector('#groups details.other-groups'); if (d) d.open = true; }")
+                page.click('#groups .group-pin[data-pin-group="101"]')
+                page.wait_for_function("() => document.querySelector('#groups .group-row').dataset.groupId === '101' && "
+                                       "document.querySelectorAll('#groups .group-row')[1].dataset.groupId === '105'")
+                self.assertEqual(posted, [{"pinned": ["105", "101"]}], "置顶只提交 pinned，不顺手提交未保存的勾选")
+                self.assertEqual(page.evaluate(order_js), ["101", "105", "104", "102", "103"],
+                                 "新置顶的群进置顶区，置顶之间按 QQ 顺序排")
+                self.assertEqual(page.locator('#groups .group-pin[data-pin-group="101"]').inner_text(), "已置顶")
+                self.assertEqual(page.locator('#result').inner_text(), "已置顶，排在最上面。")
+
+                # 失败路径：保存失败要说话，不能让人以为已经置顶成功。
+                mode["fail_next"] = True
+                page.click('#groups .group-pin[data-pin-group="102"]')
+                page.wait_for_function("() => document.getElementById('result').textContent.includes('置顶保存失败')")
+                self.assertIn("磁盘只读", page.locator("#result").inner_text())
+                self.assertEqual(page.locator('#groups .group-pin[data-pin-group="102"]').get_attribute("aria-pressed"), "false")
+                self.assertFalse(page.locator('#groups .group-pin[data-pin-group="102"]').is_disabled())
+                self.assertEqual(page.evaluate(order_js), ["101", "105", "104", "102", "103"], "失败后顺序不能变")
+            finally:
+                safe_close(context)
+                browser.close()
+
+    def test_qq_picker_polling_does_not_reload_group_list(self) -> None:
+        """锁住「群列表一直闪」的根因：5 秒状态轮询期间不得再次请求 /api/engine/groups 或清空列表文案。"""
+        with sync_playwright() as runner:
+            browser = runner.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
+            context = browser.new_context(viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
+            page = context.new_page()
+            calls = {"groups": 0}
+            self._qq_picker_routes(page, calls=calls)
+            try:
+                self._open_settings(context, page)
+                page.click("#open-group-picker")
+                page.wait_for_selector("#groups .group-row", timeout=20000)
+                self.assertEqual(calls["groups"], 1)
+                message = page.locator("#groups-message").inner_text()
+                self.assertIn("已订阅状态已载入", message)
+                first_row = page.locator("#groups .group-row").first.element_handle()
+                # 等过至少一次 5 秒轮询（checkSetup 每 5 秒跑一次）。
+                page.wait_for_timeout(6200)
+                self.assertEqual(calls["groups"], 1, "状态轮询又去重载群列表了，弹窗里的列表会一闪一闪")
+                self.assertEqual(page.locator("#groups-message").inner_text(), message, "列表文案被轮询改写")
+                self.assertEqual(page.locator("#groups .group-row").count(), 5)
+                self.assertFalse(page.locator("#groupbox-controls").is_hidden())
+                self.assertTrue(page.evaluate("(el) => el === document.querySelector('#groups .group-row') && el.isConnected", first_row),
+                                "群行被轮询重建了")
+            finally:
+                safe_close(context)
                 browser.close()
 
     def test_url_token_exchanges_for_cookie_and_reloads(self) -> None:

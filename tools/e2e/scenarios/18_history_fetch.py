@@ -76,8 +76,18 @@ def run(app) -> None:
     app.goto("/")
     _dismiss_wizard(app)
 
-    # 假引擎 已登录 → 群列表出现（两个群都来自替身的 fixture）。
-    app.wait_for("#groupbox", state="visible", timeout=30)
+    # 假引擎 已登录 → QQ 卡显示已连接；点「选择订阅群」打开弹窗后才读取群列表（列表不再摊在设置页里）。
+    app.click("#tab-settings-button")
+    app.wait_for("#tab-settings", state="visible", timeout=10)
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        if "QQ 已连接" in app.text("#status"):
+            break
+        app.settle(0.3)
+    else:
+        raise AssertionError("QQ 状态没变成已连接：" + app.text("#status"))
+    app.click("#open-group-picker")
+    app.wait_for("#group-picker-dialog", state="visible", timeout=10)
     app.wait_for("#groups .group-row", state="visible", timeout=30)
     app.assert_count("#groups .group-row", 2)
 
@@ -91,6 +101,8 @@ def run(app) -> None:
     app.wait_for("#result", state="visible", timeout=10)
     app.assert_text("#result", "订阅已保存并生效")
     app.shot("01-subscribed")
+    app.click("#group-picker-close")
+    app.wait_for("#group-picker-dialog", state="hidden", timeout=10)
 
     # 回溯页：群列表默认勾选当前订阅，全选后开跑。
     app.click("#tab-inbox-button")

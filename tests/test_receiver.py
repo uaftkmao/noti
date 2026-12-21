@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
 import hmac
 import json
@@ -16,7 +17,7 @@ if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
 from noticehub.config import Settings  # noqa: E402
-from noticehub.receiver import OneBotReceiver, flatten_message, parse_onebot_event  # noqa: E402
+from noticehub.receiver import OneBotReceiver, flatten_message, group_last_active, parse_onebot_event  # noqa: E402
 
 JSON = "application/json"
 GROUP = "123456"
@@ -168,6 +169,22 @@ class OneBotReceiverTest(unittest.TestCase):
         self.assertEqual(status, 204)
         self.assertTrue(body["ignored"])
         self.assertEqual(len(self.received), 1)
+
+    def test_handle_payload_records_recent_activity_for_every_group(self) -> None:
+        """活跃排序的数据源：收到的群消息记下时间戳（只留时间，不存内容），白名单外也记。"""
+        before = dt.datetime.now(dt.timezone.utc).timestamp() - 1.0
+        self.receiver.handle_payload(group_event(group_id=123456))
+        self.receiver.handle_payload(group_event(group_id=777, message_id=2048))
+        tracker = getattr(self.settings, "qq_group_activity", {})
+        self.assertIn("123456", tracker)
+        self.assertIn("777", tracker, "白名单外的活跃群也要记，用户可能正想把它加进订阅")
+        self.assertGreaterEqual(tracker["123456"], before)
+        active = group_last_active(self.settings, "777")
+        self.assertTrue(active, "接口要能取到 ISO 时间")
+        self.assertEqual(dt.datetime.fromisoformat(active).timestamp(), tracker["777"])
+        # 非群消息不记活跃。
+        self.receiver.handle_payload({"post_type": "message", "message_type": "private", "message_id": 1})
+        self.assertEqual(set(tracker), {"123456", "777"})
 
     def test_http_server_auth(self) -> None:
         self.receiver.health_provider = self._health

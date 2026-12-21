@@ -34,6 +34,7 @@ from typing import Any
 from . import announce
 from . import community
 from . import qr as qr_encoder
+from .receiver import group_last_active
 from .chaoxing_receiver import ChaoxingAuthError, ChaoxingClient, ChaoxingError, chaoxing_status
 from .dingtalk_receiver import DingTalkLocalReader
 from .wechat_receiver import group_names as wechat_group_names
@@ -3238,15 +3239,18 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
             self._json(200, {"ok": False, "groups": [], "error": result.get("error", "引擎接口没应答")})
             return
         whitelist = self.server.settings.group_whitelist  # type: ignore[attr-defined]
-        groups = [
-            {
-                "group_id": str(group.get("group_id", "")),
+        pinned = set(getattr(self.server.settings, "qq_pinned_groups", ()) or ())
+        groups = []
+        for group in result.get("data") or []:
+            gid = str(group.get("group_id", ""))
+            groups.append({
+                "group_id": gid,
                 "name": str(group.get("group_name", "")),
                 "member_count": group.get("member_count", 0),
-                "selected": str(group.get("group_id", "")) in whitelist,
-            }
-            for group in result.get("data") or []
-        ]
+                "selected": gid in whitelist,
+                "pinned": gid in pinned,
+                "last_active_at": group_last_active(self.server.settings, gid),  # type: ignore[attr-defined]
+            })
         self._json(200, {"ok": True, "groups": groups})
         return
 
@@ -4637,18 +4641,38 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
             self._json(400, {"ok": False, "error": "bad body"}); return
         try:
             payload = json.loads(self.rfile.read(length).decode("utf-8"))
-            groups = [str(x).strip() for x in payload.get("groups", []) if str(x).strip()]
-            aliases = {str(k): str(v) for k, v in (payload.get("aliases") or {}).items() if str(k).strip()}
-        except (ValueError, TypeError, AttributeError):
+            if not isinstance(payload, dict):
+                raise ValueError("payload must be an object")
+        except (ValueError, TypeError, UnicodeDecodeError):
             self._json(400, {"ok": False, "error": "bad json"}); return
         settings = self.server.settings  # type: ignore[attr-defined]
+        has_groups = "groups" in payload
+        has_pinned = "pinned" in payload
+        raw_pinned = payload.get("pinned")
+        pinned: list[str] | None = None
+        if has_pinned:
+            if not isinstance(raw_pinned, list) or any(not isinstance(x, str) or not x.strip() for x in raw_pinned):
+                self._json(400, {"ok": False, "error": "pinned 必须是群号列表"}); return
+            pinned = [x.strip() for x in raw_pinned]
+        if has_groups:
+            try:
+                groups = [str(x).strip() for x in payload.get("groups", []) if str(x).strip()]
+                aliases = {str(k): str(v) for k, v in (payload.get("aliases") or {}).items() if str(k).strip()}
+            except (ValueError, TypeError, AttributeError):
+                self._json(400, {"ok": False, "error": "bad json"}); return
+        else:
+            # 只改置顶时不碰订阅：沿用当前白名单与别名，避免勾选未保存的改动被顺手提交。
+            groups = list(settings.group_whitelist)
+            aliases = dict(settings.group_aliases or {})
         from noticehub.application.subscriptions import save_subscriptions
 
         # 缺键由 update_env_file 追加。全新安装的 .env 可能没有这两行，不能因此失败。
-        result = save_subscriptions(settings, groups, aliases, write=update_env_file)
+        result = save_subscriptions(settings, groups, aliases, write=update_env_file, pinned=pinned)
         if not result.get("ok"):
             self._json(400, {"ok": False, "error": result.get("error") or ".env 写入失败"}); return
-        self._json(200, {"ok": True, "groups": result["groups"], "applied": True}); return
+        self._json(200, {"ok": True, "groups": result["groups"],
+                         "pinned": list(getattr(settings, "qq_pinned_groups", ()) or ()),
+                         "applied": True}); return
 
     # POST /api/update/download
     def _route_post_api_update_download(self, path: str) -> None:  # noqa: N802 - 路由处理

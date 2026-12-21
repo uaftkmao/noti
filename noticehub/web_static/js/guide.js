@@ -8,6 +8,14 @@
 var COLD_KEY = 'nh_coldstart_guide_closed';
 var coldState = {tasks: null, qqOnline: false};
 var engineRunning = false;
+// QQ 订阅群：选群列表收进弹窗（入口在 QQ 卡里），状态轮询只更新登录态。
+var engineOnline = false;
+var groupsLoaded = false;
+var groupsLoading = false;
+var groupsRequestSeq = 0;
+var groupPinned = Object.create(null);
+var groupLastRows = null;
+var groupSaved = Object.create(null);
 // 不再有网页二维码：登录发生在 QQ 客户端窗口里。
 function applyEngineQrState(running) {
   engineRunning = !!running;
@@ -89,6 +97,7 @@ function checkSetup() {
     return r.json().then(function (x) { if (!r.ok) throw Error(x.error || '请求失败'); return x; });
   }).then(function (x) {
     var ok = !!x.online;
+    engineOnline = ok;
     setColdStartQq(ok);
     applyEngineQrState(!!x.running || ok);
     var state = !x.installed ? 'engine_missing'
@@ -98,13 +107,14 @@ function checkSetup() {
     applyQQConnectState(state, x.nickname || x.user_id || '', false);
     var s = document.getElementById('status');
     if (s) s.textContent = ok ? ('QQ 已连接：' + (x.nickname || '在线')) : (x.error || '等待 QQ 登录');
-    var groupbox = document.getElementById('groupbox');
-    if (groupbox) groupbox.hidden = false;
-    var msg = document.getElementById('groups-message');
-    if (msg) msg.textContent = ok ? '正在读取群列表…' : '先登录 QQ 才能读取群列表。';
     var link = document.getElementById('groups-connect-link');
     if (link) link.hidden = ok;
-    if (ok) loadGroups();
+    // 轮询只更新登录状态，不重载群列表：以前每 5 秒重跑一次群列表读取，弹窗里的列表被反复清空重建，看起来一直在闪。
+    if (groupPickerOpen()) {
+      var msg = document.getElementById('groups-message');
+      if (ok && !groupsLoaded && !groupsLoading && msg) msg.textContent = '正在读取群列表…';
+      if (!ok && !groupsLoaded && !groupsLoading && msg) msg.textContent = '先登录 QQ 才能读取群列表。';
+    }
   }).catch(function (e) {
     var s = document.getElementById('status');
     if (s) s.textContent = '连接检查失败：' + (e && e.message || e);
@@ -210,17 +220,182 @@ function startInstallPolling() {
   installPollTimer = window.setInterval(pollInstallStatus, 1000);
 }
 function groupCategoryName(category) { return ({course:'课程通知',activity:'活动通知',market:'交易群',chat:'聊天群',other:'其它'})[category] || '其它'; }
-function addGroupRow(list, group, suggested, selected) { var label=document.createElement('label'); label.className='group-row'; label.dataset.suggested=suggested?'true':'false'; label.dataset.search=(group.name+' '+group.group_id).toLocaleLowerCase(); var input=document.createElement('input'); input.type='checkbox'; input.value=group.group_id; input.checked=selected; input.setAttribute('aria-label','订阅 '+group.name+'，群号 '+group.group_id); label.appendChild(input); var meta=document.createElement('span'); meta.className='group-meta'; meta.appendChild(document.createElement('span')).className='group-name'; meta.lastChild.textContent=group.name+'（'+group.group_id+'）'; meta.appendChild(document.createElement('span')).className='category-badge'; meta.lastChild.textContent=groupCategoryName(group.category); if(suggested){meta.appendChild(document.createElement('span')).className='suggest-badge';meta.lastChild.textContent='建议订阅';} if(group.reason){var reason=document.createElement('span');reason.className='suggest-reason';reason.textContent=group.reason;meta.appendChild(reason);} label.appendChild(meta); list.appendChild(label); }
-function renderGroupFilter() { var input=document.getElementById('group-search'),query=input.value.trim().toLocaleLowerCase(),details=document.querySelector('#groups details.other-groups'); if(details) details.open=!!query; var rows=document.querySelectorAll('#groups .group-row'); rows.forEach(function(row){row.hidden=!!query&&row.dataset.search.indexOf(query)<0;}); document.querySelectorAll('#groups .group-category').forEach(function(section){section.hidden=!section.querySelector('.group-row:not([hidden])');}); if(details) details.hidden=!details.querySelector('.group-row:not([hidden])'); }
+function groupPickerDialog() { return document.getElementById('group-picker-dialog'); }
+function groupPickerOpen() { var dialog = groupPickerDialog(); return !!(dialog && !dialog.hidden); }
+function updateGroupSummary(count) {
+  var summary = document.getElementById('group-entry-summary');
+  if (!summary) return;
+  if (typeof count !== 'number' || !isFinite(count)) { summary.textContent = '还没选择要订阅的群'; return; }
+  summary.textContent = count > 0 ? ('已订阅 ' + count + ' 个群') : '还没选择要订阅的群';
+}
+function refreshGroupSummary() {
+  if (typeof setupApi !== 'function') return;
+  setupApi('/api/settings', {cache: 'no-store'}).then(function (v) {
+    var list = v && (v.group_whitelist || v.groups);
+    if (Array.isArray(list)) updateGroupSummary(list.length);
+  }).catch(function () {});
+}
+function closeGroupPicker() {
+  var dialog = groupPickerDialog();
+  if (!dialog || dialog.hidden) return;
+  dialog.hidden = true;
+  document.body.classList.remove('group-picker-open');
+  var opener = document.getElementById('open-group-picker');
+  if (opener && typeof opener.focus === 'function') opener.focus({preventScroll: true});
+}
+function openGroupPicker() {
+  var dialog = groupPickerDialog();
+  if (!dialog) return;
+  dialog.hidden = false;
+  document.body.classList.add('group-picker-open');
+  var close = document.getElementById('group-picker-close');
+  if (close && typeof close.focus === 'function') close.focus({preventScroll: true});
+  if (engineOnline) loadGroups();
+  else {
+    var msg = document.getElementById('groups-message'), link = document.getElementById('groups-connect-link');
+    if (!groupsLoaded && msg) msg.textContent = '先登录 QQ 才能读取群列表。';
+    if (link) link.hidden = false;
+  }
+}
+window.openGroupPicker = openGroupPicker;
+window.closeGroupPicker = closeGroupPicker;
+function addGroupRow(list, group, suggested, selected) {
+  var row = document.createElement('div');
+  row.className = 'group-row';
+  row.dataset.suggested = suggested ? 'true' : 'false';
+  row.dataset.pinned = group.pinned ? 'true' : 'false';
+  row.dataset.groupId = group.group_id;
+  row.dataset.search = (group.name + ' ' + group.group_id).toLocaleLowerCase();
+  var label = document.createElement('label');
+  label.className = 'group-row-main';
+  var input = document.createElement('input');
+  input.type = 'checkbox'; input.value = group.group_id; input.checked = selected;
+  input.setAttribute('aria-label', '订阅 ' + group.name + '，群号 ' + group.group_id);
+  label.appendChild(input);
+  var meta = document.createElement('span');
+  meta.className = 'group-meta';
+  meta.appendChild(document.createElement('span')).className = 'group-name';
+  meta.lastChild.textContent = group.name + '（' + group.group_id + '）';
+  meta.appendChild(document.createElement('span')).className = 'category-badge';
+  meta.lastChild.textContent = groupCategoryName(group.category);
+  if (group.pinned) { meta.appendChild(document.createElement('span')).className = 'pin-badge'; meta.lastChild.textContent = '置顶'; }
+  if (group.last_active_at) {
+    meta.appendChild(document.createElement('span')).className = 'active-badge';
+    meta.lastChild.textContent = '最近活跃';
+    meta.lastChild.title = '最近收到群消息：' + String(group.last_active_at).replace('T', ' ').slice(0, 16);
+  }
+  if (suggested) { meta.appendChild(document.createElement('span')).className = 'suggest-badge'; meta.lastChild.textContent = '建议订阅'; }
+  if (group.reason) { var reason = document.createElement('span'); reason.className = 'suggest-reason'; reason.textContent = group.reason; meta.appendChild(reason); }
+  label.appendChild(meta);
+  row.appendChild(label);
+  var pin = document.createElement('button');
+  pin.type = 'button';
+  pin.className = 'group-pin';
+  pin.dataset.pinGroup = group.group_id;
+  pin.setAttribute('aria-pressed', group.pinned ? 'true' : 'false');
+  pin.setAttribute('aria-label', (group.pinned ? '取消置顶 ' : '置顶 ') + group.name);
+  pin.title = group.pinned ? '取消置顶' : '置顶这个群，排在列表最前面';
+  pin.textContent = group.pinned ? '已置顶' : '置顶';
+  row.appendChild(pin);
+  list.appendChild(row);
+}
+function renderGroupFilter() {
+  var input = document.getElementById('group-search');
+  if (!input) return;
+  var query = input.value.trim().toLocaleLowerCase();
+  var details = document.querySelector('#groups details.other-groups');
+  if (details) details.open = !!query;
+  document.querySelectorAll('#groups .group-row').forEach(function (row) {
+    row.hidden = !!query && row.dataset.search.indexOf(query) < 0;
+  });
+  document.querySelectorAll('#groups .group-category').forEach(function (section) {
+    section.hidden = !section.querySelector('.group-row:not([hidden])');
+  });
+  if (details) details.hidden = !details.querySelector('.group-row:not([hidden])');
+}
+function groupRowSelected(group) {
+  var saved = groupSaved[group.group_id];
+  return (saved && Object.prototype.hasOwnProperty.call(saved, 'selected')) ? !!saved.selected : !!group.suggested;
+}
+function appendGroupSection(root, label, rows, extraClass) {
+  var section = document.createElement('section');
+  section.className = 'group-category' + (extraClass ? ' ' + extraClass : '');
+  var heading = document.createElement('h3');
+  heading.textContent = label;
+  section.appendChild(heading);
+  var list = document.createElement('div');
+  list.className = 'group-list';
+  rows.forEach(function (g) { addGroupRow(list, g, !!g.suggested, groupRowSelected(g)); });
+  section.appendChild(list);
+  root.appendChild(section);
+}
+// 排序优先级：手动置顶 → 最近来消息的活跃群（按时间倒序）→ 其余按 QQ 返回顺序（QQ 列表越靠前越靠前）。
+function renderGroupList() {
+  var root = document.getElementById('groups');
+  if (!root || !Array.isArray(groupLastRows)) return;
+  var previousOther = root.querySelector('details.other-groups');
+  var otherWasOpen = !!(previousOther && previousOther.open);
+  root.textContent = '';
+  var rows = groupLastRows.map(function (g) {
+    return Object.assign({}, g, {pinned: !!groupPinned[g.group_id]});
+  });
+  function byQq(a, b) { return (a.qqIndex - b.qqIndex) || String(a.group_id).localeCompare(String(b.group_id)); }
+  var pinnedRows = rows.filter(function (g) { return g.pinned; }).sort(byQq);
+  var activeRows = rows.filter(function (g) { return !g.pinned && g.last_active_at; }).sort(function (a, b) {
+    var diff = Date.parse(b.last_active_at) - Date.parse(a.last_active_at);
+    return diff || byQq(a, b);
+  });
+  var hoisted = Object.create(null);
+  pinnedRows.concat(activeRows).forEach(function (g) { hoisted[g.group_id] = true; });
+  if (pinnedRows.length || activeRows.length) {
+    appendGroupSection(root, '置顶与活跃（' + (pinnedRows.length + activeRows.length) + '）', pinnedRows.concat(activeRows), 'priority-groups');
+  }
+  var suggested = rows.filter(function (g) { return g.suggested && !hoisted[g.group_id]; });
+  ['course', 'activity'].forEach(function (category) {
+    var members = suggested.filter(function (g) { return g.category === category; }).sort(byQq);
+    if (!members.length) return;
+    appendGroupSection(root, groupCategoryName(category) + '（' + members.length + '）', members);
+  });
+  var others = rows.filter(function (g) { return !g.suggested && !hoisted[g.group_id]; }).sort(byQq);
+  if (others.length) {
+    var details = document.createElement('details');
+    details.className = 'group-category other-groups';
+    details.open = otherWasOpen;
+    var summary = document.createElement('summary');
+    summary.textContent = '其它 ' + others.length + ' 个群（默认不订阅）';
+    details.appendChild(summary);
+    var list = document.createElement('div');
+    list.className = 'group-list';
+    others.forEach(function (g) { addGroupRow(list, g, false, groupRowSelected(g)); });
+    details.appendChild(list);
+    root.appendChild(details);
+  }
+}
 function loadGroups() {
+  if (groupsLoading) return;
   var message = document.getElementById('groups-message'), controls = document.getElementById('groupbox-controls');
-  message.textContent = '正在读取群列表…'; controls.hidden = true;
-  Promise.all([setupApi('/api/groups/suggest'), setupApi('/api/engine/groups')]).then(function (results) {
+  groupsLoading = true;
+  var seq = ++groupsRequestSeq;
+  // 已有列表时静默刷新：不清空旧行、不藏按钮，避免弹窗里的列表闪一下。
+  if (!groupsLoaded) {
+    if (message) message.textContent = '正在读取群列表…';
+    if (controls) controls.hidden = true;
+  }
+  Promise.all([setupApi('/api/groups/suggest', {cache: 'no-store'}), setupApi('/api/engine/groups', {cache: 'no-store'})]).then(function (results) {
+    if (seq !== groupsRequestSeq) return;
     var suggestion = results[0], persisted = results[1];
     if (!suggestion.ok) throw Error(suggestion.error || '群组建议暂不可用');
     if (!Array.isArray(suggestion.groups) || !persisted.ok || !Array.isArray(persisted.groups)) throw Error('群组数据格式无效');
-    var saved = Object.create(null);
-    persisted.groups.forEach(function (g) { if (g && g.group_id !== undefined && g.group_id !== null) saved[String(g.group_id)] = g; });
+    var saved = Object.create(null), pinned = Object.create(null), order = Object.create(null);
+    persisted.groups.forEach(function (g, index) {
+      if (!g || g.group_id === undefined || g.group_id === null) return;
+      var id = String(g.group_id);
+      saved[id] = g;
+      order[id] = index;
+      if (g.pinned) pinned[id] = true;
+    });
+    groupSaved = saved;
+    groupPinned = pinned;
     var normalized = suggestion.groups.map(function (g) {
       if (!g || g.group_id === undefined || g.group_id === null) throw Error('群组数据缺少群号');
       return { group_id: String(g.group_id), name: String(g.name || g.group_id), category: ['course','activity','market','chat','other'].indexOf(g.category) >= 0 ? g.category : 'other', suggested: g.suggested === true && ['course','activity'].indexOf(g.category) >= 0, reason: String(g.reason || '') };
@@ -229,37 +404,111 @@ function loadGroups() {
     normalized.forEach(function (g) { ids[g.group_id] = true; });
     Object.keys(saved).forEach(function (id) { if (!ids[id]) normalized.push({ group_id: id, name: String(saved[id].name || id), category: 'other', suggested: false, reason: '' }); });
     if (!normalized.length) throw Error('暂未读取到群组，请确认 QQ 已登录后重试。');
-    var root = document.getElementById('groups'); root.textContent = '';
-    var source = document.getElementById('group-source'); source.textContent = ''; source.hidden = false;
-    source.dataset.source = suggestion.source === 'llm' || suggestion.source === 'heuristic' ? suggestion.source : 'unknown';
-    var sourceName = suggestion.source === 'llm' ? 'AI 识别' : suggestion.source === 'heuristic' ? '按关键词识别' : '来源未提供';
-    var strong = document.createElement('strong'); strong.textContent = sourceName; source.appendChild(strong);
-    if (suggestion.error) { var error = document.createElement('span'); error.className = 'group-source-error'; error.textContent = ' ' + String(suggestion.error); source.appendChild(error); }
-    var suggested = normalized.filter(function (g) { return g.suggested; });
-    ['course','activity'].forEach(function (category) {
-      var members = suggested.filter(function (g) { return g.category === category; });
-      if (!members.length) return;
-      var section = document.createElement('section'); section.className = 'group-category';
-      var heading = document.createElement('h3'); heading.textContent = groupCategoryName(category) + '（' + members.length + '）'; section.appendChild(heading);
-      var list = document.createElement('div'); list.className = 'group-list';
-      members.forEach(function (g) { var hasSaved = Object.prototype.hasOwnProperty.call(saved, g.group_id) && Object.prototype.hasOwnProperty.call(saved[g.group_id], 'selected'); addGroupRow(list, g, true, hasSaved ? !!saved[g.group_id].selected : true); });
-      section.appendChild(list); root.appendChild(section);
+    normalized.forEach(function (g) {
+      var s = saved[g.group_id];
+      g.qqIndex = Object.prototype.hasOwnProperty.call(order, g.group_id) ? order[g.group_id] : 999999;
+      g.last_active_at = s && s.last_active_at ? String(s.last_active_at) : '';
     });
-    var others = normalized.filter(function (g) { return !g.suggested; });
-    if (others.length) {
-      var details = document.createElement('details'); details.className = 'group-category other-groups';
-      var summary = document.createElement('summary'); summary.textContent = '其它 ' + others.length + ' 个群（默认不订阅）'; details.appendChild(summary);
-      var list2 = document.createElement('div'); list2.className = 'group-list';
-      others.forEach(function (g) { var hasSaved = Object.prototype.hasOwnProperty.call(saved, g.group_id) && Object.prototype.hasOwnProperty.call(saved[g.group_id], 'selected'); addGroupRow(list2, g, false, hasSaved && !!saved[g.group_id].selected); });
-      details.appendChild(list2); root.appendChild(details);
+    groupLastRows = normalized;
+    var source = document.getElementById('group-source');
+    if (source) {
+      source.textContent = ''; source.hidden = false;
+      source.dataset.source = suggestion.source === 'llm' || suggestion.source === 'heuristic' ? suggestion.source : 'unknown';
+      var sourceName = suggestion.source === 'llm' ? 'AI 识别' : suggestion.source === 'heuristic' ? '按关键词识别' : '来源未提供';
+      var strong = document.createElement('strong'); strong.textContent = sourceName; source.appendChild(strong);
+      if (suggestion.error) { var error = document.createElement('span'); error.className = 'group-source-error'; error.textContent = ' ' + String(suggestion.error); source.appendChild(error); }
     }
-    controls.hidden = false; document.getElementById('groupbox').hidden = false; renderGroupFilter();
-    message.textContent = normalized.length ? '群组 ' + normalized.length + ' 个；已订阅状态已载入。' : '没有读取到群组。先确认 QQ 已登录，再重试。';
+    renderGroupList(); renderGroupFilter();
+    if (controls) controls.hidden = false;
+    groupsLoaded = true;
+    var selectedCount = normalized.filter(groupRowSelected).length;
+    updateGroupSummary(selectedCount);
+    if (message) message.textContent = '群组 ' + normalized.length + ' 个；已订阅状态已载入。';
   }).catch(function (e) {
-    message.textContent = '群列表读取失败：' + e.message;
-    document.getElementById('groups-connect-link').hidden = false;
-    controls.hidden = false;
+    if (seq !== groupsRequestSeq) return;
+    if (message) message.textContent = '群列表读取失败：' + e.message;
+    var link = document.getElementById('groups-connect-link');
+    if (link) link.hidden = false;
+    if (controls) controls.hidden = false;
+  }).then(function () { if (seq === groupsRequestSeq) groupsLoading = false; });
+}
+function saveGroupSelection() {
+  var save = document.getElementById('save');
+  if (!save || save.disabled) return;
+  var groups = [].slice.call(document.querySelectorAll('#groups input:checked')).map(function (input) { return input.value; });
+  if (!groups.length && !window.confirm('未选择任何群，将清空所有订阅。确认继续？')) return;
+  save.disabled = true;
+  var result = document.getElementById('result');
+  if (result) result.textContent = '正在保存…';
+  setupApi('/api/subscriptions', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({groups: groups})}).then(function (payload) {
+    if (!payload || !payload.applied) throw Error((payload && payload.error) || '服务端未保存订阅');
+    if (result) result.textContent = '订阅已保存并生效';
+    updateGroupSummary(groups.length);
+    var next = Object.create(null);
+    (groupLastRows || []).forEach(function (g) { next[g.group_id] = {selected: groups.indexOf(g.group_id) >= 0, name: g.name}; });
+    groupSaved = next;
+    if (Array.isArray(payload.pinned)) {
+      var pinned = Object.create(null);
+      payload.pinned.forEach(function (id) { pinned[String(id)] = true; });
+      groupPinned = pinned;
+    }
+  }).catch(function (error) {
+    if (result) result.textContent = '保存失败：' + ((error && error.message) || error);
+  }).then(function () { save.disabled = false; });
+}
+function onGroupPinClick(event) {
+  var pin = event.target && event.target.closest ? event.target.closest('.group-pin') : null;
+  if (!pin || pin.disabled) return;
+  event.preventDefault();
+  var id = pin.getAttribute('data-pin-group');
+  if (!id) return;
+  var next = Object.keys(groupPinned).filter(function (key) { return key !== id; });
+  if (!groupPinned[id]) next.push(id);
+  pin.disabled = true;
+  var result = document.getElementById('result');
+  setupApi('/api/subscriptions', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({pinned: next})}).then(function (payload) {
+    if (!payload || !payload.applied) throw Error((payload && payload.error) || '服务端没有保存置顶');
+    var savedList = Array.isArray(payload.pinned) ? payload.pinned : next;
+    var pinned = Object.create(null);
+    savedList.forEach(function (item) { pinned[String(item)] = true; });
+    groupPinned = pinned;
+    renderGroupList(); renderGroupFilter();
+    if (result) result.textContent = pinned[id] ? '已置顶，排在最上面。' : '已取消置顶。';
+    var moved = [].slice.call(document.querySelectorAll('#groups .group-pin')).filter(function (button) { return button.getAttribute('data-pin-group') === id; })[0];
+    if (moved && typeof moved.focus === 'function') moved.focus({preventScroll: true});
+  }).catch(function (error) {
+    pin.disabled = false;
+    if (result) result.textContent = '置顶保存失败：' + ((error && error.message) || error);
   });
+}
+function initGroupPicker() {
+  var dialog = groupPickerDialog();
+  if (!dialog) return;
+  var opener = document.getElementById('open-group-picker');
+  if (opener) opener.onclick = openGroupPicker;
+  var close = document.getElementById('group-picker-close');
+  if (close) close.onclick = closeGroupPicker;
+  dialog.addEventListener('click', function (event) { if (event.target === dialog) closeGroupPicker(); });
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' && groupPickerOpen()) { event.preventDefault(); closeGroupPicker(); }
+  });
+  var link = document.getElementById('groups-connect-link');
+  if (link) link.onclick = function (event) { event.preventDefault(); closeGroupPicker(); if (typeof pointToConnect === 'function') pointToConnect(); };
+  var search = document.getElementById('group-search');
+  if (search) {
+    search.addEventListener('input', function (event) { if (!event.isComposing) renderGroupFilter(); });
+    search.addEventListener('compositionend', renderGroupFilter);
+  }
+  var retry = document.getElementById('retry-groups');
+  if (retry) retry.onclick = loadGroups;
+  var selectSuggested = document.getElementById('select-suggested');
+  if (selectSuggested) selectSuggested.onclick = function () { document.querySelectorAll('#groups .group-row[data-suggested="true"] input').forEach(function (input) { input.checked = true; }); };
+  var clear = document.getElementById('clear-groups');
+  if (clear) clear.onclick = function () { document.querySelectorAll('#groups input[type="checkbox"]').forEach(function (input) { input.checked = false; }); };
+  var save = document.getElementById('save');
+  if (save) save.onclick = saveGroupSelection;
+  var root = document.getElementById('groups');
+  if (root) root.addEventListener('click', onGroupPinClick);
 }
 function runAutoSetup() {
   var button = document.getElementById('auto-setup'), steps = document.getElementById('steps');
@@ -407,7 +656,7 @@ function renderJourney(status){
   if(journeyPaused||journeyDismissed()){box.hidden=true; return;}
   // 别的全屏对话框正开着就先不画：升级引导页、首装向导、欢迎框都自带遮罩，叠在一起按钮会被挡住。
   function overlayAhead(id){var el=document.getElementById(id); return !!(el&&!el.hidden);}
-  if(overlayAhead('update-guide')||overlayAhead('platform-setup-wizard')||overlayAhead('onboarding')){box.hidden=true; return;}
+  if(overlayAhead('update-guide')||overlayAhead('platform-setup-wizard')||overlayAhead('onboarding')||overlayAhead('group-picker-dialog')){box.hidden=true; return;}
   var reachable=!!(status&&status.ok);
   var steps=[
     {label:'启动引擎',hint:'让引擎接管群消息',done:reachable&&(!!status.hosting_active||!!status.engine_running)},
@@ -436,7 +685,7 @@ function renderJourney(status){
   var texts=[
     '在「设置 → 托管设置」里点「开始托管」启动引擎；你自己的 QQ 不会被关掉。',
     '到「设置 → QQ 接入」点「打开 QQ」，在 QQ 窗口里登录；登录后群务台会自动接入。',
-    '在「设置 → QQ 订阅群」里勾选要变成待办的群，然后点「保存订阅」。',
+    '在「设置 → QQ 接入」里点「选择订阅群」，勾选要变成待办的群，再点「保存订阅」。',
     '在「设置 → iPhone 日历订阅」里选一个地址，用手机相机扫二维码，或复制链接到手机日历订阅。'
   ];
   var labels=['去开启托管','去登录 QQ','去选群','去订阅'];
@@ -449,11 +698,13 @@ function initJourney(){
   var action=document.getElementById('journey-action'), dismiss=document.getElementById('journey-dismiss'), pill=document.getElementById('host-state'), quick=document.getElementById('host-quick');
   if(action){
     action.onclick=function(){
-      var targets=[['hosting-status','host-quick'],['qq','qq-login-guide'],['groups','groupbox'],['calendar','sync-url']];
-      var target=targets[Number(action.dataset.step)];
+      var step=Number(action.dataset.step);
+      var targets=[['hosting-status','host-quick'],['qq','qq-login-guide'],['qq','open-group-picker'],['calendar','sync-url']];
+      var target=targets[step];
       journeyPaused=true;
       var box=document.getElementById('journey'); if(box)box.hidden=true;
-      if(!target||!window.nhOpenSetting(target[0],target[1]))showFeedback('此设置项尚未就绪，请检查 QQ 登录状态后重试。','error');
+      if(!target||!window.nhOpenSetting(target[0],target[1])){showFeedback('此设置项尚未就绪，请检查 QQ 登录状态后重试。','error');return;}
+      if(step===2&&typeof openGroupPicker==='function')openGroupPicker();
     };
   }
   if(dismiss)dismiss.onclick=function(){try{localStorage.setItem('qq_digest_journey_hidden','1');}catch(error){} var box=document.getElementById('journey'); if(box)box.hidden=true;};

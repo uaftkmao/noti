@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
 import hmac
 import json
@@ -23,6 +24,41 @@ from .attachments import attachment_from_notice, attachments_from_message
 LOGGER = logging.getLogger(__name__)
 
 MAX_BODY_BYTES = 4 * 1024 * 1024
+_ACTIVITY_LIMIT = 500
+
+
+def note_group_activity(settings: Settings, group_id: Any, at: dt.datetime | None = None) -> None:
+    """记下某个群最近一次来消息的时刻（只留时间戳，不留内容），选群时活跃群排前面。"""
+    key = str(group_id or "").strip()
+    if not key:
+        return
+    try:
+        stamp = float((at if at is not None else now_local()).timestamp())
+    except (AttributeError, TypeError, ValueError, OSError, OverflowError):
+        return
+    tracker = getattr(settings, "qq_group_activity", None)
+    if not isinstance(tracker, dict):
+        tracker = {}
+        setattr(settings, "qq_group_activity", tracker)
+    tracker[key] = stamp
+    if len(tracker) > _ACTIVITY_LIMIT:
+        for stale in sorted(tracker, key=lambda item: tracker.get(item, 0.0))[: len(tracker) - _ACTIVITY_LIMIT]:
+            tracker.pop(stale, None)
+
+
+def group_last_active(settings: Settings, group_id: Any) -> str:
+    """该群最近一次来消息的本地时间（ISO 字符串）；没有记录返回空串。"""
+    tracker = getattr(settings, "qq_group_activity", None)
+    if not isinstance(tracker, dict):
+        return ""
+    stamp = tracker.get(str(group_id or "").strip())
+    if not isinstance(stamp, (int, float)) or stamp <= 0:
+        return ""
+    try:
+        return dt.datetime.fromtimestamp(float(stamp)).astimezone().isoformat(timespec="seconds")
+    except (OverflowError, OSError, ValueError):
+        return ""
+
 
 def parse_onebot_event(payload: Any, settings: Settings) -> dict[str, Any] | None:
     """把 OneBot v11 群消息事件转成统一的消息记录；非群消息返回 None。"""
@@ -187,6 +223,8 @@ class OneBotReceiver:
         if event is None:
             self.rejected += int(not queued)
             return 204, {"ok": True, "ignored": not queued, "attachments": queued}
+        # 白名单外也要记：用户可能正想把一个活跃的群加进订阅。
+        note_group_activity(self.settings, event.group_id)
         if not self.settings.accepts_group(event.group_id):
             self.rejected += 1
             self.logger.info("忽略白名单外的群：%s", event.group_id)
