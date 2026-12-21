@@ -99,7 +99,7 @@ def start_fakes(
         handle = start_fake(name, **options)
         env.update(handle.env or {})
         if name == "onebot" and onebot_port:
-            # 打开接收器；token 同时是 NapCat API token（config.py:348 回落），替身与实例才对得上。
+            # 打开接收器；token 同时是引擎 API token（留空时回落 OneBot token），替身与实例才对得上。
             env.update({
                 "QQ_DIGEST_ONEBOT_ENABLED": "1",
                 "QQ_DIGEST_ONEBOT_HOST": "127.0.0.1",

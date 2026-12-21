@@ -22,7 +22,7 @@ from .application import ingest, schedule
 from .application.attachments import AttachmentWorker
 from .attachments import cleanup_files
 from .bot import BotRunner
-from .catchup import NapCatClient, backfill
+from .catchup import OneBotClient, backfill
 from .chaoxing_receiver import ChaoxingReader
 from .config import Settings, ensure_dirs
 from .dingtalk_receiver import DingTalkLocalReader
@@ -181,7 +181,7 @@ class DigestService:
                 self.settings,
                 self.on_message,
                 logger=self.logger,
-                napcat_call=self._napcat_call,
+                onebot_call=self._onebot_call,
             )
         return self._attachment_worker
 
@@ -238,13 +238,13 @@ class DigestService:
             self.logger.exception("附件入队失败")
             return False
 
-    def _napcat_call(self, action: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
-        return self._napcat_client().call(action, dict(payload or {}))
+    def _onebot_call(self, action: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self._onebot_client().call(action, dict(payload or {}))
 
-    def _napcat_client(self) -> NapCatClient:
-        return NapCatClient(
-            self.settings.napcat_api_url,
-            self.settings.napcat_api_token,
+    def _onebot_client(self) -> OneBotClient:
+        return OneBotClient(
+            self.settings.snowluma_api_url,
+            self.settings.snowluma_api_token,
             self.settings.http_timeout,
         )
 
@@ -339,7 +339,7 @@ class DigestService:
 
     def _start_official_bot(self) -> None:
         if not self.settings.official_bot_enabled:
-            self.logger.info("官方 QQ 机器人已禁用，仅使用 OneBot/NapCat。")
+            self.logger.info("官方 QQ 机器人已禁用，仅使用 OneBot 引擎。")
             return
         if not (self.settings.appid and self.settings.secret):
             self.logger.error("缺少 AppID/AppSecret，官方机器人未启动。")
@@ -1138,7 +1138,7 @@ class DigestService:
     def _engine_ready(self) -> tuple[bool, str]:
         """引擎可达且 QQ 已登录。问不到一律当没就绪，绝不据此计失败。"""
         try:
-            client = self._napcat_client()
+            client = self._onebot_client()
             response = client.call("get_status", {})
             data = response.get("data") if isinstance(response, dict) else None
             if isinstance(data, dict) and bool(data.get("online")):

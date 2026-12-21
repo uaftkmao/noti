@@ -41,11 +41,10 @@ BASELINE_GET = (
     '/api/lab/search',
     '/api/lab/status',
     '/api/meta',
-    '/api/napcat/doctor',
-    '/api/napcat/groups',
-    '/api/napcat/install/status',
-    '/api/napcat/qrcode',
-    '/api/napcat/status',
+    '/api/engine/doctor',
+    '/api/engine/groups',
+    '/api/engine/install/status',
+    '/api/engine/status',
     '/api/notices',
     '/api/onboarding',
     '/api/onboarding/next',
@@ -100,11 +99,11 @@ BASELINE_POST = (
     '/api/lab/events',
     '/api/lab/rules',
     '/api/lab/rules/test',
-    '/api/napcat/autosetup',
-    '/api/napcat/connect',
-    '/api/napcat/install',
-    '/api/napcat/launch',
-    '/api/napcat/restart',
+    '/api/engine/install',
+    '/api/engine/launch',
+    '/api/engine/open-qq',
+    '/api/engine/restart',
+    '/api/engine/stop',
     '/api/onboarding/accept',
     '/api/onboarding/run',
     '/api/pair/approve',
@@ -211,11 +210,11 @@ class RoutesTableTests(unittest.TestCase):
         self.assertEqual(_labels("GET") - set(BASELINE_GET), set())
 
     def test_counts(self) -> None:
-        self.assertEqual(len(routes.GET_ROUTES), 67)  # + 企业微信状态/人设/知识库/记忆/回调
+        self.assertEqual(len(routes.GET_ROUTES), 66)  # + 企业微信状态/人设/知识库/记忆/回调
         self.assertEqual(len(routes.POST_ROUTES), 51)  # + 企业微信配置/知识库/聊天/回调
         self.assertEqual(len(routes.GET_PATTERN_ROUTES), 1)   # /js/*
         self.assertEqual(len(routes.POST_PATTERN_ROUTES), 1)  # /api/tasks/<id>
-        self.assertEqual(len(_labels("GET")), 68)  # 67 + /js/* 前缀
+        self.assertEqual(len(_labels("GET")), 67)  # 67 + /js/* 前缀
         self.assertEqual(len(_labels("POST")), 52)  # 51 + /api/tasks/<id>，另含基线漏登的 wechat/scan
 
     def test_every_registered_handler_exists(self) -> None:
@@ -227,7 +226,7 @@ class RoutesTableTests(unittest.TestCase):
             *((p, h, pub, lab) for p, h, pub, lab in routes.POST_PATTERN_ROUTES),
         ):
             handlers.add(handler)
-        self.assertEqual(len(handlers), 114, "112 个普通 handler + 2 个前缀 handler")
+        self.assertEqual(len(handlers), 113, "111 个普通 handler + 2 个前缀 handler")
         for name in handlers:
             _handler_node(name)
 

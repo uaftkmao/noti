@@ -755,15 +755,17 @@ def mark_pending(
         # 唯一临时名：并发/重复调用不会互踩同一个 pending.json.tmp。
         temporary = updates / f"{PENDING_UPDATE}.{os.getpid()}-{threading.get_ident()}.tmp"
         temporary.write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
-        # Windows 上目标文件可能被托盘短暂占用，replace 失败重试几次。
-        for attempt in range(5):
+        # Windows 上目标文件可能被托盘/杀毒短暂占用，replace 失败按退避重试。
+        delays = (0.0, 0.01, 0.02, 0.05, 0.1, 0.2, 0.3, 0.5)
+        for attempt, delay in enumerate(delays):
+            if delay:
+                time.sleep(delay)
             try:
                 temporary.replace(destination)
                 break
             except PermissionError:
-                if attempt == 4:
+                if attempt == len(delays) - 1:
                     raise
-                time.sleep(0.01)
         outcome["ok"] = True
     except (OSError, ValueError, TypeError) as error:
         outcome["error"] = "写入待安装更新失败：%s" % error
@@ -949,12 +951,12 @@ def _script_text(
         "else { Write-UpdateLog '目标进程已自然退出，再等 2 秒让文件句柄释放' }", 
         "Start-Sleep -Seconds 2",
         "",
-        "# 结束两类进程：本安装目录下的（按可执行路径前缀），以及本安装自己的 NapCat/QQ",
+        "# 结束本安装目录下的进程（按可执行路径前缀），以及本安装自己的引擎进程",
         "# （按镜像名 + 本安装数据目录匹配）。只按镜像名 taskkill 会杀掉同机别人的实例",
         "# （见 04-task-B-mediums.md B-10），所以名字必须再叠一层「属于本安装」的范围。",
         "$prefix = $root.TrimEnd('\\') + '\\'",
         "$dataPrefix = $data.TrimEnd('\\') + '\\'",
-        "$names = @('qq.exe', 'napcatwinbootmain.exe', 'napcat.exe')",
+        "$names = @('node.exe')",
         "Write-UpdateLog ('结束本安装相关进程（目录 {0}*，名称 {1}）' -f $prefix, ($names -join '/'))",
         "try {",
         "    Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |",
@@ -993,7 +995,7 @@ def _script_text(
         "$hashOk = ($expectedHash -ne '' -and $actualHash -eq $expectedHash)",
         "if (-not $hashOk) { Write-UpdateLog ('更新包哈希不符，拒绝解压：期望 {0}，实际 {1}' -f $expectedHash, $actualHash) }",
         "",
-        "# 解压前先探测目标文件有没有被占用（典型：VCRUNTIME140.dll 被 NapCat 子进程锁住）。",
+        "# 解压前先探测目标文件有没有被占用（典型：VCRUNTIME140.dll 被引擎进程锁住）。",
         "# Expand-Archive -Force 是边解边覆盖，中途撞上占用就留下半新半旧的装机；",
         "# 这里宁可一个文件都不动，也不要装一半。",
         "$expanded = $false",
@@ -1408,10 +1410,10 @@ def _rollback_script_text(
         "Start-Sleep -Seconds 2",
         "",
         "# 进程兜底：只认「属于本安装」的进程 —— 可执行路径在安装目录下，",
-        "# 或镜像名是 QQ/NapCat 且可执行路径/命令行带本安装数据目录。绝不按进程名整机架杀。",
+        "# 或镜像名是 node 且可执行路径/命令行带本安装数据目录。绝不按进程名整机架杀，更不碰用户的 QQ。",
         "$prefix = $root.TrimEnd('\\') + '\\'",
         "$dataPrefix = $data.TrimEnd('\\') + '\\'",
-        "$names = @('qq.exe', 'napcatwinbootmain.exe', 'napcat.exe')",
+        "$names = @('node.exe')",
         "Write-UpdateLog ('结束本安装相关进程（目录 {0}*，名称 {1}）' -f $prefix, ($names -join '/'))",
         "try {",
         "    Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |",

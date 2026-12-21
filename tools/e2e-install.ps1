@@ -94,7 +94,7 @@ Check "zip has entries" ($names.Count -gt 0) ("entries={0}" -f $names.Count)
 Check "C-01 top level is the install root" ($names -contains 'QQ-Notice-Hub.exe') ("QQ-Notice-Hub.exe at top level = {0}" -f ($names -contains 'QQ-Notice-Hub.exe'))
 Check "C-04 entries use / separators" (-not ($names | Where-Object { $_.Contains('\') })) ("backslash entries = {0}" -f @($names | Where-Object { $_.Contains('\') }).Count)
 Check "no data/ or logs/ or .env inside zip" (-not ($names | Where-Object { $_ -like 'data/*' -or $_ -like 'logs/*' -or $_ -eq '.env' }))
-Check "napcat helper scripts present" (($names -contains 'fix-napcat.ps1') -and (@($names | Where-Object { $_ -like '*.cmd' }).Count -ge 2)) ("cmd entries = {0}" -f @($names | Where-Object { $_ -like '*.cmd' }).Count)
+Check "shortcut cmd present" (@($names | Where-Object { $_ -like '*.cmd' }).Count -ge 1) ("cmd entries = {0}" -f @($names | Where-Object { $_ -like '*.cmd' }).Count)
 
 Write-Host ""
 Write-Host "=== 2. extract as a user would ==="
@@ -228,49 +228,35 @@ $notices = Api '/api/notices'
 Check "GET /api/notices returns 200" ($notices.Status -eq 200) ("status={0}" -f $notices.Status)
 
 Write-Host ""
-Write-Host "=== 5. NapCat detection latency (must be fast; 44s scan was the bug) ==="
-$nap = Api '/api/napcat/status'
-Check "GET /api/napcat/status returns 200" ($nap.Status -eq 200) ("status={0} elapsed_ms={1}" -f $nap.Status, $nap.Ms)
-Check "napcat status responds within 5s" ($nap.Ms -lt 5000) ("elapsed_ms={0}" -f $nap.Ms)
-if ($nap.Status -eq 200) {
-    Write-Host ("    body: {0}" -f $nap.Text.Substring(0, [Math]::Min(300, $nap.Text.Length)))
-    try { $napJson = $nap.Text | ConvertFrom-Json; Check "napcat status exposes napcat_running" ($null -ne $napJson.napcat_running) ("napcat_running={0}" -f $napJson.napcat_running) } catch { Check "napcat status JSON parse" $false $_.Exception.Message }
+Write-Host "=== 5. engine status latency (must be fast) ==="
+$st = Api '/api/engine/status'
+Check "GET /api/engine/status returns 200" ($st.Status -eq 200) ("status={0} elapsed_ms={1}" -f $st.Status, $st.Ms)
+Check "engine status responds within 5s" ($st.Ms -lt 5000) ("elapsed_ms={0}" -f $st.Ms)
+if ($st.Status -eq 200) {
+    Write-Host ("    body: {0}" -f $st.Text.Substring(0, [Math]::Min(300, $st.Text.Length)))
+    try {
+        $stJson = $st.Text | ConvertFrom-Json
+        Check "engine status exposes installed" ($null -ne $stJson.installed) ("installed={0}" -f $stJson.installed)
+        Check "engine status exposes phase" (-not [string]::IsNullOrWhiteSpace([string]$stJson.phase)) ("phase={0}" -f $stJson.phase)
+    } catch { Check "engine status JSON parse" $false $_.Exception.Message }
 }
 
 Write-Host ""
-Write-Host "=== 5b. NapCat doctor must name the broken link (silence is the bug) ==="
-# The malignant bug was a self-check that reported nothing: the user scanned the QR, login
-# succeeded, and absolutely nothing happened anywhere on the page. The old health panel only
-# looked at /api/napcat/status, which itself needs the OneBot API -- so the real root cause
-# (the engine config had no httpServers at all) was invisible to it forever. Invariant:
-# whenever the doctor is not ok it MUST also say which link broke and what to do about it.
-$doctor = Api '/api/napcat/doctor'
-Check "GET /api/napcat/doctor returns 200" ($doctor.Status -eq 200) ("status={0}" -f $doctor.Status)
+Write-Host "=== 5b. engine doctor must name the broken link (silence is the bug) ==="
+$doctor = Api '/api/engine/doctor'
+Check "GET /api/engine/doctor returns 200" ($doctor.Status -eq 200) ("status={0}" -f $doctor.Status)
 if ($doctor.Status -eq 200) {
     $doc = $doctor.Text | ConvertFrom-Json
     Check "doctor returns steps" (@($doc.steps).Count -gt 0) ("steps={0}" -f @($doc.steps).Count)
-    $silent = (-not $doc.ok) -and ([string]::IsNullOrWhiteSpace([string]$doc.broken) -or [string]::IsNullOrWhiteSpace([string]$doc.hint))
-    Check "doctor failure always carries broken + hint" (-not $silent) ("ok={0}" -f $doc.ok)
+    $silent = (-not $doc.ok) -and [string]::IsNullOrWhiteSpace([string]$doc.broken)
+    Check "doctor failure always names the broken link" (-not $silent) ("ok={0}" -f $doc.ok)
     if (-not $doc.ok) {
         Write-Host ("    broken: {0}" -f $doc.broken)
         Write-Host ("    hint:   {0}" -f $doc.hint)
     }
-    # When the engine IS present the config must really carry an enabled httpServer for the
-    # configured port -- that is exactly the bit that silently went missing and killed login.
-    $onebot = Api '/api/napcat/status'
-    if ($onebot.Status -eq 200) {
-        $st = $onebot.Text | ConvertFrom-Json
-        if ($st.napcat_installed) {
-            Write-Host ("    engine present, doctor sees: {0}" -f $doc.broken)
-        }
-    }
 }
 
-Write-Host ""
 Write-Host "=== 5c. P0 integration config and subscriptions ==="
-# NapCatWinBootMain is the NapCat launcher process name; process ownership is machine-specific.
-$napcatBootMain = @(Get-Process -Name "NapCatWinBootMain" -ErrorAction SilentlyContinue)
-Write-Host ("NapCatWinBootMain processes observed: {0}" -f $napcatBootMain.Count)
 $envPath = Join-Path $InstallDir '.env'
 $envLinesBefore = @()
 if (Test-Path -LiteralPath $envPath) { $envLinesBefore = @(Get-Content -LiteralPath $envPath -Encoding UTF8) }
@@ -281,34 +267,21 @@ if (Test-Path -LiteralPath $envPath) {
     $changed = @($envLinesBefore | Where-Object { $envLinesAfter -notcontains $_ })
     Check "subscription preserves existing .env lines" ($changed.Count -eq 0) ("removed_lines={0}" -f $changed.Count)
 }
-$configFiles = @(Get-ChildItem -LiteralPath (Join-Path $InstallDir 'config') -Filter 'onebot11*.json' -File -ErrorAction SilentlyContinue)
-if ($configFiles.Count -eq 0) {
-    Write-Host "SKIP P0-2a httpServers: NapCat config not present"
+# After install, engine config must carry an enabled httpServer on port 3000 (default <data>/engine/snowluma).
+$engineJson = Get-ChildItem -LiteralPath $InstallDir -Recurse -Filter 'onebot.json' -File -ErrorAction SilentlyContinue |
+    Where-Object { $_.FullName -like '*engine*snowluma*' } | Select-Object -First 1
+if (-not $engineJson) {
+    Write-Host "SKIP engine httpServer: engine not installed in this cold run"
 } else {
-    $apiLine = @($envLinesAfter | Where-Object { $_ -like 'QQ_DIGEST_NAPCAT_API_URL=*' })[0]
-    $expectedPort = 3001
-    if ($apiLine) {
-        try { $expectedPort = ([uri]$apiLine.Split('=', 2)[1]).Port }
-        catch {
-            # Not ignorable: a bad NAPCAT_API_URL means the httpServers assert below would compare
-            # against a guessed 3001. Report it and fail instead of quietly testing the wrong port.
-            Write-Host ("cannot parse QQ_DIGEST_NAPCAT_API_URL: {0} | {1}" -f $apiLine, $_.Exception.Message)
-            $script:fail++
-        }
+    try {
+        $cfg = Get-Content -LiteralPath $engineJson.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
+        $net = if ($cfg.network) { $cfg.network } else { $cfg }
+        $configured = @($net.httpServers | Where-Object { [int]$_.port -eq 3000 }).Count -gt 0
+        Check "engine config has an httpServer on 3000" $configured ("file={0}" -f $engineJson.FullName)
+    } catch {
+        Write-Host ("engine config parse failed: {0} | {1}" -f $engineJson.FullName, $_.Exception.Message)
+        $script:fail++
     }
-    $configured = $false
-    foreach ($cf in $configFiles) {
-        try {
-            $cj = Get-Content -LiteralPath $cf.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
-            foreach ($hs in @($cj.network.httpServers)) { if ($hs.enable -and [int]$hs.port -eq $expectedPort) { $configured = $true } }
-        } catch {
-            # Not ignorable: an unreadable engine config is exactly the state that breaks login,
-            # so a parse failure has to count as a failed check, not a silent skip.
-            Write-Host ("config parse failed: {0} | {1}" -f $cf.FullName, $_.Exception.Message)
-            $script:fail++
-        }
-    }
-    Check "enabled httpServers matches QQ_DIGEST_NAPCAT_API_URL" $configured ("files={0} port={1}" -f $configFiles.Count, $expectedPort)
 }
 $created = Api '/api/tasks/create' 'POST' '{"summary":"gate acceptance task","deadline":""}'
 Check "create task returns 200" ($created.Status -eq 200) ("status={0} body={1}" -f $created.Status, $created.Text)

@@ -13,7 +13,7 @@
 | `NOTICEHUB_QUIET_GROUPS` | 空 | 低优先级群：不触发紧急推送，普通讨论不进摘要 |
 | `NOTICEHUB_IMMEDIATE_GROUPS` | 空 | 即时处理群：不等合并窗口，下一轮直接处理，适合测试群 |
 | `NOTICEHUB_PUSH_OPENIDS` | 空 | 官方 QQ 机器人的推送目标 openid |
-| `NOTICEHUB_OFFICIAL_BOT_ENABLED` | `0` | 是否启用官方 QQ 机器人。主链路走 NapCat，保持 0 |
+| `NOTICEHUB_OFFICIAL_BOT_ENABLED` | `0` | 是否启用官方 QQ 机器人。主链路走 SnowLuma 引擎，保持 0 |
 | `QQ_BOT_APPID` / `QQ_BOT_SECRET` / `QQ_BOT_SANDBOX` | 空 / `1` | 官方机器人凭据，沙箱填 1 |
 
 ## AI 摘要
@@ -68,7 +68,7 @@
 | `NOTICEHUB_RETENTION_DAYS` | `30` | 数据保留天数 |
 | `NOTICEHUB_DEDUPE_HOURS` | `6` | 多少小时内推过的同一条不再重复推，0 = 关闭 |
 
-## QQ / NapCat 接入
+## QQ / SnowLuma 引擎接入
 
 建议让 agent 来装：把这一段发给它，或者让它直接接手这台电脑。
 
@@ -76,11 +76,14 @@
 | --- | --- | --- |
 | `NOTICEHUB_ONEBOT_ENABLED` | `1` | 是否接收 OneBot v11 上报 |
 | `NOTICEHUB_ONEBOT_HOST` / `PORT` | `127.0.0.1` / `8765` | 上报监听地址 |
-| `NOTICEHUB_ONEBOT_TOKEN` | 空 | 要和 NapCat 的 OneBot 配置一致 |
-| `NOTICEHUB_NAPCAT_API_URL` | `http://127.0.0.1:3001` | NapCat HTTP API，补采历史消息用 |
-| `NOTICEHUB_NAPCAT_API_TOKEN` | 空 | 留空自动复用 OneBot token |
-| `NOTICEHUB_NAPCAT_QR_PATH` | 空 | 二维码文件路径，留空用 `<数据目录>/qrcode.png` |
-| `NOTICEHUB_HTTP_TIMEOUT` | `15` | 调 NapCat 的超时秒数 |
+| `NOTICEHUB_ONEBOT_TOKEN` | 空 | 要和引擎的 OneBot 配置一致（安装引擎时自动写入） |
+| `NOTICEHUB_SNOWLUMA_API_URL` | `http://127.0.0.1:3000` | 引擎 OneBot API，补采历史消息与群列表用 |
+| `NOTICEHUB_SNOWLUMA_API_TOKEN` | 空 | 留空自动复用 OneBot token |
+| `NOTICEHUB_SNOWLUMA_WEBUI_PORT` | `5099` | 引擎 WebUI 端口，只用于判活 |
+| `NOTICEHUB_SNOWLUMA_HOME` | 空 | 引擎安装目录，留空用 `<数据目录>/engine/snowluma` |
+| `NOTICEHUB_SNOWLUMA_PACKAGE` | 空 | 本地引擎 zip；为空时用内置包或下载地址 |
+| `NOTICEHUB_SNOWLUMA_DOWNLOAD_URL` | 空 | 引擎 zip 下载地址（前两项都为空时使用） |
+| `NOTICEHUB_HTTP_TIMEOUT` | `15` | 调引擎的超时秒数 |
 | `NOTICEHUB_CATCHUP_ENABLED` | `1` | 断点补采 |
 | `NOTICEHUB_CATCHUP_HOURS` / `_COUNT` / `_INTERVAL_MINUTES` | `24` / `50` / `30` | 补多久、每次拉多少、隔多久拉一次 |
 

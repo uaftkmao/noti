@@ -11,14 +11,11 @@ from __future__ import annotations
 
 # 安装 / 拉起
 QQ_NOT_FOUND_GUIDE = (
-    "未找到电脑版 QQ NT。NapCat Shell 本身不含 QQ.exe，它是挂在官方 QQ 上的外挂引擎，"
-    "所以必须先装官方 QQ。三步：① 点「下载官方 QQ」装好官方 QQ NT；② 装完不用打开 QQ；"
+    "未找到电脑版 QQ NT。引擎本身不含 QQ.exe，它是注入到官方 QQ 里的，"
+    "所以必须先装官方 QQ。三步：① 点「下载官方 QQ」装好官方 QQ NT；② 装完直接打开 QQ 并登录；"
     "③ 回到本页点「重新检测」。"
 )
-NAPCAT_DIR_HINT = (
-    "点「自动下载并安装 NapCat」，或在本目录 .env 里把 NOTICEHUB_NAPCAT_DIR "
-    "指向 NapCat 引擎目录（里面有 NapCatWinBootMain.exe 的那个）"
-)
+
 
 # 管理员权限（run_elevated 的返回值）
 ADMIN_CANCELLED = "你取消了管理员权限，可以再点一次。"

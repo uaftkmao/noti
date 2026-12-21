@@ -7,7 +7,7 @@ text=True)` without an explicit `encoding` decodes with whatever Python thinks t
 current encoding is. That is usually fine, but as soon as UTF-8 mode is on
 (`PYTHONUTF8=1`, or `-X utf8`, or Python 3.15+ defaults) the same call raises
 `UnicodeDecodeError: 'utf-8' codec can't decode byte 0xbb ...`, and the user sees
-something like `NapCat 安装失败：'utf-8' codec can't decode byte 0xbb in position 2`.
+something like `引擎安装失败：'utf-8' codec can't decode byte 0xbb in position 2`.
 
 So we take **bytes** and decode them ourselves, trying UTF-8 first and falling back
 to the ANSI code page. `errors="replace"` is used only as a last resort: a U+FFFD in
@@ -23,7 +23,7 @@ from __future__ import annotations
 import locale
 import sys
 
-# Tried in order. UTF-8 first because Node/Electron tooling (NapCat, tailscale) and
+# Tried in order. UTF-8 first because Node/Electron tooling (engine, tailscale) and
 # PowerShell 7 both emit UTF-8; the ANSI code page catches classic netstat/powershell.
 def _candidate_encodings() -> list[str]:
     candidates = ["utf-8"]

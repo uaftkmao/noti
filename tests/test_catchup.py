@@ -93,7 +93,7 @@ def make_settings(**overrides) -> Settings:
         "catchup_enabled": True,
         "catchup_hours": 24,
         "catchup_count": 50,
-        "napcat_api_token": "token",
+        "snowluma_api_token": "token",
     }
     base.update(overrides)
     return Settings(**base)

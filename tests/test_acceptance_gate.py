@@ -31,9 +31,9 @@ class AcceptanceGateContractTests(unittest.TestCase):
     def test_e2e_mentions_each_machine_check(self):
         text = (ROOT / "tools" / "e2e-install.ps1").read_text(encoding="ascii")
         required = (
-            "/api/health", "/api/napcat/doctor", "/api/subscriptions",
-            "/calendar.ics", "BEGIN:VCALENDAR", "httpServers", "napcat_running", "VerifyTrayQuit",
-            "Get-NetTCPConnection", "NapCatWinBootMain", "InstallProcesses",
+            "/api/health", "/api/engine/status", "/api/engine/doctor", "/api/subscriptions",
+            "/calendar.ics", "BEGIN:VCALENDAR", "httpServers", "phase", "VerifyTrayQuit",
+            "Get-NetTCPConnection", "InstallProcesses",
             "ExecutablePath", "BROWSER = 'nonexistent-browser-probe'",
         )
         for marker in required:

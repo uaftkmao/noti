@@ -107,20 +107,29 @@ class QrViewportBrowserTest(unittest.TestCase):
             headers={"X-Token": TOKEN, "Content-Type": "application/json"}, method="POST")
         with urllib.request.urlopen(accept, timeout=10) as response:
             self.assertEqual(response.status, 200)
-        # 服务端 hosting 动作一律打桩：本类只验浏览器渲染，不起 QQ/NapCat、不查进程
-        # （照抄 tests/test_webapp.py TaskApiTest.setUp 的做法）。
-        for target, value in (
-            ("noticehub.webapp.hosting.quit_user_qq",
-             {"ok": True, "pids": [], "already_closed": True, "forced": False, "remaining": [], "error": None}),
-            ("noticehub.webapp.hosting.start_user_qq",
-             {"ok": True, "pid": None, "already_running": True, "error": None}),
-            ("noticehub.webapp.hosting._processes", []),
-            ("noticehub.webapp.hosting._bridge", {"ok": True, "error": None}),
-        ):
-            patcher = mock.patch(target, return_value=value)
-            patcher.start()
-            self.addCleanup(patcher.stop)
-        # 浏览器侧 NapCat 运行态：点「启动并获取二维码」之后才变 true，模拟真实一键接入。
+        # 服务端 hosting 动作一律打桩：本类只验浏览器渲染，不起引擎、不查进程。
+        class _StubEngine:
+            def installed(self, settings):
+                return True
+
+            def is_running(self, settings):
+                return False
+
+            def launch(self, settings):
+                return {"ok": True, "pid": 1, "waiting_for_login": True, "error": None}
+
+            def stop(self, settings, fast=False):
+                return {"ok": True, "stopped": [], "already_stopped": True, "error": None}
+
+            def status(self, settings):
+                return {"phase": "stopped", "installed": True, "running": False, "online": False,
+                        "uin": "", "qq_exe": "", "qq_running": False, "engine_up": False,
+                        "version": "", "engine_dir": "", "webui_port": 5099}
+
+        patcher = mock.patch("noticehub.hosting._snowluma", return_value=_StubEngine())
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        # 浏览器侧引擎运行态：点「启动引擎」之后才变 true，模拟真实接入。
         self.napcat_running = False
 
     # —— 用例清理：先让服务停稳，再删隔离目录 ——
@@ -143,15 +152,17 @@ class QrViewportBrowserTest(unittest.TestCase):
             time.sleep(0.05)
 
     def _remove_temp_dir(self) -> None:
-        """删隔离目录；Windows 释放 sqlite 文件句柄有几十毫秒延迟，所以有限次重试。
+        """删隔离目录；Windows 可能仍在释放文件句柄或关闭 SQLite 的临时文件。
 
         最多 5 次、每次 100ms；最后一次仍失败就照常抛出——不 ignore，句柄泄漏必须暴露。
         """
-        last_error: PermissionError | None = None
+        last_error: OSError | None = None
         for _ in range(5):
             try:
                 self.tmp.cleanup()
-            except PermissionError as error:
+            except OSError as error:
+                if not isinstance(error, PermissionError) and getattr(error, 'winerror', None) != 145:
+                    raise
                 last_error = error
                 time.sleep(0.1)
             else:
@@ -192,33 +203,27 @@ class QrViewportBrowserTest(unittest.TestCase):
 
     # —— 浏览器侧接口 stub（请求不落到服务端，CI runner 上没有 NapCat 也能跑） ——
 
-    def _napcat_status_stub(self, route) -> None:
-        running = self.napcat_running
+    def _engine_status_stub(self, route) -> None:
         body = json.dumps({
-            "ok": True,
-            "online": False,
-            "napcat_running": running,
-            "napcat_installed": True,
-            "napcat_root": "browser-test-fixture",
-            "qr_stamp": "fixture-qr-running" if running else "fixture-qr-idle",
+            "ok": True, "installed": True, "running": self.napcat_running,
+            "online": False, "engine_up": self.napcat_running,
+            "phase": "waiting_qq" if self.napcat_running else "stopped",
+            "stage": "waiting_qq" if self.napcat_running else "stopped",
+            "nickname": "", "user_id": "", "error": "",
         })
         route.fulfill(status=200, content_type="application/json", body=body)
 
-    def _napcat_launch_stub(self, route) -> None:
-        # 启动引擎成功、正在等扫码登录 —— 页面随后会 checkSetup() + showQrAfterAction()。
+    def _engine_launch_stub(self, route) -> None:
         self.napcat_running = True
-        body = json.dumps({"ok": True})
-        route.fulfill(status=200, content_type="application/json", body=body)
+        route.fulfill(status=200, content_type="application/json",
+                      body=json.dumps({"ok": True, "waiting_for_login": True}))
 
-    def _napcat_qrcode_stub(self, route) -> None:
-        # /api/napcat/qrcode 正常由 napcat_admin 读登录二维码文件；冷装没有 NapCat，
-        # 这里喂一张真 PNG（PIL 现生成），让页面的 img.onload 路径真实走通。
-        from PIL import Image
-        buffer = BytesIO()
-        Image.new("RGB", (64, 64), "white").save(buffer, format="PNG")
-        route.fulfill(status=200, content_type="image/png", body=buffer.getvalue())
+    def _engine_open_qq_stub(self, route) -> None:
+        route.fulfill(status=200, content_type="application/json",
+                      body=json.dumps({"ok": True, "pid": 1, "already_running": False}))
 
-    def test_qr_box_renders_inside_viewport(self) -> None:
+    def test_engine_card_actions_are_visible_and_clickable(self) -> None:
+        """引擎卡：装了没启动时只露「启动引擎」可点；点了以后提示去 QQ 登录，页面不出二维码。"""
         trace_path = os.path.join(self.artifact_dir, "trace.zip") if self.artifact_dir else ""
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
@@ -226,21 +231,15 @@ class QrViewportBrowserTest(unittest.TestCase):
                 context = browser.new_context(viewport={"width": 1280, "height": 800})
                 context.tracing.start(screenshots=True, snapshots=True)
                 page = context.new_page()
-                page.route("**/api/napcat/status", self._napcat_status_stub)
-                page.route("**/api/napcat/launch", self._napcat_launch_stub)
-                page.route("**/api/napcat/qrcode**", self._napcat_qrcode_stub)
+                page.route("**/api/engine/status", self._engine_status_stub)
+                page.route("**/api/engine/launch", self._engine_launch_stub)
+                self.napcat_running = False
                 try:
-                    # nowiz=1：跳过「选择要接入的平台」首装向导（page.html:3496 openWizard
-                    # 里 nowiz=1 直接 return），否则模态框会盖住整页拦截点击。
                     open_authed_page(context, page, self.base, TOKEN)
-                    # 新 UI：QQ 接入在「设置」页签里，先切过去再找这些元素。
                     open_settings(page)
-                    # ① 装了没启动：容器在、图片隐藏、主按钮是「启动引擎并显示二维码」（#go）。
-                    page.wait_for_selector("#qrbox", state="visible", timeout=15000)
                     page.wait_for_selector("#go", state="visible", timeout=15000)
-                    self.assertTrue(page.is_hidden("#qr"), "#qr 未启动时不应显示")
-                    # 滚到容器再量命中：按钮不能只是「有尺寸」而实际被别的层盖住。
-                    scroll_into_view(page, "#qrbox")
+                    self.assertTrue(page.is_hidden("#qrbox"), "页面永远不应显示二维码框")
+                    self.assertTrue(page.is_hidden("#open-qq"), "未启动时不该催着打开 QQ")
                     scroll_into_view(page, "#go")
                     hit = page.eval_on_selector(
                         "#go",
@@ -253,31 +252,16 @@ class QrViewportBrowserTest(unittest.TestCase):
                     self.assertGreater(hit["height"], 0, hit)
                     self.assertTrue(hit["ok"], hit)
 
-                    # ② 点启动按钮：走真实 run() → checkSetup() + showQrAfterAction()，
-                    # 后者把 #qrbox scrollIntoView 进视口，refreshQr() 让真 PNG 走 img.onload。
                     page.click("#go")
-                    page.wait_for_selector("#qr:not([hidden])", state="visible", timeout=15000)
-                    page.wait_for_function(
-                        "() => { const i = document.getElementById('qr');"
-                        " return i && i.complete && i.naturalWidth > 0; }", timeout=15000)
+                    # 启动后状态切到等待登录：主按钮换成「打开 QQ」，启动按钮收起。
+                    page.wait_for_selector("#open-qq", state="visible", timeout=15000)
                     self.assertTrue(page.is_hidden("#go"), "启动后启动按钮应隐藏")
-                    # 页面自己的 scrollIntoView 可能是平滑滚动，等它停稳再量
-                    page.wait_for_function(
-                        "() => { const r = document.getElementById('qrbox').getBoundingClientRect();"
-                        " return r.top >= 0 && r.bottom <= window.innerHeight; }", timeout=15000)
-                    metrics = page.eval_on_selector(
-                        "#qrbox",
-                        """el => {
-                            const r = el.getBoundingClientRect();
-                            return {top: r.top, bottom: r.bottom, height: r.height,
-                                    viewportHeight: window.innerHeight};}""")
-                    self.assertGreater(metrics["height"], 0, metrics)
-                    self.assertGreaterEqual(metrics["top"], 0, metrics)
-                    self.assertLessEqual(metrics["bottom"], metrics["viewportHeight"], metrics)
+                    self.assertIn("QQ", page.inner_text("#engine-status"))
+                    self.assertTrue(page.is_hidden("#qrbox"))
                 except Exception:
                     if self.artifact_dir:
                         os.makedirs(self.artifact_dir, exist_ok=True)
-                        page.screenshot(path=os.path.join(self.artifact_dir, "qr-viewport-failure.png"),
+                        page.screenshot(path=os.path.join(self.artifact_dir, "engine-card-failure.png"),
                                         full_page=True)
                     raise
                 finally:
@@ -291,110 +275,73 @@ class QrViewportBrowserTest(unittest.TestCase):
                 browser.close()
 
 
-    def _connect_status_stub(self, route) -> None:
-        """「手动起的 NapCat 在跑、接口没通」：页面必须给出唯一可点的「帮我连上它」。"""
+    def _waiting_status_stub(self, route) -> None:
+        """引擎在跑、QQ 没登录：页面必须给出唯一该做的事——「打开 QQ」。"""
         body = json.dumps({
-            "ok": False,
-            "online": False,
-            "napcat_running": False,
-            "napcat_installed": True,
-            "napcat_root": "browser-test-fixture",
-            "stage": "running_no_api",
-            "can_connect": True,
-            "connect_url": "/api/napcat/connect",
-            "napcat_api_url": "http://127.0.0.1:3001",
-            "napcat_api_candidates": ["http://127.0.0.1:3001", "http://127.0.0.1:3000"],
-            "error": "检测到这台机器上有 NapCat 在跑（像你手动启动的那份），但本程序连不上它的 OneBot 接口。"
-                     "点「帮我连上它」：程序会去读 NapCat 自己的配置，按它实际开的端口接上，不用你自己找端口。",
+            "ok": True, "installed": True, "running": True, "online": False, "engine_up": True,
+            "phase": "waiting_qq", "stage": "waiting_qq", "nickname": "", "user_id": "",
+            "error": "引擎已就绪，等待 QQ 登录：请在你电脑上打开 QQ 并登录，群务台会自动接入。",
         })
         route.fulfill(status=200, content_type="application/json", body=body)
 
-    def test_running_no_api_offers_one_click_to_connect(self) -> None:
-        """第五态：引擎在跑但接口没通。
-
-        此前这个状态在 plans 里没有对应项，四个按钮全 hidden、提示停在「正在检查 NapCat 引擎…」，
-        整张卡没有一个能点的东西。现在只露「帮我连上它」主按钮（+「重启引擎」次按钮）；
-        点下去必须真的 POST /api/napcat/connect：成功报出新地址，失败把 WebUI 地址摆出来。
-        """
+    def test_waiting_qq_offers_open_qq(self) -> None:
+        """等登录态：只露「打开 QQ」（+「重启引擎」次按钮），点下去必须真的 POST。"""
         posts: list = []
         state = {"mode": "ok"}
 
-        def connect_stub(route) -> None:
+        def open_qq_stub(route) -> None:
             posts.append(route.request.method)
             if state["mode"] == "ok":
-                body = json.dumps({
-                    "ok": True, "api_url": "http://127.0.0.1:3000",
-                    "tried": ["http://127.0.0.1:3001", "http://127.0.0.1:3000"],
-                    "persisted": True, "persist_error": "",
-                })
+                body = json.dumps({"ok": True, "pid": 1, "already_running": False})
             else:
-                body = json.dumps({
-                    "ok": False, "stage": "running_no_api",
-                    "webui_url": "http://127.0.0.1:6099",
-                    "tried": [{"url": "http://127.0.0.1:3001"}, {"url": "http://127.0.0.1:3000"}],
-                    "error": "3001 和 3000 都没连上：NapCat 的 HTTP 服务可能没开。",
-                })
+                body = json.dumps({"ok": False, "pid": None,
+                                   "error": "QQ 启动后没有出现在进程列表里；请手动打开 QQ，群务台会自动接入。"})
             route.fulfill(status=200, content_type="application/json", body=body)
 
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
             try:
                 for width in (1280, 390):
-                    # 每个宽度都从「成功」这一档重新走：state/posts 跨宽度共用，不清就会串档。
                     state["mode"] = "ok"
                     posts.clear()
                     context = browser.new_context(viewport={"width": width, "height": 900})
                     page = context.new_page()
-                    page.route("**/api/napcat/status", self._connect_status_stub)
-                    page.route("**/api/napcat/connect", connect_stub)
+                    page.route("**/api/engine/status", self._waiting_status_stub)
+                    page.route("**/api/engine/open-qq", open_qq_stub)
                     try:
                         open_authed_page(context, page, self.base, TOKEN)
                         open_settings(page)
-                        page.wait_for_selector("#napcat-connect", state="visible", timeout=15000)
-                        # 一个区域只留一个主行动：安装/启动/刷新全收起，重启留作次按钮。
-                        for hidden_id in ("#auto-setup", "#go", "#refresh-qr"):
+                        page.wait_for_selector("#open-qq", state="visible", timeout=15000)
+                        for hidden_id in ("#auto-setup", "#go"):
                             self.assertTrue(page.is_hidden(hidden_id), hidden_id)
-                        self.assertFalse(page.is_hidden("#restart-napcat"), "重启引擎应作为次按钮留着")
-                        self.assertIn("帮我连上它", page.inner_text("#napcat-connect"))
-                        # 引擎行只留一个短状态词：整句「在跑但连不上接口」由上方的黄框说，别同一句说两遍。
-                        self.assertIn("NapCat 进程在跑", page.inner_text("#napcat-engine"))
-                        self.assertIn("接口未连", page.inner_text("#napcat-engine"))
-                        # 二维码区不能自相矛盾（引擎明明在跑，却写「还没启动」），也不能指向本状态 hidden 的按钮。
-                        qr_note = page.inner_text("#qr-note")
-                        self.assertNotIn("还没启动", qr_note)
-                        self.assertNotIn("启动引擎并显示二维码", qr_note)
-                        self.assertIn("接口连上之后", qr_note)
+                        self.assertFalse(page.is_hidden("#restart-engine"), "重启引擎应作为次按钮留着")
+                        self.assertIn("打开 QQ", page.inner_text("#open-qq"))
+                        self.assertIn("等待 QQ 登录", page.inner_text("#engine-status"))
+                        self.assertTrue(page.is_hidden("#qrbox"))
                         # 有尺寸且不被挡住：中心点命中的必须是它自己。
-                        scroll_into_view(page, "#napcat-connect")
-                        hit = page.eval_on_selector("#napcat-connect", """el => {
+                        scroll_into_view(page, "#open-qq")
+                        hit = page.eval_on_selector("#open-qq", """el => {
                             const r = el.getBoundingClientRect();
                             const found = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
                             return {ok: !!found && (found === el || el.contains(found)),
                                     tag: found ? found.tagName + '#' + found.id : null, height: r.height};}""")
                         self.assertGreater(hit["height"], 0, hit)
                         self.assertTrue(hit["ok"], hit)
-                        # ① 成功：确实 POST 出去了，并把接上的地址说出来。
-                        page.click("#napcat-connect")
+                        # ① 成功：确实 POST 出去了，并告诉用户去 QQ 里登录。
+                        page.click("#open-qq")
                         page.wait_for_function(
-                            "() => (document.getElementById('steps').textContent || '').indexOf('已连上 NapCat 的接口') >= 0",
+                            "() => (document.getElementById('steps').textContent || '').indexOf('已打开 QQ') >= 0",
                             timeout=15000)
                         self.assertEqual(posts, ["POST"], posts)
-                        # ② 失败：状态里有原因和试过的地址，另有 WebUI 地址可点（不是一句报错就完事）。
+                        # ② 失败：把原因原样说清，不静默。
                         state["mode"] = "fail"
                         page.wait_for_function(
-                            "() => !document.getElementById('napcat-connect').disabled", timeout=15000)
-                        page.click("#napcat-connect")
-                        page.wait_for_selector("#napcat-connect-help", state="visible", timeout=15000)
-                        status_text = page.inner_text("#status")
-                        self.assertIn("3001 和 3000 都没连上", status_text)
-                        self.assertIn("http://127.0.0.1:3001", status_text)
-                        self.assertIn("6099", page.inner_text("#napcat-connect-help"))
-                        href = page.eval_on_selector("#napcat-connect-help a", "el => el.href")
-                        self.assertIn("6099", href)
-                        # 同一件事不在两个位置说两遍：底部只留一句指路，不重复黄框的错误原文。
-                        steps_text = page.inner_text("#steps")
-                        self.assertNotIn("3001 和 3000 都没连上", steps_text)
-                        self.assertIn("见上面的 WebUI 链接", steps_text)
+                            "() => !document.getElementById('open-qq').disabled", timeout=15000)
+                        page.click("#open-qq")
+                        page.wait_for_function(
+                            "() => (document.getElementById('steps').textContent || '').indexOf('打开 QQ 失败') >= 0",
+                            timeout=15000)
+                        self.assertIn("手动打开 QQ", page.inner_text("#steps"))
                         self.assertEqual(posts, ["POST", "POST"], posts)
                     finally:
                         safe_close(context)
@@ -411,7 +358,7 @@ class QrViewportBrowserTest(unittest.TestCase):
                 for width in (1280, 390):
                     context = browser.new_context(viewport={"width": width, "height": 900})
                     page = context.new_page()
-                    page.route("**/api/napcat/status", self._napcat_status_stub)
+                    page.route("**/api/engine/status", self._engine_status_stub)
                     try:
                         open_authed_page(context, page, self.base, TOKEN)
                         page.wait_for_selector("#status", state="attached", timeout=15000)
@@ -421,11 +368,11 @@ class QrViewportBrowserTest(unittest.TestCase):
                             const slot = document.querySelector('.status-slot');
                             const below = document.querySelector('.connect-actions');
                             if (!el || !slot || !below) return null;
-                            const texts = [
+                                                        const texts = [
                               'QQ 未登录',
-                              '还没装 NapCat：点上面的「下载安装并启动」；或把手头的 NapCat 放进程序数据目录下的 napcat\\\\ 后点「重新检测」。',
-                              '等待 QQ 登录（已等 12 秒）：接口要等登录成功才会开，现在连不上是正常的。用手机 QQ 扫下面的二维码，扫完在手机上点「确认登录」。二维码一会就过期，图换了就扫最新的那张；等了 90 秒还没动静，点「重启引擎」再扫。',
-                              'NapCat 的接口端口（127.0.0.1:3001）在监听，但接口调用失败：这是配置问题，不是没登录，继续扫码解决不了。请核对连接密码是否和 NapCat 里填的一致，以及 3001 端口是否被别的程序占用（换端口或关掉占用它的程序），改完点「重启引擎」。'
+                              '引擎还没安装：点「安装引擎」，装好会自动启动。',
+                              '引擎已就绪，等待 QQ 登录：请在你电脑上打开 QQ 并登录，群务台会自动接入，不用再点别处。',
+                              '引擎正在启动，等几秒再刷新；一直不动就点「重启引擎」。'
                             ];
                             const rows = [];
                             for (const t of texts) {
@@ -1349,12 +1296,232 @@ class QrViewportBrowserTest(unittest.TestCase):
                 "设置面板没建出来（#push-settings 不在 DOM）；页面报错=%s；原始异常=%r"
                 % (getattr(page, "_nh_js_errors", []), exc)) from exc
 
+    def test_single_page_workflow_in_edge(self) -> None:
+        from playwright.sync_api import expect
+
+        store = self.server.store
+        store.insert_message(msg_id='ui-upgrade', group_id='100', group_name='验收群', content='验收消息转待办')
+        store.save_mark('ui-upgrade', 'notice')
+        with sync_playwright() as runner:
+            browser = runner.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
+            context = browser.new_context(viewport={'width': 390, 'height': 844}, reduced_motion='reduce')
+            context.set_default_timeout(8000)
+            page = context.new_page()
+            running = {'running': True, 'done': 2, 'total': 5, 'note': '验收任务进行中'}
+            page.route('**/api/history/fetch/status', lambda route: route.fulfill(json=running))
+            page.route('**/api/inbox/classify/status', lambda route: route.fulfill(json={'running': False}))
+            page.route('**/api/engine/groups', lambda route: route.fulfill(
+                json={'ok': True, 'groups': [{'group_id': '100', 'name': '验收群', 'selected': True}]}))
+            try:
+                open_authed_page(context, page, self.base, TOKEN)
+                expect(page.locator('#headline')).not_to_have_text('加载中…')
+                expect(page.locator('#rail-summary')).not_to_have_attribute('open', '')
+                expect(page.locator('#rail-copy-today')).to_be_hidden()
+                page.get_by_text('更多操作', exact=True).click()
+                expect(page.locator('#rail-copy-today')).to_be_visible()
+                page.locator('#rail-new-task').click()
+                expect(page.locator('#rail-new-summary')).to_be_focused()
+                page.locator('#rail-new-summary').fill('验收手动待办')
+                page.locator('#rail-new-save').click()
+                task = page.locator('.task').filter(has_text='验收手动待办')
+                expect(task).to_be_visible()
+                task.get_by_role('button', name='标记完成').click()
+                page.locator('#tab-tasks summary').filter(has_text='已完成').click()
+                expect(task.get_by_role('button', name='取消完成')).to_be_visible()
+
+                page.locator('#tab-inbox-button').click()
+                toggle = page.get_by_role('button', name='回溯聊天记录', exact=True)
+                expect(toggle).to_have_attribute('aria-expanded', 'true')
+                expect(page.locator('#history-job-note')).to_contain_text('2 / 5')
+                toggle.press('Space')
+                expect(page.locator('#inbox-history')).to_be_hidden()
+                page.locator('#tab-tasks-button').click()
+                page.locator('#tab-inbox-button').click()
+                expect(page.locator('#history-job-note')).to_be_visible()
+                running.update(running=False, done=5, result={'scanned': 5, 'inserted': 3})
+                expect(page.locator('#history-job-note')).to_contain_text('新增 3 条')
+                toggle.click()
+                expect(page.locator('#inbox-history')).to_be_hidden()
+                toggle.press('Enter')
+                expect(page.locator('#inbox-history')).to_be_visible()
+                expect(toggle).to_be_focused()
+                page.locator('#history-7').click()
+                self.assertTrue(page.locator('#history-since').input_value())
+                toggle.click()
+                page.locator('#inbox-group').select_option('100')
+                page.locator('[data-inbox-kind="text"]').click()
+                page.locator('#inbox-search').fill('验收消息')
+                page.locator('#inbox-search').press('Enter')
+                expect(page.locator('#inbox-items')).to_contain_text('验收消息转待办')
+                page.get_by_role('button', name='将这条通知转成待办').click()
+                expect(page.get_by_role('button', name='已转成待办')).to_be_disabled()
+                page.locator('#tab-tasks-button').click()
+                expect(page.locator('.task').filter(has_text='验收消息转待办')).to_be_visible()
+                page.locator('#rail-show-qr').click()
+                expect(page.locator('#sync-url')).to_be_focused()
+                expect(page.locator('#sync-qr')).to_be_visible()
+            finally:
+                safe_close(context)
+                browser.close()
+
+    def test_upgrade_settings_focus_drafts_and_ai_result_in_edge(self) -> None:
+        from playwright.sync_api import expect
+
+        with sync_playwright() as runner:
+            browser = runner.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
+            for width in (1280, 390, 320):
+                with self.subTest(width=width):
+                    context = browser.new_context(viewport={'width': width, 'height': 900},
+                                                  reduced_motion='reduce', color_scheme='dark')
+                    context.set_default_timeout(8000)
+                    page = context.new_page()
+                    page.add_init_script("localStorage.setItem('nh_star_prompt', 'never')")
+                    calls = {'ai': 0, 'health': 0}
+
+                    def ai(route):
+                        calls['ai'] += 1
+                        result = {'ok': False, 'error': '模拟连接失败'} if calls['ai'] == 1 else {
+                            'ok': True, 'model': '测试模型', 'reply': '已连接', 'seconds': 0.1}
+                        route.fulfill(json=result)
+
+                    def health(route):
+                        calls['health'] += 1
+                        route.fulfill(json={'items': [{'label': '消息推送', 'state': 'warn', 'value': '还没配置'}]})
+
+                    page.route('**/api/settings/test-llm', ai)
+                    page.route('**/api/selfcheck', health)
+                    update_error = 'https://updates.example.invalid/' + 'testpath' * 24
+                    page.route('**/api/update*', lambda route: route.fulfill(json={'ok': True, 'error': update_error}))
+                    try:
+                        open_authed_page(context, page, self.base, TOKEN)
+                        page.locator('#tab-tasks-button').press('End')
+                        groups = page.locator('.settings-group')
+                        expect(groups).to_have_count(4)
+                        expect(page.locator('.settings-group[open]')).to_have_count(1)
+                        search = page.locator('#settings-search')
+                        search.fill('主题与外观')
+                        search.press('Enter')
+                        expect(page.locator('[data-setting-anchor="appearance"]')).to_be_focused()
+                        page.get_by_text('深色', exact=True).click()
+                        page.get_by_text('很大', exact=True).click()
+                        expect(page.locator('html')).to_have_attribute('data-theme', 'dark')
+                        expect(page.locator('html')).to_have_attribute('data-font-scale', 'xlarge')
+                        search.press('Escape')
+
+                        def assert_viewport():
+                            layout = page.evaluate("""() => {
+                                const root = document.documentElement;
+                                const nav = document.querySelector('.masthead-row').getBoundingClientRect();
+                                const active = document.activeElement;
+                                const target = active.getBoundingClientRect();
+                                const y = target.top + Math.min(target.height / 2, 16);
+                                const hit = document.elementFromPoint(target.left + target.width / 2, y);
+                                const overflow = root.scrollWidth - root.clientWidth;
+                                const outside = overflow > 1 ? [...document.querySelectorAll('body *')].flatMap(e => {
+                                    const r = e.getBoundingClientRect();
+                                    const right = Math.max(r.right, r.left + e.scrollWidth) + scrollX;
+                                    return right > root.clientWidth + 1 ? [[e.id || e.className || e.tagName, Math.round(right)]] : [];
+                                }).slice(0, 18) : [];
+                                return {overflow, outside, tab: document.body.dataset.tab, navTop: nav.top, y,
+                                        hit: active.contains(hit) || hit?.contains(active),
+                                        inPanel: !!active.closest('[data-setting-anchor]')};
+                            }""")
+                            self.assertLessEqual(layout['overflow'], 1, layout)
+                            if layout['inPanel']:
+                                self.assertTrue(layout['hit'], layout)
+                                if width < 760:
+                                    self.assertLess(layout['y'], layout['navTop'], layout)
+
+                        page.locator('#tab-settings-button').focus()
+                        for tab in ('tasks', 'inbox', 'notices', 'settings'):
+                            button = page.locator('#tab-' + tab + '-button')
+                            page.keyboard.press('Home' if tab == 'tasks' else 'ArrowRight')
+                            expect(button).to_have_attribute('aria-selected', 'true')
+                            expect(button).to_be_focused()
+                            assert_viewport()
+                            if tab == 'inbox':
+                                history = page.locator('#inbox-history-jump')
+                                history.click()
+                                expect(page.locator('#history-fetch')).to_be_visible()
+                                assert_viewport()
+                                history.click()
+                                button.focus()
+                        page.locator('[data-setting-anchor="runtime"]').wait_for(state='attached')
+                        directory = page.evaluate("""() => [...document.querySelectorAll('[data-settings-group]')].map(section => {
+                            const group = section.dataset.settingsGroup;
+                            return {
+                                nav: [...section.querySelectorAll('[data-goto]:not([hidden])')].map(e => e.dataset.goto),
+                                options: [...document.querySelectorAll('#settings-jump optgroup')]
+                                    .find(e => e.label === section.querySelector('.grp').textContent)
+                                    .querySelectorAll('option:not([hidden])'),
+                                panels: [...document.querySelectorAll('.settings-group[data-group="' + group + '"] [data-setting-anchor]:not([hidden])')]
+                                    .map(e => e.dataset.settingAnchor),
+                            };
+                        }).map(entry => ({...entry, options: Array.from(entry.options, e => e.value)}))""")
+                        for group in directory:
+                            self.assertEqual(group['nav'], group['panels'])
+                            self.assertEqual(group['options'], group['panels'])
+                        if width == 1280:
+                            page.locator('[data-goto="announcements"]').click()
+                        else:
+                            page.locator('#settings-jump').select_option('announcements')
+                        expect(page.locator('[data-setting-anchor="announcements"]')).to_be_focused()
+                        assert_viewport()
+                        page.locator('[data-quick-goto="health"]').click()
+                        expect(page.locator('#update-status')).to_contain_text(update_error)
+                        days = page.locator('#pref-catchup-days')
+                        expect(days).to_be_enabled()
+                        self.assertTrue(days.input_value())
+                        days.fill('')
+                        page.locator('[data-quick-goto="llm"]').first.click()
+                        llm = page.locator('#llm-settings')
+                        expect(llm).to_be_focused()
+                        assert_viewport()
+                        model = page.locator('#llm-model')
+                        expect(model).to_be_enabled()
+                        page.locator('#llm-provider').select_option('custom')
+                        model.fill('验收草稿')
+                        page.locator('#llm-key').fill('测试值')
+                        page.locator('#llm-key').fill('')
+                        page.locator('#tab-notices-button').click()
+                        page.locator('#tab-settings-button').click()
+                        expect(model).to_be_enabled()
+                        expect(model).to_have_value('验收草稿')
+                        expect(page.locator('#llm-provider')).to_have_value('custom')
+                        expect(page.locator('#llm-key')).to_have_value('')
+                        expect(days).to_be_enabled()
+                        expect(days).to_have_value('')
+                        expect(page.locator('.settings-group[data-group="notify"]')).to_have_attribute('open', '')
+                        page.locator('[data-quick-goto="health"]').click()
+                        page.get_by_role('button', name='去 AI 摘要测试').click()
+                        test = page.locator('#llm-test')
+                        expect(test).to_be_focused()
+                        assert_viewport()
+                        test.press('Enter')
+                        result = page.locator('#llm-result')
+                        expect(result).to_have_attribute('data-state', 'error')
+                        expect(result).to_contain_text('模拟连接失败')
+                        test.click()
+                        expect(result).to_have_attribute('data-state', 'success')
+                        expect(result).to_contain_text('已连接')
+                        expect(page.locator('#action-feedback')).to_be_hidden()
+                        page.locator('[data-quick-goto="health"]').click()
+                        initial = calls['health']
+                        with page.expect_response('**/api/selfcheck'):
+                            page.locator('#rail-recheck').click()
+                        expect(page.locator('#rail-health-list')).to_contain_text('还没配置')
+                        self.assertEqual(calls, {'ai': 2, 'health': initial + 1})
+                        expect(page.locator('#action-feedback')).to_be_hidden()
+                    finally:
+                        safe_close(context)
+            browser.close()
+
     def test_settings_cards_survive_rerender_and_long_announcement_wraps(self) -> None:
         # 两处都是用户 2026-11-15 报的：切几次设置页之后「QQ 接入」和「QQ 订阅群」整块消失；
         # 公告正文里一条不换行的长段落把卡片撑破、整页冒出横向滚动条。
         access = ("() => { const g=document.querySelector('#tab-settings .settings-group[data-group=access]');"
                   " return g ? [...g.querySelectorAll('[data-setting-anchor]')].map(e=>e.dataset.settingAnchor) : null; }")
-        expected = ['setup', 'qq', 'groups', 'dingtalk', 'wechat', 'chaoxing', 'push']
+        expected = ['setup', 'qq', 'groups', 'dingtalk', 'wechat', 'chaoxing']
         with sync_playwright() as runner:
             browser = runner.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
             context = browser.new_context(viewport={'width': 1280, 'height': 900}, reduced_motion='reduce')
@@ -1362,9 +1529,7 @@ class QrViewportBrowserTest(unittest.TestCase):
             try:
                 self._open_settings(context, page)
                 self.assertEqual(page.evaluate(access), expected)
-                # 切走再切回：settings.js 会清空 .settings-body 重建并换 render 号，applyGroups()
-                # 于是删旧组。静态卡片（page.html 里写死的 #connect/#groupbox）必须被搬回顶层，
-                # 否则跟着旧组一起 remove —— 右栏就少了 QQ 接入和 QQ 订阅群。
+                # 两次重建后，消息来源保留静态卡片，推送也仍在对应分组里。
                 for _ in range(2):
                     page.evaluate("document.getElementById('tab-tasks-button').click()")
                     page.wait_for_timeout(300)
@@ -1372,6 +1537,8 @@ class QrViewportBrowserTest(unittest.TestCase):
                     page.wait_for_timeout(600)
                 self.assertEqual(page.evaluate(access), expected,
                                  '切两次设置页之后 QQ 接入 / QQ 订阅群卡片被删了')
+                self.assertEqual(page.locator('.settings-group[data-group="notify"] #push-settings').count(), 1)
+                page.locator('.settings-group[data-group="about"] #announce-list').wait_for(state='visible')
                 wide = page.evaluate("""() => {
                     const list=document.getElementById('announce-list');
                     list.textContent='';
@@ -1435,6 +1602,8 @@ class QrViewportBrowserTest(unittest.TestCase):
             browser.close()
 
     def test_settings_first_line_clear_of_fixed_elements(self) -> None:
+        from playwright.sync_api import expect
+
         # 桌面导航随文档流滚走，切页签需回顶部；手机保留底部固定条及底部留白。
         measure = """() => {
             const root=document.querySelector('#tab-settings');
@@ -1473,7 +1642,10 @@ class QrViewportBrowserTest(unittest.TestCase):
                 for scale in ('default', 'large', 'xlarge'):
                     context = browser.new_context(viewport={'width': width, 'height': 900}, reduced_motion='reduce')
                     page = context.new_page()
+                    update_error = 'https://updates.example.invalid/' + 'testpath' * 24
+                    page.route('**/api/update*', lambda route: route.fulfill(json={'ok': True, 'error': update_error}))
                     self._open_settings(context, page)
+                    expect(page.locator('#update-status')).to_contain_text(update_error)
                     page.evaluate('s=>document.documentElement.dataset.fontScale=s', scale)
                     for scene in ('default', 'rules', 'collapse', 'search', 'notify'):
                         with self.subTest(width=width, scale=scale, scene=scene):
@@ -1488,7 +1660,7 @@ class QrViewportBrowserTest(unittest.TestCase):
                                 page.locator('#settings-search').press('Enter')
                             else:
                                 page.locator('#settings-search').fill('')
-                                page.get_by_text('提醒与订阅', exact=True).last.click()
+                                page.locator('.settings-group[data-group="notify"] > summary').click()
                             page.wait_for_timeout(700)
                             result = page.evaluate(measure)
                             self.assertTrue(result['selfHit'], result)
@@ -1590,9 +1762,10 @@ class QrViewportBrowserTest(unittest.TestCase):
             context = browser.new_context(viewport={"width": 390, "height": 900}, reduced_motion="reduce")
             page = context.new_page()
             context.route("**/api/hosting/status", lambda route: route.fulfill(
-                json={"ok": True, "hosting_active": False, "napcat_running": False}))
+                json={"ok": True, "hosting_active": False, "engine_running": False,
+                      "engine_online": False}))
             self._open_settings(context, page)
-            for step, target in enumerate(("host-quick", "qrbox", "groupbox", "sync-url")):
+            for step, target in enumerate(("host-quick", "qq-login-guide", "groupbox", "sync-url")):
                 with self.subTest(step=step):
                     page.evaluate("""step => {
                         localStorage.removeItem('qq_digest_journey_hidden');
@@ -1614,11 +1787,13 @@ class QrViewportBrowserTest(unittest.TestCase):
                     self.assertIsNone(page.evaluate("localStorage.getItem('qq_digest_journey_hidden')"))
                     page.evaluate("document.getElementById('host-state').click()")
                     page.wait_for_function("!document.getElementById('journey').hidden")
-            page.evaluate("""() => {
-                document.getElementById('journey-action').dataset.step='2';
-                document.getElementById('groupbox').hidden=true;
-            }""")
-            page.locator('#journey-action').click()
+            action = page.locator('#journey-action')
+            # QQ 状态轮询会更新分组可见性，在点击事件里固定这次要覆盖的未就绪状态。
+            action.evaluate("""button => button.addEventListener('click', () => {
+                button.dataset.step = '2';
+                document.getElementById('groupbox').hidden = true;
+            }, {capture: true, once: true})""")
+            action.click()
             page.wait_for_function("document.body.textContent.includes('此设置项尚未就绪')")
             self.assertTrue(page.locator('#journey').is_hidden())
             context.close()
@@ -1802,7 +1977,8 @@ class QrViewportBrowserTest(unittest.TestCase):
         """
         qq_status = json.dumps({
             "ok": True, "online": True, "nickname": "验收账号",
-            "napcat_installed": True, "napcat_running": True,
+            "installed": True, "running": True, "engine_up": True,
+            "phase": "online", "stage": "online", "user_id": "10001", "error": "",
         }, ensure_ascii=False)
         qq_groups = [
             {"group_id": str(10000 + i), "name": "课程通知群 %02d（含实验、作业与考试安排）" % i,
@@ -1830,9 +2006,9 @@ class QrViewportBrowserTest(unittest.TestCase):
                 for width, height in ((1280, 900), (390, 844)):
                     context = browser.new_context(viewport={"width": width, "height": height})
                     page = context.new_page()
-                    page.route("**/api/napcat/status", stub(qq_status))
+                    page.route("**/api/engine/status", stub(qq_status))
                     page.route("**/api/groups/suggest*", stub(qq_suggest))
-                    page.route("**/api/napcat/groups*", stub(qq_groups_body))
+                    page.route("**/api/engine/groups*", stub(qq_groups_body))
                     page.route("**/api/wechat/groups", self._group_picker_stub())
                     label = "%d 宽" % width
                     try:
@@ -2217,8 +2393,8 @@ class QrViewportBrowserTest(unittest.TestCase):
                              const before = Math.round(window.scrollY);
                              // 面板现在收在同页的 <details class="settings-group"> 里，
                              // 只清 .settings-body 已经删不掉它们了，得连组一起摘掉。
-                             document.querySelectorAll('#tab-settings .settings-group').forEach(
-                                 (group) => group.remove());
+                             document.querySelectorAll('#tab-settings .settings-group [data-setting-anchor]:not([data-setting-static])').forEach(
+                                 (panel) => panel.remove());
                              document.querySelector('#tab-settings .settings-body').textContent = '';
                              return {before, after: Math.round(window.scrollY)};
                            }""")
@@ -3264,20 +3440,21 @@ class QrViewportBrowserTest(unittest.TestCase):
                         # announce.js 那一批拉取落定后才有内容，机器一忙就赶不上。预算放宽，
                         # 判据不变（照样只认「面板真的出现了」）。
                         page.wait_for_selector("#announce-panel", state="visible", timeout=20000)
-                        # 面板有 140ms 入场过渡（translateY 起步），等它播完再量矩形，
-                        # 否则量到的是半空中的中间帧（实测 top 差 4–6px）。
-                        page.wait_for_function(
-                            "() => { const p = document.getElementById('announce-panel');"
-                            " return getComputedStyle(p).transform === 'none'; }",
-                            timeout=3000)
-                        state = self._eval_alive(page, """() => {
+                        # 入场过渡和公告拉取后的位置校正都可能改变测量值。
+                        # 等两者满足定位契约，从同一次测量读取断言所需的值。
+                        state = page.wait_for_function("""() => {
                             const b = document.getElementById('announce-bell').getBoundingClientRect();
-                            const p = document.getElementById('announce-panel').getBoundingClientRect();
+                            const panel = document.getElementById('announce-panel');
+                            if (getComputedStyle(panel).transform !== 'none') return false;
+                            const p = panel.getBoundingClientRect();
+                            const below = b.bottom + 8;
+                            const top = below + p.height <= innerHeight ? below : b.top - p.height - 8;
+                            if (Math.abs(p.top - top) > 2) return false;
                             return {bellBottom: b.bottom, bellTop: b.top, bellRight: b.right, vw: window.innerWidth,
                                     vh: window.innerHeight, top: p.top, right: p.right, left: p.left, bottom: p.bottom,
                                     inViewport: p.top >= 0 && p.right <= window.innerWidth + 1
                                         && p.left >= -1 && p.bottom <= window.innerHeight};
-                        }""")
+                        }""", timeout=3000).json_value()
                         # 面板贴着铃铛开：默认在正下方 8px；铃铛贴底放不下时翻到铃铛上方 8px。
                         below = state["bellBottom"] + 8
                         above = state["bellTop"] - (state["bottom"] - state["top"]) - 8
@@ -4022,81 +4199,47 @@ class QrViewportBrowserTest(unittest.TestCase):
             finally:
                 browser.close()
 
-    def test_refresh_qr_restarts_engine_then_loads_new_code(self) -> None:
-        """「刷新二维码」必须真换码：先 POST /api/napcat/restart，再取新图。
-
-        后端只有重启 NapCat 才会生成新二维码（`/api/napcat/qrcode` 是纯读）。
-        这里同时锁住三条：
-        1. 用户点 #refresh-qr → 先发一次 restart（带 uin 字段），失败要写进 #qr-note 不许静默；
-        2. 5 秒轮询走 refreshQrIfStale() 的**无参** refreshQr()，只重取同一张图，绝不许偷偷重启引擎；
-        3. 换码之后图片要重新加载出来。
-        """
+    def test_restart_engine_button_posts_and_reports(self) -> None:
+        """卡住时的唯一出路：点「重启引擎」必须真的 POST，且把结果说给用户。"""
         posts: list = []
-        bodies: list = []
         state = {"fail": False}
 
         def restart_stub(route) -> None:
             posts.append(route.request.method)
-            bodies.append(route.request.post_data or "")
             if state["fail"]:
-                route.fulfill(status=200, content_type="application/json",
-                              body=json.dumps({"ok": False, "error": "重启引擎失败：端口被占用"}))
+                body = {"ok": False, "error": "重启引擎失败：端口被占用"}
             else:
-                route.fulfill(status=200, content_type="application/json",
-                              body=json.dumps({"ok": True, "waiting_for_login": True}))
+                body = {"ok": True, "pid": 9, "waiting_for_login": True, "restarted": True}
+            route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
 
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
             try:
                 context = browser.new_context(viewport={"width": 1280, "height": 900})
                 page = context.new_page()
-                page.route("**/api/napcat/status", self._napcat_status_stub)
-                page.route("**/api/napcat/qrcode**", self._napcat_qrcode_stub)
-                page.route("**/api/napcat/restart", restart_stub)
+                page.route("**/api/engine/status", self._waiting_status_stub)
+                page.route("**/api/engine/restart", restart_stub)
                 try:
-                    # 引擎在跑、QQ 未登录 → running_need_login → #refresh-qr 可见。
-                    self.napcat_running = True
                     open_authed_page(context, page, self.base, TOKEN)
                     open_settings(page)
-                    page.wait_for_selector("#refresh-qr", state="visible", timeout=20000)
-                    # 初次 checkSetup() 已经跑过 refreshQrIfStale() → 无参 refreshQr()。
-                    # 那时不该有 restart，否则就是每 5 秒自动重启引擎。
-                    self.assertEqual(posts, [], "轮询路径不该发 restart：%r" % posts)
+                    page.wait_for_selector("#restart-engine", state="visible", timeout=20000)
+                    self.assertEqual(posts, [], "轮询路径不该自动重启引擎")
 
-                    page.click("#refresh-qr")
-                    deadline = time.time() + 20.0
-                    while time.time() < deadline and not posts:
-                        page.wait_for_timeout(50)
-                    self.assertEqual(posts, ["POST"],
-                                     "点「刷新二维码」应先发一次 /api/napcat/restart：%r" % posts)
-                    payload = json.loads(bodies[0] or "{}")
-                    self.assertIn("uin", payload, "restart 请求要带 uin 字段：%r" % bodies)
-
-                    note = page.eval_on_selector(
-                        "#qr-note", "el => el.textContent || ''")
-                    self.assertIn("正在换一张新码", note,
-                                  "换码期间 #qr-note 要说明正在换新码，实际：%r" % note)
-
-                    # 换码成功后图片重新加载出来（证明取的是真 PNG，不是只换了文案）。
+                    page.click("#restart-engine")
                     page.wait_for_function(
-                        "() => { const i = document.getElementById('qr');"
-                        " return i && !i.hidden && i.complete && i.naturalWidth > 0; }",
+                        "() => (document.getElementById('steps').textContent || '').indexOf('引擎已重启') >= 0",
                         timeout=20000)
+                    self.assertEqual(posts, ["POST"], "点「重启引擎」应发一次 /api/engine/restart")
 
-                    # —— 失败路径：restart 回 ok:false，必须把原因写进 #qr-note，不许假装成功 ——
                     state["fail"] = True
-                    page.click("#refresh-qr")
-                    deadline = time.time() + 20.0
-                    while time.time() < deadline and len(posts) < 2:
-                        page.wait_for_timeout(50)
-                    self.assertEqual(posts, ["POST", "POST"], posts)
                     page.wait_for_function(
-                        "() => (document.getElementById('qr-note').textContent || '').indexOf('换新码失败') === 0",
-                        timeout=20000)
-                    note = page.eval_on_selector(
-                        "#qr-note", "el => el.textContent || ''")
-                    self.assertIn("端口被占用", note, "失败原因要原样写进 #qr-note：%r" % note)
-                    self.assertIn("再试一次", note, "失败文案要给出下一步：%r" % note)
+                        "() => !document.getElementById('restart-engine').disabled", timeout=15000)
+                    page.click("#restart-engine")
+                    page.wait_for_function(
+                        "() => (document.getElementById('steps').textContent || '').indexOf('重启失败') >= 0",
+                        timeout=15000)
+                    self.assertIn("端口被占用", page.inner_text("#steps"))
+                    self.assertEqual(posts, ["POST", "POST"], posts)
                 finally:
                     safe_close(context)
             finally:

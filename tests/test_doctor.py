@@ -106,7 +106,7 @@ class BundleTest(unittest.TestCase):
         return build_bundle(
             self.settings,
             out or (self.root / "out"),
-            napcat={"ok": True, "napcat_running": False, "hosting_active": False},
+            engine={"ok": True, "engine_phase": "stopped", "hosting_active": False},
         )
 
     def test_bundle_has_sections_and_no_secrets(self) -> None:
@@ -122,7 +122,7 @@ class BundleTest(unittest.TestCase):
             "paths.txt",
             "db.txt",
             "state.txt",
-            "napcat.txt",
+            "engine.txt",
             "README.txt",
         ):
             self.assertIn(required, names)
@@ -167,7 +167,7 @@ class BundleTest(unittest.TestCase):
             env={"QQ_DIGEST_DATA_DIR": str(empty / "nope"), "QQ_DIGEST_LOG_DIR": str(empty / "nolog")},
             env_file=self.env_file,
         )
-        bundle = build_bundle(settings, self.root / "out2", napcat={"ok": False})
+        bundle = build_bundle(settings, self.root / "out2", engine={"ok": False})
         with zipfile.ZipFile(bundle) as archive:
             self.assertIn("db.txt", archive.namelist())
             self.assertIn("日志目录", archive.read("logs/_no-logs.txt").decode("utf-8"))

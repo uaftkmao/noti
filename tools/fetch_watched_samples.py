@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """把「关注源」（NOTICEHUB_GROUPS 里的 QQ 群）最近的历史消息抓成本地样本。
 
-只走 NapCat 的 OneBot HTTP 接口，不碰数据库、不改运行中的服务。
+只走 引擎的 OneBot HTTP 接口，不碰数据库、不改运行中的服务。
 
     python tools/fetch_watched_samples.py --max-per-group 2000 --since-days 90
 
@@ -156,7 +156,7 @@ def normalize(message: dict[str, Any], group_id: str, group_name: str) -> dict[s
         "text": cq_to_text(raw),
         "raw_message": raw,
         "segments": segment_summary(message),
-        "source": "napcat",
+        "source": "engine",
     }
 
 
@@ -170,7 +170,7 @@ def fetch_group(
     page_size: int,
     pause: float,
 ) -> list[dict[str, Any]]:
-    """先按 max_messages 一次性要；NapCat 单次能返回上万条。
+    """先按 max_messages 一次性要；引擎单次能返回上万条。
 
     只有「恰好拿满」且还想要更多时才回翻。`message_seq` 是消息 id 不是连续序号，
     回翻遇到「消息不存在」是常态，直接停止，不把整组判失败。
@@ -198,7 +198,7 @@ def fetch_group(
     try:
         page = bot.call("get_group_msg_history", {"group_id": int(group_id), "count": max_messages}) or []
     except RuntimeError as error:
-        # 空群 / 无权限时 NapCat 会报「消息undefined不存在」，按空历史处理。
+        # 空群 / 无权限时 引擎会报「消息undefined不存在」，按空历史处理。
         print(f"    （无历史：{error}）")
         return []
     messages = page.get("messages") if isinstance(page, dict) else page
@@ -261,7 +261,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     env = read_env(Path(args.env))
-    base = env.get("QQ_DIGEST_NAPCAT_API_URL") or "http://127.0.0.1:3001"
+    base = env.get("QQ_DIGEST_SNOWLUMA_API_URL") or "http://127.0.0.1:3000"
     token = env.get("QQ_DIGEST_ONEBOT_TOKEN") or ""
     groups = [item.strip() for item in (args.groups or env.get("NOTICEHUB_GROUPS", "")).split(",") if item.strip()]
     if not groups:
@@ -277,7 +277,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         listing = bot.call("get_group_list") or []
     except (urllib.error.URLError, RuntimeError) as error:
-        print(f"连不上 NapCat：{error}", file=sys.stderr)
+        print(f"连不上引擎：{error}", file=sys.stderr)
         return 3
     names = {str(item.get("group_id")): str(item.get("group_name") or "") for item in listing if isinstance(item, dict)}
 

@@ -1,10 +1,10 @@
-"""18 历史回溯：把 NapCat 缓存里的历史消息真拉进库，页面报「扫描 N 条，新增 N 条」。
+"""18 历史回溯：把 引擎缓存里的历史消息真拉进库，页面报「扫描 N 条，新增 N 条」。
 
-替身：tags=("fakes:onebot",)。run.py 在冷装前起假 NapCat，并把
-`QQ_DIGEST_NAPCAT_API_URL` / OneBot 接收器写进 .env；剧本往替身的历史缓存里塞 3 条
+替身：tags=("fakes:onebot",)。run.py 在冷装前起假引擎，并把
+`QQ_DIGEST_SNOWLUMA_API_URL` / OneBot 接收器写进 .env；剧本往替身的历史缓存里塞 3 条
 （10001 两条、10002 一条），再从页面走「保存订阅 → 回溯聊天记录」。
 
-为什么不用注入事件：注入走的是实时接收器，验不出「从 NapCat 历史接口往回捞」这条路径。
+为什么不用注入事件：注入走的是实时接收器，验不出「从 引擎历史接口往回捞」这条路径。
 
 复现：
     python tools/e2e/run.py --only 18_history_fetch
@@ -36,7 +36,7 @@ def _dismiss_wizard(app) -> None:
 
 
 def _seed_history(app) -> None:
-    """把 3 条历史消息塞进假 NapCat 的缓存（不经过实时接收器）。"""
+    """把 3 条历史消息塞进假引擎 的缓存（不经过实时接收器）。"""
     fake = app.fakes["onebot"].impl
     now = int(time.time())
     for message_id, group_id, user_id, sender, text, age in MESSAGES:
@@ -76,7 +76,7 @@ def run(app) -> None:
     app.goto("/")
     _dismiss_wizard(app)
 
-    # 假 NapCat 已登录 → 群列表出现（两个群都来自替身的 fixture）。
+    # 假引擎 已登录 → 群列表出现（两个群都来自替身的 fixture）。
     app.wait_for("#groupbox", state="visible", timeout=30)
     app.wait_for("#groups .group-row", state="visible", timeout=30)
     app.assert_count("#groups .group-row", 2)

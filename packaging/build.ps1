@@ -28,17 +28,12 @@ Copy-Item -LiteralPath $launcherInternal -Destination (Join-Path $appRoot '_laun
 $tutorial = Get-ChildItem -LiteralPath $PSScriptRoot -File -Filter '*.txt' | Select-Object -First 1
 if ($null -eq $tutorial) { throw 'Missing tutorial txt' }
 Copy-Item -LiteralPath $tutorial.FullName -Destination (Join-Path $appRoot $tutorial.Name) -Force
-# 每个 .cmd 都要进包：除了「创建桌面快捷方式.cmd」还有「如果你已经装好NapCat点这个.cmd」。
-# 旧写法 `Get-ChildItem ... | Select-Object -First 1` 只会挑中一个，另一个被静默丢掉。
+# 每个 .cmd 都要进包；旧写法只挑第一个，可能静默丢掉别的。
 $shortcutScripts = @(Get-ChildItem -LiteralPath $PSScriptRoot -File -Filter '*.cmd')
 if ($shortcutScripts.Count -eq 0) { throw 'Missing shortcut cmd' }
 foreach ($script in $shortcutScripts) {
     Copy-Item -LiteralPath $script.FullName -Destination (Join-Path $appRoot $script.Name) -Force
 }
-# 「如果你已经装好NapCat点这个.cmd」的实际逻辑在这个 .ps1 里（中文放 PS 里，.cmd 保持纯 ASCII）。
-$napcatHelper = Join-Path $PSScriptRoot 'fix-napcat.ps1'
-if (-not (Test-Path -LiteralPath $napcatHelper)) { throw "Missing fix-napcat.ps1: $napcatHelper" }
-Copy-Item -LiteralPath $napcatHelper -Destination (Join-Path $appRoot 'fix-napcat.ps1') -Force
 $docs = Join-Path $appRoot 'docs'
 New-Item -ItemType Directory -Path $docs -Force | Out-Null
 $wikiSource = Join-Path $root 'docs\wiki'
@@ -130,3 +125,15 @@ try {
 }
 finally { $zipStream.Dispose() }
 Write-Host ("Packed {0} files into {1}" -f (Get-ChildItem -LiteralPath $appRoot -Recurse -File).Count, $zip)
+# Local install convenience: put the engine package beside the exe so a fresh build can
+# connect without env vars. It is copied AFTER zipping on purpose -- SnowLuma is
+# non-commercial and must not ship inside the release zip.
+$enginePackage = Join-Path $PSScriptRoot 'snowluma\SnowLuma-win-x64.zip'
+if (Test-Path -LiteralPath $enginePackage -PathType Leaf) {
+    $engineTarget = Join-Path $appRoot 'engine-package'
+    New-Item -ItemType Directory -Path $engineTarget -Force | Out-Null
+    Copy-Item -LiteralPath $enginePackage -Destination (Join-Path $engineTarget 'SnowLuma-win-x64.zip') -Force
+    Write-Host ("Copied engine package beside the exe (not into the release zip): {0}" -f $engineTarget)
+} else {
+    Write-Host 'Engine package not found; packaged install will need NOTICEHUB_SNOWLUMA_PACKAGE or a download URL.'
+}

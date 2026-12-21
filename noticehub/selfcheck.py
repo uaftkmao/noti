@@ -65,7 +65,7 @@ def feature_items(
     *,
     overview=None,
     doctor=None,
-    napcat=None,
+    engine=None,
     hosting=None,
     dingtalk=None,
     wechat=None,
@@ -81,14 +81,14 @@ def feature_items(
     """
     qq_source = _get(overview, "qq")
     if qq_source is not None:
-        nickname = _get(napcat, "nickname")
+        nickname = _get(engine, "nickname")
         qq = _row_from_overview(qq_source, fallback_value="QQ 接入不通")
         if _get(qq_source, "state") == "ready" and nickname:
             qq = ("ok", f"已登录 · {nickname}", "")
     elif doctor is None:
-        qq = ("bad", "自检不可用", "一键接入模块没装上，重启程序；还不行就是安装包不完整。")
+        qq = ("bad", "自检不可用", "引擎管理模块没装上，重启程序；还不行就是安装包不完整。")
     elif _get(doctor, "ok"):
-        nickname = _get(napcat, "nickname")
+        nickname = _get(engine, "nickname")
         qq = ("ok", f"已登录 · {nickname}" if nickname else "已接通，QQ 在线", "")
     else:
         qq = ("bad", _get(doctor, "broken") or "QQ 接入不通", _get(doctor, "hint") or "")

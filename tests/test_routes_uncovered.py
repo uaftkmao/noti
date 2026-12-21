@@ -19,6 +19,7 @@ from noticehub import pairing, webapp
 from noticehub.config import Settings
 from noticehub.store import Store
 from noticehub.webapp import TaskWebServer
+from tests import open_loopback_request
 
 
 class _ServerCase(unittest.TestCase):
@@ -53,7 +54,8 @@ class _ServerCase(unittest.TestCase):
             method="POST",
         )
         try:
-            with urllib.request.urlopen(request, timeout=10) as response:
+            opener = open_loopback_request if not token or path == "/api/inbox/classify/cancel" else urllib.request.urlopen
+            with opener(request, timeout=10) as response:
                 return response.status, json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as error:
             return error.code, json.loads(error.read().decode("utf-8"))
@@ -178,12 +180,12 @@ class OnboardingStatusTests(_ServerCase):
     def test_failed_state_exposes_message_as_error(self) -> None:
         with webapp._onboarding_lock:
             saved = dict(webapp._onboarding_run)
-            webapp._onboarding_run.update(action="install_napcat", state="failed", message="下载失败")
+            webapp._onboarding_run.update(action="install_engine", state="failed", message="下载失败")
         self.addCleanup(lambda: webapp._onboarding_run.update(saved))
         status, body = self._get("/api/onboarding/status")
         self.assertEqual(status, 200)
         self.assertEqual(body["state"], "failed")
-        self.assertEqual(body["action"], "install_napcat")
+        self.assertEqual(body["action"], "install_engine")
         self.assertEqual(body["error"], "下载失败", "失败态要把原因顶到 error，前端才有话可说")
 
 

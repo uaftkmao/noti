@@ -5,7 +5,7 @@
 「按钮文案让你点『启动引擎并显示二维码』，可那个按钮在这个状态下是 hidden」，
 单测和接口验证全过，靠人眼看出来的。这里把「每个取值渲染一遍 + 四项断言」钉死。
 
-取值清单**从源码里读**（`webapp.py` 的 engine_state/login_state、`napcat_admin.py` 的 stage、
+取值清单**从源码里读**（`webapp.py` 的 engine_state/login_state、`snowluma_admin.py` 的 phase、
 `guide.js` 的状态表），不在测试里手抄。后端新增一个取值而场景表没跟上，测试立刻红。
 """
 from __future__ import annotations
@@ -52,7 +52,7 @@ if REQUIRE_BROWSER and not HAVE_PLAYWRIGHT:  # pragma: no cover
 
 TOKEN = "state-coverage-token"
 WEBAPP_SOURCE = (ROOT / "noticehub" / "webapp.py").read_text(encoding="utf-8")
-NAPCAT_SOURCE = (ROOT / "noticehub" / "napcat_admin.py").read_text(encoding="utf-8")
+SNOWLUMA_SOURCE = (ROOT / "noticehub" / "snowluma_admin.py").read_text(encoding="utf-8")
 GUIDE_SOURCE = (ROOT / "noticehub" / "web_static" / "js" / "guide.js").read_text(encoding="utf-8")
 
 
@@ -72,11 +72,11 @@ def backend_login_states() -> set[str]:
     return set(re.findall(r'"([a-z_]+)"', assignment))
 
 
-def backend_stages() -> set[str]:
-    """`stage` 的所有取值：napcat 侧的 "stage": "…" 加上 webapp.py 里的。"""
-    stages = set(re.findall(r'"stage":\s*"([a-z_]+)"', NAPCAT_SOURCE))
-    stages |= set(re.findall(r'"stage":\s*"([a-z_]+)"', WEBAPP_SOURCE))
-    return stages
+def backend_phases() -> set[str]:
+    """`phase` 的所有取值：snowluma_admin 的状态机 + webapp 里直接给出的错误态。"""
+    phases = set(re.findall(r'(?<![a-z_])phase\s*=\s*"([a-z_]+)"', SNOWLUMA_SOURCE))
+    phases |= set(re.findall(r'"phase":\s*"([a-z_]+)"', WEBAPP_SOURCE))
+    return phases
 
 
 def frontend_plans() -> dict[str, str]:
@@ -99,38 +99,42 @@ def frontend_button_ids() -> list[str]:
     return re.findall(r"'([a-z-]+)'", block.group(1))
 
 
-# 后端 engine_state → 该状态下 `/api/napcat/status` 会回什么（前端据此选状态）
+# 后端 phase → `/api/engine/status` 会回什么（前端据此选状态）
 ENGINE_SCENARIOS: dict[str, dict] = {
-    # 还没装引擎：napcat_admin 也探测不到
-    "engine_missing": {"ok": True, "napcat_installed": False, "napcat_running": False, "online": False},
-    # 装了 NapCat 但本程序没接管（admin 探测不到安装目录）
-    "not_installed": {"ok": False, "stage": "not_installed", "napcat_installed": False,
-                      "napcat_running": False, "online": False},
-    # 装了、没启动
-    "installed_not_running": {"ok": True, "napcat_installed": True, "napcat_running": False, "online": False},
-    # 在跑，接口通，等登录
-    "running": {"ok": True, "napcat_installed": True, "napcat_running": True, "online": False},
+    "not_installed": {"ok": True, "phase": "not_installed", "installed": False,
+                      "running": False, "online": False, "error": "引擎还没安装：点「安装引擎」。"},
+    "stopped": {"ok": True, "phase": "stopped", "installed": True,
+                "running": False, "online": False, "error": "引擎没在运行：点「启动引擎」。"},
+    "starting": {"ok": True, "phase": "starting", "installed": True,
+                 "running": True, "online": False, "error": "引擎正在启动，等几秒再刷新。"},
+    "waiting_qq": {"ok": True, "phase": "waiting_qq", "installed": True,
+                   "running": True, "online": False,
+                   "error": "引擎已就绪，等待 QQ 登录：请在你电脑上打开 QQ 并登录，群务台会自动接入。"},
+    "online": {"ok": True, "phase": "online", "installed": True,
+               "running": True, "online": True, "nickname": "123456789", "error": ""},
+    "error": {"ok": False, "phase": "error", "installed": True,
+              "running": True, "online": False, "error": "引擎管理模块不可用"},
 }
 
-# 后端 engine_state=running 的三种前端落点（同一个后端取值，三个不同界面）
-RUNNING_VARIANTS = {
-    "running_need_login": {"ok": True, "napcat_installed": True, "napcat_running": True, "online": False},
-    "running_online": {"ok": True, "napcat_installed": True, "napcat_running": True,
-                       "online": True, "nickname": "123456789"},
-    "running_no_api": {"ok": False, "stage": "running_no_api", "napcat_installed": True,
-                       "napcat_running": True, "online": False},
-}
-
-# 前端状态 → 期望落点（状态名 → guide.js plans 里的键）。engine_missing 有两来源，同一落点。
+# 前端状态 → 期望落点（phase → guide.js plans 里的键）。
 EXPECTED_STATE = {
-    "engine_missing": "engine_missing",
     "not_installed": "engine_missing",
-    "installed_not_running": "installed_not_running",
-    "running": "running_need_login",
+    "stopped": "installed_not_running",
+    "starting": "starting",
+    "waiting_qq": "waiting_qq",
+    "online": "running_online",
+    "error": "error",
 }
 
-# 有主按钮的状态（running_online 按设计没有主按钮，只剩「重启引擎」）
-STATES_WITH_PRIMARY = {"engine_missing", "installed_not_running", "running_need_login", "running_no_api"}
+# 登录态覆盖：waiting_scan → 等登录，not_logged_in → 已装未启动，online → 已接入
+LOGIN_STATE_PAYLOADS = {
+    "waiting_scan": ENGINE_SCENARIOS["waiting_qq"],
+    "not_logged_in": ENGINE_SCENARIOS["stopped"],
+    "online": ENGINE_SCENARIOS["online"],
+}
+
+# 有主按钮的状态（starting / running_online 按设计只剩次按钮）
+STATES_WITH_PRIMARY = {"engine_missing", "installed_not_running", "waiting_qq", "error"}
 
 # 检查期那句兜底文案：稳定状态下不许还挂着它
 LOADING_TEXT = "正在检查 QQ 登录状态…"
@@ -156,7 +160,7 @@ MEASURE_JS = """
   });
   return {
     buttons: buttons,
-    engine: (document.getElementById('napcat-engine') || {}).textContent || '',
+    engine: (document.getElementById('engine-status') || {}).textContent || '',
     status: text('status'),
     nextStep: text('qq-next-step'),
     qrNote: text('qr-note'),
@@ -222,18 +226,18 @@ class QQConnectStateCoverageTest(unittest.TestCase):
                 restore_browser_temp_env(cls._temp_env_restore)
 
     def render(self, payload: dict) -> dict:
-        """按给定 /api/napcat/status 返回渲染一次 QQ 卡，返回可断言的状态。"""
+        """按给定 /api/engine/status 返回渲染一次 QQ 卡，返回可断言的状态。"""
         context = self.browser.new_context(viewport={"width": 1280, "height": 1000})
         page = context.new_page()
 
         def status_route(route, request):
-            body = json.dumps(dict(payload, napcat_root="fixture"))
+            body = json.dumps(dict(payload))
             try:
                 route.fulfill(status=200, content_type="application/json", body=body)
             except Exception:  # noqa: BLE001 - 页面已关闭时忽略在途轮询
                 pass
 
-        page.route("**/api/napcat/status", status_route)
+        page.route("**/api/engine/status", status_route)
         try:
             # 预置会话 Cookie 直接进页面：不带 ?token= 就不会触发那次自动 reload，
             # 也就不会读到换页前的初始态（截图前那些「引擎行还在正在检查」就是它）。
@@ -250,7 +254,7 @@ class QQConnectStateCoverageTest(unittest.TestCase):
         """等 `checkSetup()` 真的把状态画出来，而不是 sleep 一个拍脑袋的时长。
 
         以前这里写的是 `wait_for_timeout(900)`：本机快、900ms 足够；CI 的 runner 慢，
-        900ms 时引擎行还停在初始的「正在检查 NapCat 引擎…」，于是断言全打在默认态上
+        900ms 时引擎行还停在初始的「正在检查 QQ 引擎…」，于是断言全打在默认态上
         （CI 就是这么红的：同一个 payload 在不同用例里一会儿过一会儿红）。
         所以改成轮询到「引擎行不再是检查期文案」，超时把现场原样报出来。
         """
@@ -259,7 +263,7 @@ class QQConnectStateCoverageTest(unittest.TestCase):
         while True:
             try:
                 engine = page.evaluate(
-                    "() => { const el = document.getElementById('napcat-engine');"
+                    "() => { const el = document.getElementById('engine-status');"
                     " return el ? String(el.textContent || '') : ''; }")
             except PlaywrightError as error:
                 # 等待期间页面又换了一次页时，evaluate 会报 Execution context was destroyed：
@@ -270,7 +274,7 @@ class QQConnectStateCoverageTest(unittest.TestCase):
             if time.monotonic() >= deadline:
                 raise AssertionError(
                     "25 秒内 checkSetup 没把 QQ 卡画出来（引擎行仍是 %r）。"
-                    "桩 payload=%s；说明 /api/napcat/status 没命中，或页面脚本没跑起来。"
+                    "桩 payload=%s；说明 /api/engine/status 没命中，或页面脚本没跑起来。"
                     % (engine, payload))
             page.wait_for_timeout(50)
 
@@ -296,80 +300,73 @@ class QQConnectStateCoverageTest(unittest.TestCase):
                              % (state, button["label"], copy))
 
     # —— ① 后端每个 engine_state 都要有落点 ——
-    def test_every_backend_engine_state_has_a_scenario(self) -> None:
-        declared = backend_engine_states()
-        self.assertTrue(declared, "从 webapp.py 读不到 engine_state 取值（正则失效了？）")
+    def test_every_backend_phase_has_a_scenario(self) -> None:
+        declared = backend_phases()
+        self.assertTrue(declared, "从后端读不到 phase 取值（正则失效了？）")
         self.assertEqual(declared, set(ENGINE_SCENARIOS),
-                         "后端 engine_state 取值变了，本测试的场景表没跟上：\n"
+                         "后端 phase 取值变了，本测试的场景表没跟上：\n"
                          "后端=%s\n场景表=%s\n新增取值请补场景并断言它在页面上的落点。"
                          % (sorted(declared), sorted(ENGINE_SCENARIOS)))
 
     def test_every_scenario_renders_a_managed_state(self) -> None:
-        for engine_state, payload in ENGINE_SCENARIOS.items():
-            with self.subTest(engine_state=engine_state):
-                expected = EXPECTED_STATE[engine_state]
+        for phase, payload in ENGINE_SCENARIOS.items():
+            with self.subTest(phase=phase):
+                expected = EXPECTED_STATE[phase]
                 view = self.render(payload)
                 self.assertIn(expected, self.plans,
                               "前端状态表里没有 %s（guide.js 的 plans）" % expected)
                 self.assertEqual(view["engine"], self.plans[expected],
-                                 "engine_state=%s 没落到 %s：引擎行是 %r，期望 %r"
-                                 % (engine_state, expected, view["engine"], self.plans[expected]))
+                                 "phase=%s 没落到 %s：引擎行是 %r，期望 %r"
+                                 % (phase, expected, view["engine"], self.plans[expected]))
                 self.assert_state_is_stated(expected, view)
 
-    # —— ② 同一个 engine_state=running 的三个落点（等登录 / 已登录 / 接口未连） ——
-    def test_running_engine_variants(self) -> None:
-        for state, payload in RUNNING_VARIANTS.items():
-            with self.subTest(state=state):
-                self.assertIn(state, self.plans, "前端状态表里没有 %s" % state)
-                view = self.render(payload)
-                self.assertEqual(view["engine"], self.plans[state],
-                                 "%s 没落到自己的状态：引擎行是 %r" % (state, view["engine"]))
-                self.assert_state_is_stated(state, view)
-
-    # —— ③ 后端每个 stage 取值，落不到专属状态也必须落到有按钮的兜底 ——
-    def test_every_backend_stage_falls_back_to_an_actionable_state(self) -> None:
-        stages = backend_stages()
-        self.assertTrue(stages, "从后端读不到 stage 取值（正则失效了？）")
-        for stage in sorted(stages):
+    # —— ② 后端每个 phase 取值，落不到专属状态也必须落到有按钮的兜底 ——
+    def test_every_backend_phase_falls_back_to_an_actionable_state(self) -> None:
+        declared = backend_phases()
+        self.assertTrue(declared, "从后端读不到 phase 取值（正则失效了？）")
+        for phase in sorted(declared):
             for running in (False, True):
-                with self.subTest(stage=stage, napcat_running=running):
-                    payload = {"ok": False, "stage": stage, "napcat_running": running,
-                               "napcat_installed": True, "online": False}
+                with self.subTest(phase=phase, running=running):
+                    payload = {"ok": True, "phase": phase, "running": running,
+                               "installed": True, "online": False}
                     view = self.render(payload)
                     self.assertNotEqual(view["engine"], self.plans["pending"],
-                                        "stage=%s 停在了检查期状态（没有任何人管它）：%s"
-                                        % (stage, view))
+                                        "phase=%s 停在了检查期状态（没有任何人管它）：%s"
+                                        % (phase, view))
                     shown = [b for b in view["buttons"] if b["visible"]]
-                    self.assertTrue(shown, "stage=%s 一个可见按钮都没有：%s" % (stage, view))
-                    self.assertTrue(view["status"], "stage=%s 没有状态文案：%s" % (stage, view))
+                    self.assertTrue(shown, "phase=%s 一个可见按钮都没有：%s" % (phase, view))
+                    self.assertTrue(view["status"], "phase=%s 没有状态文案：%s" % (phase, view))
                     self.assertNotEqual(view["status"], LOADING_TEXT,
-                                        "stage=%s 还挂着检查期兜底文案：%s" % (stage, view))
+                                        "phase=%s 还挂着检查期兜底文案：%s" % (phase, view))
 
-    # —— ④ 未知取值必须落到兜底，且兜底是可操作的 ——
-    def test_unknown_stage_falls_back_to_an_actionable_state(self) -> None:
-        payload = {"ok": False, "stage": "brand_new_stage_nobody_handles",
-                   "napcat_running": True, "napcat_installed": True, "online": False}
+    # —— ③ 未知取值必须落到兜底，且兜底是可操作的 ——
+    def test_unknown_phase_falls_back_to_an_actionable_state(self) -> None:
+        payload = {"ok": True, "phase": "brand_new_phase_nobody_handles",
+                   "running": True, "installed": True, "online": False}
         view = self.render(payload)
         self.assertNotEqual(view["engine"], self.plans["pending"], view)
         shown = [b for b in view["buttons"] if b["visible"]]
-        self.assertTrue(shown, "未知 stage 下没有可见按钮：%s" % view)
-        self.assertTrue(view["status"], "未知 stage 下没有状态文案：%s" % view)
+        self.assertTrue(shown, "未知 phase 下没有可见按钮：%s" % view)
+        self.assertTrue(view["status"], "未知 phase 下没有状态文案：%s" % view)
 
     # —— ⑤ 前端状态表里的每个状态都得能被渲染出来（没有死状态） ——
     def test_no_unreachable_frontend_state(self) -> None:
-        reached = set(EXPECTED_STATE.values()) | set(RUNNING_VARIANTS)
+        reached = set(EXPECTED_STATE.values())
         unreachable = set(self.plans) - reached - {"pending"}
         self.assertFalse(unreachable,
                          "guide.js 里这些状态没有任何后端取值能触发（死状态）：%s" % sorted(unreachable))
 
     # —— ⑥ 后端每个 login_state 取值都要被某个场景覆盖 ——
+    def test_qq_journey_copy_never_asks_for_a_scan(self) -> None:
+        """SnowLuma 登录在 QQ 客户端里完成，引导文案不许再提扫码。"""
+        self.assertNotIn("扫码登录", GUIDE_SOURCE)
+        self.assertNotIn("等待扫码", GUIDE_SOURCE)
+        self.assertIn("登录 QQ", GUIDE_SOURCE)
+
     def test_every_backend_login_state_is_covered(self) -> None:
         declared = backend_login_states()
         self.assertTrue(declared, "从 webapp.py 读不到 login_state 取值（正则失效了？）")
-        # online / waiting_scan 由 running 的变体覆盖；not_logged_in 由未登录场景覆盖
-        covered = {"online": RUNNING_VARIANTS["running_online"],
-                   "waiting_scan": RUNNING_VARIANTS["running_need_login"],
-                   "not_logged_in": ENGINE_SCENARIOS["installed_not_running"]}
+        covered = LOGIN_STATE_PAYLOADS
         self.assertEqual(declared, set(covered),
                          "后端 login_state 取值变了，本测试没跟上：后端=%s 覆盖=%s"
                          % (sorted(declared), sorted(covered)))

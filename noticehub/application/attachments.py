@@ -39,12 +39,12 @@ class AttachmentWorker:
         on_record: Callable[[dict[str, Any]], Any],
         *,
         logger: logging.Logger | None = None,
-        napcat_call: Callable[[str, dict[str, Any]], dict[str, Any]] | None = None,
+        onebot_call: Callable[[str, dict[str, Any]], dict[str, Any]] | None = None,
     ) -> None:
         self.settings = settings
         self.on_record = on_record
         self.logger = logger or LOGGER
-        self.napcat_call = napcat_call
+        self.onebot_call = onebot_call
         self.queue: queue.Queue[Any] = queue.Queue()
         self.stats = _parsers().AttachmentStats()
         self._thread: threading.Thread | None = None
@@ -323,7 +323,7 @@ class AttachmentWorker:
         if cached is not None:
             return cached
         url = attachment.url
-        if not url and self.napcat_call and attachment.file_id:
+        if not url and self.onebot_call and attachment.file_id:
             payload: dict[str, Any] = {"group_id": attachment.group_id, "file_id": attachment.file_id}
             if attachment.busid:
                 try:
@@ -331,7 +331,7 @@ class AttachmentWorker:
                 except ValueError:
                     payload["busid"] = attachment.busid
             try:
-                result = self.napcat_call("get_group_file_url", payload)
+                result = self.onebot_call("get_group_file_url", payload)
                 url = str((result.get("data") or {}).get("url") or "").strip()
             except Exception as error:  # noqa: BLE001
                 self.logger.warning("取附件下载地址失败 %s：%s", attachment.name, error)

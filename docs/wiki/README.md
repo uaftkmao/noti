@@ -1,6 +1,6 @@
 # 群务台 wiki
 
-群务台（notice-hub）把订阅群里的通知整理为本地待办与日历事件。QQ 通过 NapCat 接入，也支持 Windows 上的钉钉、微信和学习通来源。消息、任务和附件默认留在运行服务的电脑上。
+群务台（notice-hub）把订阅群里的通知整理为本地待办与日历事件。QQ 通过 SnowLuma 引擎接入，也支持 Windows 上的钉钉、微信和学习通来源。消息、任务和附件默认留在运行服务的电脑上。
 
 > 当前维护仓库是私有的 `uaftkmao/notice-hub`，维护基线为 `1.3.1`。Windows 安装包发布在本仓库的 [Releases](https://github.com/uaftkmao/notice-hub/releases)，下载需要有仓库访问权限；安卓 APK 暂未发布。旧维护者的发布链接只保留为历史记录。
 
@@ -18,11 +18,11 @@
 
 - [配置](config.md)
 - [Linux 部署](guides/linux.md)
-- [NapCat 安装](guides/napcat-setup.md)
+- [SnowLuma 引擎接入](guides/snowluma-setup.md)
 - [安卓 App](guides/android-app.md)
 - [接入大模型 API](guides/api-integration.md)
 - [WorkBuddy 登录](guides/workbuddy-llm.md)
-- [NapCat 状态契约](reference/api-napcat-status.md)
+- [引擎状态契约](reference/api-engine-status.md)
 - [微信本地库与多密钥](development/wechat-localdb.md)
 - [发公告](development/announcements.md)
 - [界面规范](development/ui-taste.md)
@@ -31,7 +31,7 @@
 ## 能力边界
 
 - 只处理用户明确订阅的群，不发言、不加好友、不改群设置。
-- QQ 使用第三方 NapCat 客户端，账号可能触发平台风控，建议使用小号。
+- QQ 使用第三方 SnowLuma 运行时，账号可能触发平台风控，建议使用小号。
 - 微信本机数据库读取需要从进程内存取得密钥，也存在平台风控风险，默认关闭。
 - 电脑关闭时不能实时接收；历史补采能力取决于具体来源。
 - 配置模型、推送或公网通道后，对应内容会发给用户选择的第三方。

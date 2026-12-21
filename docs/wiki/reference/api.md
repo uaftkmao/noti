@@ -70,7 +70,7 @@ key 格式错误返回 `400 {"ok": false, "error": "Idempotency-Key 格式无效
 
 | 方法 | 路径 | 鉴权 | 参数 | 返回 |
 |---|---|---|---|---|
-| `GET` | `/api/overview` | 需要 | — | `{ok, sources}`，`sources` 键：`qq`、`napcat`、`wechat`、`dingtalk`、`chaoxing`、`funnel`、`push`，每项 `{state, label, detail, action}` |
+| `GET` | `/api/overview` | 需要 | — | `{ok, sources}`，`sources` 键：`qq`、`engine`、`wechat`、`dingtalk`、`chaoxing`、`funnel`、`push`，每项 `{state, label, detail, action}` |
 | `GET` | `/api/meta` | 需要 | — | `{groups, channels, insights, reminders, started_at, push_budget, quiet_hours, channel, web_port, web_port_source, push, push_help, llm, providers, stats}`，共 15 键，**不带 `ok`** |
 | `GET` | `/api/setup/status` | 需要 | — | `{ok, platforms}`，`platforms` 键：`qq`、`wechat`、`dingtalk`、`chaoxing`、`push`、`llm`；每项含 `configured`、`status`，另按平台带 `headline`/`action`（下一步该点什么），`qq` 另有 `engine_state`、`login_state`，`push` 另有 `channels`，`llm` 另有 `provider` |
 | `GET` | `/api/selfcheck` | 需要 | — | `{ok, items[], checking, cached, last_push_at}`，`items[]` 每项 `{key, label, state, value, hint}` |
@@ -173,7 +173,7 @@ curl.exe -s -X POST "http://127.0.0.1:8766/api/inbox/delete?token=<token>" -H "C
 行为要点：
 
 - 日期必须严格是 `YYYY-MM-DD`（`noticehub/application/jobs.py:23`），`since > until` 回 400。
-- `/api/history/floor` 是「NapCat 缓存最老能追到哪天」的探测，最多翻 2 页、单页超时 15 秒（`webapp.py:3137`）——最坏约 30 秒，不是无限等。
+- `/api/history/floor` 是「引擎缓存最老能追到哪天」的探测，最多翻 2 页、单页超时 15 秒（`webapp.py:3137`）——最坏约 30 秒，不是无限等。
 - 取消接口在任务已结束时回 409（与收件箱那边的取消不同，后者总是 200）。
 
 ```powershell
@@ -234,44 +234,42 @@ curl.exe -s "http://127.0.0.1:8766/api/lab/search?q=实验报告&limit=20&token=
 curl.exe -s -X POST "http://127.0.0.1:8766/api/lab/events?token=<token>" -H "Content-Type: application/json" --data-raw '{"text":"周五下午三点开组会"}'
 ```
 
-## 8. QQ / NapCat
+## 8. QQ / SnowLuma 引擎
 
 | 方法 | 路径 | 鉴权 | 参数 | 返回 |
 |---|---|---|---|---|
-| `GET` | `/api/napcat/status` | 需要 | — | `{ok, stage, online, user_id, nickname, napcat_installed, napcat_running, napcat_root, qr_stamp, qr_age_seconds, qr_stale, waiting_seconds, good, error}` |
-| `GET` | `/api/napcat/qrcode` | 需要 | — | PNG；没有二维码回 404 |
-| `GET` | `/api/napcat/groups` | 需要 | — | `{ok, groups[{group_id, name, member_count, selected}]}` |
-| `GET` | `/api/napcat/doctor` | 需要 | — | `{ok, steps[], hint, broken, error}` |
+| `GET` | `/api/engine/status` | 需要 | — | `{ok, phase, stage, installed, running, engine_up, online, user_id, nickname, qq_exe, qq_running, engine_dir, webui_port, version, error}` |
+| `GET` | `/api/engine/doctor` | 需要 | — | `{ok, steps[], broken, hint, error}` |
+| `GET` | `/api/engine/groups` | 需要 | — | `{ok, groups[{group_id, name, member_count, selected}]}` |
 | `GET` | `/api/groups/suggest` | 需要 | — | `{ok, source, groups[], counts, error}` |
 | `GET` | `/api/qq/groups/status` | 需要 | — | `{ok, group_count, is_fetching, last_attempt_at, last_success_at, last_error, next_run_at}` |
-| `GET` | `/api/napcat/install/status` | 需要 | — | `{ok, running, stage, done, total, note, result, downloaded_bytes, total_bytes, extracted, entries}` |
-| `POST` | `/api/napcat/install` | 需要 | `accept_sha256`（首次确认指纹时带） | `{ok, installed, already_installed, root, version, bytes, error}` |
-| `POST` | `/api/napcat/launch` | 需要 | `uin`（可选） | `{ok, already_running, pid, command[], profile_dir, boot}` |
-| `POST` | `/api/napcat/restart` | 需要 | `uin`（可选） | `{ok, stopped[], already_stopped, pid, api_up, waiting_for_login}` |
-| `POST` | `/api/napcat/connect` | 需要 | —（请求体不读内容） | `{ok, api_url, tried[], persisted, persist_error, status}` |
-| `POST` | `/api/napcat/autosetup` | 需要 | `accept_sha256`（可选） | `{ok, steps[], qrcode_path, uin, applied_via, restart_required, stage}` |
+| `GET` | `/api/engine/install/status` | 需要 | — | `{ok, running, stage, done, total, note, result, downloaded_bytes, total_bytes, extracted, entries}` |
+| `POST` | `/api/engine/install` | 需要 | —（请求体不读内容） | `{ok, installed, version, engine_dir, error}` |
+| `POST` | `/api/engine/launch` | 需要 | —（请求体不读内容） | `{ok, pid, waiting_for_login, error}` |
+| `POST` | `/api/engine/restart` | 需要 | —（请求体不读内容） | `{ok, pid, stopped[], restarted, waiting_for_login, error}` |
+| `POST` | `/api/engine/stop` | 需要 | —（请求体不读内容） | `{ok, stopped[], already_stopped, error}` |
+| `POST` | `/api/engine/open-qq` | 需要 | —（请求体不读内容） | `{ok, pid, already_running, error}` |
 
 行为要点：
 
-- `stage` 是这套接口的核心状态机：`online` / `waiting_qr` / `waiting_login` / `stopped` / `not_installed` / `error`。`waiting_qr` 时 `qr_age_seconds` 说明码有多旧，`qr_stale` 表示该换码了。
-- **`/api/napcat/install` 是同步的**：请求会一直等到装完（可能几分钟）才返回最终结果，期间进度写进任务快照，前端并行轮询 `/api/napcat/install/status` 显示百分比（`webapp.py:4158`）。超时或断连时页面看着像卡住，这是设计如此。
-- `POST /api/napcat/connect` 只读 NapCat 自己的配置、**绝不改**，写回的是我们自己的 `NOTICEHUB_NAPCAT_API_URL`（`webapp.py:4252`）。写不进 `.env` 时仍返回 `ok: true`，但 `persisted: false` 并带 `persist_error`——重启会回到旧地址。
-- 四个「改本机状态」的接口（install/launch/restart/autosetup）**不做确认校验**，靠页面按钮；它们会真的装软件、起进程。
-- `POST /api/napcat/connect` 成功后会清 NapCat 状态缓存，下一轮 `/api/napcat/status` 立刻反映新地址。
+- `phase` 是这套接口的核心状态机：`not_installed` / `stopped` / `starting` / `waiting_qq` / `online` / `error`；`stage` 是同一取值的兼容字段。
+- **OneBot HTTP（默认 3000）要等 QQ 登录后才监听。** `waiting_qq` 期间调 `/api/engine/groups` 会失败，这是正常状态，不是故障。
+- **`/api/engine/install` 是同步的**：请求会一直等到装完才返回最终结果，期间进度写进任务快照，前端并行轮询 `/api/engine/install/status` 显示百分比。
+- 写接口会真的装软件、起进程、打开 QQ；`stop` 与 `restart` 只停命令行里带本安装目录的进程，不按进程名杀。
+- `open-qq` 会在启动后复查进程表：没看到 `QQ.exe` 时返回 `ok: false` 并提示手动打开 QQ，不会把「发出去了」当成功。
 
 ```powershell
-curl.exe -s "http://127.0.0.1:8766/api/napcat/status?token=<token>"
-curl.exe -s "http://127.0.0.1:8766/api/napcat/qrcode?token=<token>" -o qr.png
-curl.exe -s "http://127.0.0.1:8766/api/napcat/groups?token=<token>"
-curl.exe -s "http://127.0.0.1:8766/api/napcat/doctor?token=<token>"
+curl.exe -s "http://127.0.0.1:8766/api/engine/status?token=<token>"
+curl.exe -s "http://127.0.0.1:8766/api/engine/groups?token=<token>"
+curl.exe -s "http://127.0.0.1:8766/api/engine/doctor?token=<token>"
 curl.exe -s "http://127.0.0.1:8766/api/groups/suggest?token=<token>"
 curl.exe -s "http://127.0.0.1:8766/api/qq/groups/status?token=<token>"
-curl.exe -s "http://127.0.0.1:8766/api/napcat/install/status?token=<token>"
-curl.exe -s -X POST "http://127.0.0.1:8766/api/napcat/install?token=<token>" -H "Content-Type: application/json" --data-raw '{"accept_sha256":"<sha256>"}'
-curl.exe -s -X POST "http://127.0.0.1:8766/api/napcat/launch?token=<token>" -H "Content-Type: application/json" --data-raw '{"uin":"10001"}'
-curl.exe -s -X POST "http://127.0.0.1:8766/api/napcat/restart?token=<token>" -H "Content-Type: application/json" --data-raw '{"uin":"10001"}'
-curl.exe -s -X POST "http://127.0.0.1:8766/api/napcat/connect?token=<token>"
-curl.exe -s -X POST "http://127.0.0.1:8766/api/napcat/autosetup?token=<token>" -H "Content-Type: application/json" --data-raw '{}'
+curl.exe -s "http://127.0.0.1:8766/api/engine/install/status?token=<token>"
+curl.exe -s -X POST "http://127.0.0.1:8766/api/engine/install?token=<token>" -H "Content-Type: application/json" --data-raw '{}'
+curl.exe -s -X POST "http://127.0.0.1:8766/api/engine/launch?token=<token>" -H "Content-Type: application/json" --data-raw '{}'
+curl.exe -s -X POST "http://127.0.0.1:8766/api/engine/restart?token=<token>" -H "Content-Type: application/json" --data-raw '{}'
+curl.exe -s -X POST "http://127.0.0.1:8766/api/engine/stop?token=<token>" -H "Content-Type: application/json" --data-raw '{}'
+curl.exe -s -X POST "http://127.0.0.1:8766/api/engine/open-qq?token=<token>" -H "Content-Type: application/json" --data-raw '{}'
 ```
 
 ## 9. 钉钉
@@ -403,7 +401,7 @@ curl.exe -s "http://127.0.0.1:8766/api/app/qr.png?base=http%3A%2F%2F192.168.1.5%
 | 学习通 | `chaoxing_enabled`、`chaoxing_cookie`、`chaoxing_group_whitelist`、`chaoxing_clear_cookie` |
 | 钉钉 | `dingtalk_enabled`、`dingtalk_group_whitelist` |
 | 微信 | `wechat_enabled`、`wechat_group_whitelist`、`wechat_group_aliases`、`wechat_scan_interval_seconds`、`wechat_key`、`wechat_dir` |
-| NapCat | `napcat_dir` |
+| 引擎 | 无（安装目录由 `NOTICEHUB_SNOWLUMA_HOME` 决定） |
 | 自动整理规则 | `lab_rules` |
 | 社区在线数 | `community_telemetry` |
 | 更新通道 | `update_channel` |
@@ -430,7 +428,7 @@ curl.exe -s -X POST "http://127.0.0.1:8766/api/firewall/allow?token=<token>" -H 
 
 | 方法 | 路径 | 鉴权 | 参数 | 返回 |
 |---|---|---|---|---|
-| `GET` | `/api/hosting/status` | 需要 | — | `{ok, user_qq_path, user_qq_pids[], user_qq_running, napcat_running, napcat_online, napcat_login_error, hosting_active, hosting_uin, hosting_since, groups_selected, error}` |
+| `GET` | `/api/hosting/status` | 需要 | — | `{ok, engine, engine_phase, engine_running, engine_online, engine_uin, user_qq_path, user_qq_running, hosting_active, hosting_since, groups_selected, error}` |
 | `POST` | `/api/hosting/start` | 需要 | `uin`（可选） | `{ok, …}` |
 | `POST` | `/api/hosting/stop` | 需要 | — | `{ok, …}` |
 | `GET` | `/api/onboarding` | **公开** | — | `{required, accepted_at}` |
@@ -442,7 +440,7 @@ curl.exe -s -X POST "http://127.0.0.1:8766/api/firewall/allow?token=<token>" -H 
 行为要点：
 
 - `/api/hosting/start` 与 `/api/hosting/stop` **共用同一个处理方法**（`routes.py:85-86`），按路径结尾是否 `/start` 分流（`webapp.py:4101`）。空请求体按 `{}` 处理（`Content-Length: 0` 也收），但发坏 JSON 回 `400 bad json`。
-- `hosting_status` 里 `napcat_running`（端口开着）与 `napcat_online`（真的登录了）是两件事——6099 端口用户开日常 QQ 也会监听，不能据此判 NapCat 在跑（`noticehub/hosting.py:396`）。
+- `hosting_status` 里 `engine_running`（进程在）与 `engine_online`（真的登录了）是两件事；判断可用一律看 `engine_online`。
 - `/api/onboarding/accept` 是幂等的：已接受过就直接回原来的时间戳，不覆盖（`webapp.py:3533`）。
 - `/api/onboarding/run` 会写审计（`onboarding.<action>`）。
 
@@ -526,7 +524,7 @@ curl.exe -s "http://127.0.0.1:8766/api/donate/qr.png" -o donate.jpg
 | `stats` | — | 查看统计 |
 | `show` | `--limit <N>`（默认 5） | 回看最近几条摘要及判断依据 |
 | `tasks` | `--all`、`--limit <N>`（默认 30）、`--import-existing`、`--days <N>`（默认 7）、`--reset` | 查看待办清单和手机访问地址；`--import-existing` 从历史摘要回填，`--reset` 先清库再回填 |
-| `catchup` | — | 从 NapCat 补采最近的历史群消息 |
+| `catchup` | — | 从引擎补采最近的历史群消息 |
 | `doctor` | `--online`、`--bundle [路径]` | 自检；`--online` 在线校验机器人凭证，`--bundle` 生成诊断包 zip（默认放桌面） |
 | `send-test` | `--wait <秒>`（默认 25） | 发一条测试推送，并等机器人就绪 |
 | `attach-test` | `[path]`、`--group`、`--file-id`、`--busid`、`--name` | 解析群文件/图片，只打印摘要不推送 |
@@ -543,7 +541,7 @@ F:\notice-hub\qq-live-digest.exe --env F:\notice-hub\.env run
 
 **共 108 个环境变量**：103 个 `NOTICEHUB_*` + 5 个不带前缀的推送通道键（第三方名字，见 18.1）。
 
-103 个 `NOTICEHUB_*` 里，98 个在 `noticehub/bootstrap/settings.py` 的 `env_value(...)` 里读，5 个在别处按需读（`NOTICEHUB_NAPCAT_DIR`、`NOTICEHUB_QQ_EXE`、`NOTICEHUB_HOST_ACTIONS`、`NOTICEHUB_UPDATE_MIRROR`、`NOTICEHUB_CHAOXING_BASE`）。
+103 个 `NOTICEHUB_*` 里，98 个在 `noticehub/bootstrap/settings.py` 的 `env_value(...)` 里读，5 个在别处按需读（`NOTICEHUB_SNOWLUMA_HOME`、`NOTICEHUB_QQ_EXE`、`NOTICEHUB_HOST_ACTIONS`、`NOTICEHUB_UPDATE_MIRROR`、`NOTICEHUB_CHAOXING_BASE`）。
 
 「改完要不要重启」这一列：
 
@@ -560,19 +558,19 @@ F:\notice-hub\qq-live-digest.exe --env F:\notice-hub\.env run
 | `NOTICEHUB_GROUP_ALIASES` | 映射 | 空 | 群号→中文名 | 保存即生效 |
 | `NOTICEHUB_QUIET_GROUPS` | 列表 | 空 | 低优先级群：不触发紧急立即推，不入摘要/待办 | 保存即生效 |
 | `NOTICEHUB_IMMEDIATE_GROUPS` | 列表 | 空 | 即时处理群：不等合并窗口 | 保存即生效 |
-| `NOTICEHUB_OFFICIAL_BOT_ENABLED` | bool | `1` | 官方 QQ 机器人开关（与 NapCat 链路二选一） | 要重启 |
+| `NOTICEHUB_OFFICIAL_BOT_ENABLED` | bool | `1` | 官方 QQ 机器人开关（与 SnowLuma 引擎二选一） | 要重启 |
 | `NOTICEHUB_PUSH_OPENIDS` | 列表 | 空 | 官方机器人私聊推送目标 openid | 保存即生效 |
 | `NOTICEHUB_WEBHOOKS` | 列表 | 空 | 通用 Webhook（POST JSON: title/content/source） | 保存即生效 |
 | `NOTICEHUB_ONEBOT_ENABLED` | bool | `0` | 启用 OneBot HTTP 上报接收 | 要重启 |
 | `NOTICEHUB_ONEBOT_HOST` | 字符串 | `127.0.0.1` | 接收端绑定地址 | 要重启 |
 | `NOTICEHUB_ONEBOT_PORT` | int | `8765` | 接收端端口 | 要重启 |
 | `NOTICEHUB_ONEBOT_TOKEN` | 字符串 | 空 | 接收端令牌；空时非环回来源的消息会被拒收 | 要重启 |
-| `NOTICEHUB_NAPCAT_API_URL` | 字符串 | `http://127.0.0.1:3001` | NapCat HTTP API 地址 | 保存即生效 |
-| `NOTICEHUB_NAPCAT_API_TOKEN` | 字符串 | 空（回退 `ONEBOT_TOKEN`） | NapCat API 令牌 | 保存即生效 |
-| `NOTICEHUB_NAPCAT_QR_PATH` | 字符串 | `<data>\qrcode.png` | 当前登录二维码文件路径 | 保存即生效 |
-| `NOTICEHUB_NAPCAT_DIR` | 字符串 | 空 | NapCat 安装目录（自动发现失败时手填） | 保存即生效 |
+| `NOTICEHUB_SNOWLUMA_API_URL` | 字符串 | `http://127.0.0.1:3000` | 引擎 OneBot API 地址 | 保存即生效 |
+| `NOTICEHUB_SNOWLUMA_API_TOKEN` | 字符串 | 空（回退 `ONEBOT_TOKEN`） | 引擎 API 令牌 | 保存即生效 |
+| `NOTICEHUB_SNOWLUMA_WEBUI_PORT` | int | `5099` | 引擎 WebUI 端口（只判活） | 保存即生效 |
+| `NOTICEHUB_SNOWLUMA_HOME` | 字符串 | `<data>\engine\snowluma` | 引擎安装目录 | 保存即生效 |
 | `NOTICEHUB_QQ_EXE` | 字符串 | 空 | QQ 可执行文件路径（自动发现失败时手填） | 保存即生效 |
-| `NOTICEHUB_HTTP_TIMEOUT` | int | `15` | 调 NapCat/学习通等外部接口超时（秒） | 保存即生效 |
+| `NOTICEHUB_HTTP_TIMEOUT` | int | `15` | 调引擎/学习通等外部接口超时（秒） | 保存即生效 |
 | `NOTICEHUB_QQ_GROUP_REFRESH_INTERVAL_SECONDS` | int | `300` | 群列表刷新间隔（秒） | 保存即生效 |
 | `NOTICEHUB_CATCHUP_ENABLED` | bool | `0` | 自动历史补采 | 保存即生效 |
 | `NOTICEHUB_CATCHUP_HOURS` | int | `24` | 补采回溯多少小时 | 保存即生效 |
@@ -707,10 +705,10 @@ F:\notice-hub\qq-live-digest.exe --env F:\notice-hub\.env run
 .\.venv\Scripts\python.exe -X utf8 -c "import ast,io;t=ast.parse(io.open('noticehub/bootstrap/settings.py',encoding='utf-8').read());print(len({n.args[1].value for n in ast.walk(t) if isinstance(n,ast.Call) and isinstance(n.func,ast.Name) and n.func.id=='env_value' and len(n.args)>1 and isinstance(n.args[1],ast.Constant)}))"
 ```
 
-第二个命令数出来是 98；剩下 5 个（`NAPCAT_DIR`、`QQ_EXE`、`HOST_ACTIONS`、`UPDATE_MIRROR`、`CHAOXING_BASE`）不在 `settings.py` 里，按需在各自模块读（98 + 5 = 103 个 `NOTICEHUB_*`）：
+第二个命令数出来是 98；剩下 5 个（`SNOWLUMA_HOME`、`QQ_EXE`、`HOST_ACTIONS`、`UPDATE_MIRROR`、`CHAOXING_BASE`）不在 `settings.py` 里，按需在各自模块读（98 + 5 = 103 个 `NOTICEHUB_*`）：
 
 ```powershell
-Select-String -Path noticehub\*.py -Pattern 'NOTICEHUB_(NAPCAT_DIR|QQ_EXE|HOST_ACTIONS|UPDATE_MIRROR|CHAOXING_BASE)' -Encoding UTF8 |
+Select-String -Path noticehub\*.py -Pattern 'NOTICEHUB_(SNOWLUMA_HOME|QQ_EXE|HOST_ACTIONS|UPDATE_MIRROR|CHAOXING_BASE)' -Encoding UTF8 |
   ForEach-Object { $_.Line.Trim() } | Sort-Object -Unique
 ```
 

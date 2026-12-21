@@ -1,4 +1,4 @@
-"""NapCat(OneBot v11) HTTP 客户端 + 历史补采的公开面。
+"""OneBot v11 HTTP 客户端 + 历史补采的公开面。
 
 编排实现在 `noticehub.application.history`；这里只做两件事：
 1. 提供能直接打 OneBot 接口的客户端（出错时给出能看懂的中文句子）；
@@ -15,7 +15,7 @@ from typing import Any
 
 from .application.history import available_floor, backfill, backfill_range, history_to_record
 
-__all__ = ["NapCatError", "NapCatClient", "history_to_record", "backfill", "available_floor", "backfill_range"]
+__all__ = ["OneBotError", "OneBotClient", "history_to_record", "backfill", "available_floor", "backfill_range"]
 
 LOGGER = logging.getLogger(__name__)
 
@@ -23,15 +23,15 @@ LOGGER = logging.getLogger(__name__)
 _DETAIL_LIMIT = 200
 
 
-class NapCatError(RuntimeError):
-    """NapCat 调用失败；异常文本本身就是给人看的那句话（含动作名）。"""
+class OneBotError(RuntimeError):
+    """引擎调用失败；异常文本本身就是给人看的那句话（含动作名）。"""
 
 
 def _clip(text: Any) -> str:
     return str(text or "")[:_DETAIL_LIMIT]
 
 
-class NapCatClient:
+class OneBotClient:
     """最小的 OneBot v11 调用器：POST JSON、不重试（重试策略由调用方决定）。"""
 
     def __init__(self, base_url: str, token: str = "", timeout: int = 15) -> None:
@@ -44,7 +44,7 @@ class NapCatClient:
 
     def _request(self, action: str, payload: dict) -> dict:
         if not self.base_url:
-            raise NapCatError("NapCat API 地址为空")
+            raise OneBotError("引擎 API 地址为空")
         body = json.dumps(payload or {}, ensure_ascii=False).encode("utf-8")
         headers = {"Content-Type": "application/json"}
         if self.token:
@@ -59,15 +59,15 @@ class NapCatClient:
                 detail = error.read().decode("utf-8", errors="replace")
             except Exception:  # noqa: BLE001 - 读不出正文也要报出状态码
                 detail = ""
-            raise NapCatError("%s HTTP %s: %s" % (action, error.code, _clip(detail))) from error
+            raise OneBotError("%s HTTP %s: %s" % (action, error.code, _clip(detail))) from error
         except (urllib.error.URLError, TimeoutError, OSError) as error:
-            raise NapCatError("%s 请求失败: %s" % (action, error)) from error
+            raise OneBotError("%s 请求失败: %s" % (action, error)) from error
         try:
             data = json.loads(raw)
         except ValueError as error:
-            raise NapCatError("%s 返回不是 JSON: %s" % (action, _clip(raw))) from error
+            raise OneBotError("%s 返回不是 JSON: %s" % (action, _clip(raw))) from error
         if not isinstance(data, dict):
-            raise NapCatError("%s 返回不是 JSON: %s" % (action, _clip(raw)))
+            raise OneBotError("%s 返回不是 JSON: %s" % (action, _clip(raw)))
         code = data.get("retcode", 0)
         try:
             code = int(code or 0)
@@ -75,7 +75,7 @@ class NapCatClient:
             code = 0
         if code != 0:
             detail = data.get("message") or data.get("wording") or data
-            raise NapCatError("%s 返回错误: %s" % (action, detail))
+            raise OneBotError("%s 返回错误: %s" % (action, detail))
         return data
 
     def call(self, action: str, payload: dict | None = None) -> dict:

@@ -487,7 +487,6 @@ function harvestGroupEdits(kind, box, selected, aliases){
 }
 // 设置页整块重建前先把用户已经输入/勾选但没保存的内容收起来：粘好 64 位密钥、填好数据目录，
 // 手滑切个标签再回来不能白填。只认有 id 的控件（没 id 无处复位，宁可不猜）。
-var settingsUnsaved = {};
 // 清空输入框是合法状态（微信数据目录清空＝回到自动查找），可空值本身推断不出「用户改过」，
 // 所以用户一碰就打个显式标记，重建设置页时 harvestSettingsInputs 靠它把空值一起保住。
 function markSettingsDirty(node) {
@@ -504,11 +503,8 @@ function bindSettingsDirtyTracking(root) {
 }
 function harvestSettingsInputs(root) {
   var keep = {};
-  if (!root || !root.querySelectorAll) return keep;
-  Array.prototype.forEach.call(root.querySelectorAll('input[id],textarea[id],select[id]'), function (node) {
+  root.querySelectorAll('[data-setting-anchor] :is(input,textarea,select)[id][data-nh-dirty]').forEach(function (node) {
     var isCheck = node.type === 'checkbox' || node.type === 'radio';
-    var dirty = isCheck ? node.checked !== node.defaultChecked : (node.dataset && node.dataset.nhDirty === '1') || !!String(node.value || '');
-    if (!dirty) return;
     keep[node.id] = isCheck ? {checked: node.checked} : {value: node.value};
   });
   return keep;
@@ -518,43 +514,43 @@ function restoreSettingsInputs(keep) {
     var node = document.getElementById(id);
     if (!node) return;
     var saved = keep[id];
-    if (Object.prototype.hasOwnProperty.call(saved, 'checked')) { if (node.checked !== saved.checked) node.checked = saved.checked; return; }
-    // 只补空框：新渲染已经放好值的地方不抢（那些是服务端真值）
-    if (!String(node.value || '')) node.value = saved.value;
+    if (Object.prototype.hasOwnProperty.call(saved, 'checked')) node.checked = saved.checked;
+    else if (node.tagName !== 'SELECT' || Array.from(node.options).some(function (option) { return option.value === saved.value; })) node.value = saved.value;
+    markSettingsDirty(node);
   });
 }
+function captureSettingDetails(settingsTab) {
+  var states = {};
+  settingsTab.querySelectorAll('[data-setting-anchor]:not([data-setting-static])').forEach(function (panel) {
+    states[panel.dataset.settingAnchor] = Array.from(panel.querySelectorAll('details'), function (details) { return details.open; });
+  });
+  return states;
+}
 var settingsRenderSeq = 0;
-function loadSettings() {
+var llmFeedback = {text: '', state: ''};
+var updateMountedLlm = null;
+function loadSettings(restoreScroll) {
 
   if (dingtalkScanTimer !== null) { clearInterval(dingtalkScanTimer); dingtalkScanTimer = null; }
   if (wechatScanTimer !== null) { clearInterval(wechatScanTimer); wechatScanTimer = null; }
-  var root = document.querySelector('#tab-settings .settings-body') || document.getElementById('tab-settings');
-  bindSettingsDirtyTracking(root);
-  settingsUnsaved = harvestSettingsInputs(root);
-  // 重进设置/重渲染时不能丢滚动位置：`.settings-body` 是 display:contents（page.html:761），
-  // 清空它就等于删掉设置页全部面板，文档高度瞬间塌到页头，浏览器会把 scrollTop 夹成 0
-  // ——用户看到的就是「正在看下面的设置，突然自己滑到最顶」。
-  // 所以先用 min-height 锁住页签高度（清空期间文档高度不变、不会被夹），
-  // 等面板建完（微任务，同步构建结束后、绘制前）再放开并校准一次滚动。
   var settingsTab = document.getElementById('tab-settings');
-  var scrollBefore = window.scrollY;
-  var tabHeightBefore = settingsTab ? settingsTab.getBoundingClientRect().height : 0;
-  if (settingsTab && tabHeightBefore > 0) settingsTab.style.minHeight = Math.ceil(tabHeightBefore) + 'px';
+  var root = settingsTab.querySelector('.settings-body');
+  bindSettingsDirtyTracking(settingsTab);
+  var settingsUnsaved = harvestSettingsInputs(settingsTab);
+  var detailStates = captureSettingDetails(settingsTab);
+  var scrollBefore = typeof restoreScroll === 'number' ? restoreScroll : window.scrollY;
+  var tabHeightBefore = settingsTab.getBoundingClientRect().height;
+  if (tabHeightBefore > 0) settingsTab.style.minHeight = Math.ceil(tabHeightBefore) + 'px';
+  var previousRuntime = settingsTab.querySelector('[data-setting-anchor="runtime"]');
+  var previousInsights = settingsTab.querySelector('[data-setting-anchor="insights"]');
   // 分组会把动态卡片移出挂载点；同步清理，避免本轮 getElementById 绑定到旧控件。
-  settingsTab.querySelectorAll('[data-setting-anchor]:not([data-setting-static])').forEach(function (card) { card.remove(); });
+  settingsTab.querySelectorAll('[data-setting-anchor]:not([data-setting-static])').forEach(function (card) {
+    if (card !== previousRuntime && card !== previousInsights) card.remove();
+  });
   root.textContent = '';
-  // 分组容器由 page.html 的脚本按 render 号回收：号一变就说明这一轮的面板全换了，
-  // 组里留着的是上一轮的旧卡片，得整批扔掉重建。
-  root.setAttribute('data-render', String(Date.now()) + '-' + String(++settingsRenderSeq));
-  if (settingsTab && tabHeightBefore > 0) {
-    Promise.resolve().then(function () {
-      settingsTab.style.minHeight = '';
-      if (window.scrollY !== scrollBefore) {
-        window.scrollTo({ top: scrollBefore, left: 0, behavior: 'instant' });
-      }
-    });
-  }
+  var renderSeq = ++settingsRenderSeq;
   var announcementCard = document.createElement('section'); announcementCard.className = 'surface';
+  announcementCard.dataset.settingAnchor = 'announcements';
   var announcementHeading = document.createElement('div'); announcementHeading.className = 'panel-heading';
   var announcementTitle = document.createElement('h2'); announcementTitle.textContent = '服务公告'; announcementHeading.appendChild(announcementTitle);
   announcementCard.appendChild(announcementHeading);
@@ -1424,8 +1420,7 @@ document.getElementById('wx-save').onclick=function(){var boxes=document.querySe
       actions.hidden = false;
     }
     function scrollToPublicBlock() {
-      var card = document.querySelector('[data-setting-anchor="mobile"]');
-      if (card) card.scrollIntoView({behavior: 'smooth', block: 'start'});
+      window.nhOpenSetting('mobile');
     }
     function refreshSyncInfo(manual) {
       var refresh = document.getElementById('sync-refresh');
@@ -1463,7 +1458,6 @@ document.getElementById('wx-save').onclick=function(){var boxes=document.querySe
     var publicButton = document.getElementById('sync-public-open');
     if (publicButton) publicButton.onclick = scrollToPublicBlock;
     // 主界面「显示订阅二维码」跳过来时静默重取一次地址，地址变了就自动换码。
-    window.__nhRefreshSyncInfo = function () { refreshSyncInfo(false); };
     refreshSyncInfo(false);
   })();
   var themeBox = document.createElement('section'); themeBox.className='surface hosting-settings'; themeBox.dataset.settingAnchor='appearance';
@@ -1498,7 +1492,7 @@ document.getElementById('wx-save').onclick=function(){var boxes=document.querySe
     +'</div><p class="setting-note">右上角悬浮通知那层磨砂玻璃的底色，与强调色同一套色；颜色会和纸面调和，玻璃质感不变。只保存在此浏览器。</p></fieldset>';
   root.appendChild(themeBox); initFontScalePreference(); initThemePreference(); initAccentPreference(); initNoticeTintPreference();
   var hostingBox = document.createElement('div'); hostingBox.className='hosting-settings hosting-panel'; hostingBox.dataset.settingAnchor='hosting';
-  hostingBox.innerHTML='<h2 class="section-title">托管设置</h2><div id="hosting-status" class="hosting-status" role="status" aria-live="polite">正在读取托管状态…</div><div class="hosting-actions hosting-actions-main">  <button id="hosting-start" class="btn primary" type="button">开始托管</button>  <button id="hosting-stop" class="btn" type="button">结束托管</button>  <span class="setting-note">托盘图标也可用于开始或结束托管。</span></div><p id="hosting-result" role="status" aria-live="polite"></p><h3 class="settings-group-title">自动化选项</h3><div class="settings-rows">  <label class="field">    <span>开始托管前退出电脑版 QQ<small>免得电脑版 QQ 和托管的登录抢同一个号。</small></span>    <input id="pref-quit_qq" type="checkbox">  </label>  <label class="field">    <span>结束托管后恢复电脑版 QQ</span>    <input id="pref-restore_qq" type="checkbox">  </label>  <label class="field">    <span>退出群务台时打开电脑版 QQ<small>默认关闭：退出就是安静退出，不额外启动 QQ。托管期间关掉的 QQ 由上一项负责恢复。</small></span>    <input id="pref-quit_restore_qq" type="checkbox">  </label>  <label class="field">    <span>启动群务台时自动开始托管<small>打开群务台就开始接管，按上面的选项执行。</small></span>    <input id="pref-auto_on_start" type="checkbox">  </label>  <label class="field">    <span>开机自动启动群务台</span>    <input id="pref-autostart" type="checkbox">  </label>  <label class="field">    <span>桌面浮球<small>默认关闭。打开后屏幕右下角出现浮球，显示待处理条数，点开能完成、稍后、忽略。开关状态存在本机，重启后不变。</small></span>    <input id="pref-floatball-enabled" type="checkbox">  </label></div><h3 class="settings-group-title">历史回溯</h3><div class="settings-rows">  <label class="field">    <span>启动时自动回溯最近 N 天<small>只在启动时补收最近几天的消息，点保存不会马上回溯。</small></span>    <input id="pref-catchup-enabled" type="checkbox" disabled>  </label>  <label class="field">    <span>回溯天数<small>按天填，保存时换算成小时。</small></span>    <input id="pref-catchup-days" type="number" disabled min="1" max="365" step="1" value="1" aria-label="启动时自动回溯最近多少天">  </label>  <div class="settings-row-actions">    <button id="pref-catchup-save" class="btn" type="button" disabled>保存回溯设置</button>    <p id="pref-catchup-result" role="status" aria-live="polite"></p>  </div></div><h3 class="settings-group-title" id="llm-settings">AI 摘要（让它替你读消息、写待办）</h3><section aria-label="AI 使用与费用"><h4 class="settings-group-title">使用与费用</h4><p>无需在电脑安装大模型，可使用云服务。一个月通常花不到一块钱。</p></section><div class="settings-rows">  <label class="field">    <span>1 · 选择服务商<small id="llm-provider-hint">正在读取…</small></span>    <select id="llm-provider" aria-label="选择 AI 服务商"></select>  </label>  <div class="push-steps" id="llm-steps" hidden>    <ol id="llm-steps-list"></ol>    <a id="llm-help-link" class="push-help" target="_blank" rel="noreferrer" hidden></a>  </div>  <label class="field">    <span>2 · 填入密钥<small>粘一次就行；以后留空表示不改。</small></span>    <input id="llm-key" type="text" autocomplete="off" spellcheck="false" aria-label="密钥" placeholder="还没有填">  </label>  <label class="field">    <span>模型名</span>    <input id="llm-model" type="text" autocomplete="off" spellcheck="false" aria-label="模型名">  </label>  <label class="field" id="llm-endpoint-row" hidden>    <span>接口地址<small>只有选「其它」时才需要填。</small></span>    <input id="llm-endpoint" type="text" autocomplete="off" spellcheck="false" aria-label="接口地址">  </label>  <div class="settings-row-actions">    <button id="llm-save" class="btn primary" type="button">3 · 保存并测试</button>    <button id="llm-off" class="btn" type="button">不用 AI</button>    <p id="llm-result" role="status" aria-live="polite"></p>  </div></div><div class="hosting-warning" role="note">  <strong>启用退出选项后，开始托管会关闭电脑版 QQ；结束时可按恢复选项重新启动。</strong></div>';
+  hostingBox.innerHTML='<h2 class="section-title">托管设置</h2><div id="hosting-status" class="hosting-status" role="status" aria-live="polite">正在读取托管状态…</div><div class="hosting-actions hosting-actions-main">  <button id="hosting-start" class="btn primary" type="button">开始托管</button>  <button id="hosting-stop" class="btn" type="button">结束托管</button>  <span class="setting-note">托盘图标也可用于开始或结束托管。</span></div><p id="hosting-result" role="status" aria-live="polite"></p><h3 class="settings-group-title">自动化选项</h3><div class="settings-rows">  <label class="field">    <span>启动群务台时自动开始托管<small>打开群务台就启动引擎。</small></span>    <input id="pref-auto_on_start" type="checkbox">  </label>  <label class="field">    <span>开机自动启动群务台</span>    <input id="pref-autostart" type="checkbox">  </label>  <label class="field">    <span>桌面浮球<small>默认关闭。打开后屏幕右下角出现浮球，显示待处理条数，点开能完成、稍后、忽略。开关状态存在本机，重启后不变。</small></span>    <input id="pref-floatball-enabled" type="checkbox">  </label></div><h3 class="settings-group-title">历史回溯</h3><div class="settings-rows">  <label class="field">    <span>启动时自动回溯最近 N 天<small>只在启动时补收最近几天的消息，点保存不会马上回溯。</small></span>    <input id="pref-catchup-enabled" type="checkbox" disabled>  </label>  <label class="field">    <span>回溯天数<small>按天填，保存时换算成小时。</small></span>    <input id="pref-catchup-days" type="number" disabled min="1" max="365" step="1" value="1" aria-label="启动时自动回溯最近多少天">  </label>  <div class="settings-row-actions">    <button id="pref-catchup-save" class="btn" type="button" disabled>保存回溯设置</button>    <p id="pref-catchup-result" role="status" aria-live="polite"></p>  </div></div>';
 
   var pushPanel = document.createElement('section');
   pushPanel.className = 'surface hosting-settings';
@@ -1593,8 +1587,12 @@ document.getElementById('wx-save').onclick=function(){var boxes=document.querySe
   document.getElementById('wecom-memory-clear').onclick=function(){api('/api/wecom/memory/clear',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:wecomUserId()})}).then(function(v){wecomOut(v.ok?('已清空 '+v.removed+' 条记忆'):'清空失败：'+(v.error||''));}).catch(function(e){wecomOut('清空失败：'+e.message);});};
   document.getElementById('wecom-budget-save').onclick=function(){var button=this;button.disabled=true;function num(id){var el=document.getElementById(id);return el?Number(el.value||0):0;}var body={wecom_context_messages:num('wecom-budget-context'),wecom_memory_private:num('wecom-budget-mem-private'),wecom_memory_group:num('wecom-budget-mem-group'),wecom_kb_chunks:num('wecom-budget-kb'),wecom_kb_chunk_chars:num('wecom-budget-kbchars'),wecom_max_tokens:num('wecom-budget-output'),wecom_tool_rounds:num('wecom-budget-tools')};api('/api/wecom/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(v){wecomOut(v.ok?(v.restart_required?'已保存，需要重启群务台生效':'已保存，立即生效'):'保存失败：'+(v.error||''));refreshWecomStatus();}).catch(function(e){wecomOut('保存失败：'+e.message);}).then(function(){button.disabled=false;});};
   refreshWecomStatus();
-  api('/api/wecom/status').then(function(v){fillWecomBudget(v.budget);}).catch(function(){});
   root.appendChild(hostingBox);
+  var llmPanel = el('section', 'surface hosting-settings');
+  llmPanel.id = 'llm-settings';
+  llmPanel.dataset.settingAnchor = 'llm';
+  llmPanel.innerHTML = '<h2 class="section-title">AI 摘要</h2><p id="llm-config-status" class="setting-note">正在读取 AI 设置…</p><section aria-label="AI 使用与费用"><h4 class="settings-group-title">使用与费用</h4><p>无需在电脑安装大模型，可使用云服务。一个月通常花不到一块钱。</p></section><div class="settings-rows">  <label class="field">    <span>1 · 选择服务商<small id="llm-provider-hint">正在读取…</small></span>    <select id="llm-provider" aria-label="选择 AI 服务商"></select>  </label>  <div class="push-steps" id="llm-steps" hidden>    <ol id="llm-steps-list"></ol>    <a id="llm-help-link" class="push-help" target="_blank" rel="noreferrer" hidden></a>  </div>  <label class="field">    <span>2 · 填入密钥<small>粘一次就行；以后留空表示不改。</small></span>    <input id="llm-key" type="text" autocomplete="off" spellcheck="false" aria-label="密钥" placeholder="还没有填">  </label>  <label class="field">    <span>模型名</span>    <input id="llm-model" type="text" autocomplete="off" spellcheck="false" aria-label="模型名">  </label>  <label class="field" id="llm-endpoint-row" hidden>    <span>接口地址<small>只有选「其它」时才需要填。</small></span>    <input id="llm-endpoint" type="text" autocomplete="off" spellcheck="false" aria-label="接口地址">  </label>  <div class="settings-row-actions">    <button id="llm-save" class="btn primary" type="button" disabled>3 · 保存并测试</button>    <button id="llm-test" class="btn" type="button" disabled>测试连接</button>    <button id="llm-off" class="btn" type="button">不用 AI</button>    <p id="llm-result" role="status" aria-live="polite"></p>  </div></div>';
+  root.appendChild(llmPanel);
   var donateBox = document.createElement('section'); donateBox.className='surface hosting-settings'; donateBox.dataset.settingAnchor='support'; donateBox.innerHTML='<h2 class="section-title">支持开发者</h2><p>如果这个工具帮到了你，可以请作者喝杯咖啡。完全自愿，不影响任何功能。</p><div class="donate-qr-row"><img id="donate-qr" alt="微信收款码" style="width:160px;height:160px;background:#fff;border-radius:var(--r-2);border:1px solid var(--line);"><small id="donate-qr-note">微信扫码支付</small></div><p class="setting-note">打赏不构成任何服务承诺，也不影响功能与更新。</p><fieldset class="preference-list" id="community-telemetry-settings"><legend>社区在线数</legend><label class="preference"><input id="pref-community-telemetry" type="checkbox"><span><strong>显示社区在线数</strong></span></label><h3 class="settings-group-title">隐私与上报</h3><p>打开后会在「关于与支持」里显示现在有多少人在用、今日打开次数。这会向第三方计数服务上报一次匿名打开，不包含任何消息、群号或账号信息；关掉立即生效，不再上报。</p></fieldset><p id="pref-community-telemetry-result" class="setting-note" role="status" aria-live="polite"></p>'; root.appendChild(donateBox); var donateImage=document.getElementById('donate-qr');donateImage.src='/api/donate/qr.png'; donateImage.onerror=function(){donateImage.hidden=true;document.getElementById('donate-qr-note').textContent='收款码加载失败';};
   // 社区在线数开关：关着时右栏那行显示「未开启」，这里就是用户唯一能打开它的地方。
   var telemetryToggle=document.getElementById('pref-community-telemetry');
@@ -1886,27 +1884,32 @@ document.getElementById('wx-save').onclick=function(){var boxes=document.querySe
     if (card) card.textContent = '公网状态读取失败：' + String((error && error.message) || error);
   });
   function setHostingResult(text){document.getElementById('hosting-result').textContent=text;}
-  var preferenceNames=['quit_qq','restore_qq','quit_restore_qq','auto_on_start','autostart'];
+  var preferenceNames=['auto_on_start','autostart'];
   var savedPreferences=null;
    var savedCatchup=null;
   function readPreferences(){var values={};preferenceNames.forEach(function(name){values[name]=document.getElementById('pref-'+name).checked;});return values;}
   function setPreferences(values){preferenceNames.forEach(function(name){document.getElementById('pref-'+name).checked=!!values[name];});}
   function setPreferencesBusy(busy){preferenceNames.forEach(function(name){document.getElementById('pref-'+name).disabled=busy;});}
-   function setCatchup(values){document.getElementById('pref-catchup-enabled').checked=!!values.catchup_enabled;document.getElementById('pref-catchup-days').value=String(values.catchup_days);}
+  function setCatchup(values, keepDraft) {
+    var enabled = document.getElementById('pref-catchup-enabled');
+    var days = document.getElementById('pref-catchup-days');
+    if (!keepDraft || !enabled.dataset.nhDirty) enabled.checked = !!values.catchup_enabled;
+    if (!keepDraft || !days.dataset.nhDirty) days.value = String(values.catchup_days);
+  }
    function setCatchupBusy(busy){document.getElementById('pref-catchup-enabled').disabled=busy;document.getElementById('pref-catchup-days').disabled=busy;document.getElementById('pref-catchup-save').disabled=busy;}
    function saveCatchup(){var days=Number(document.getElementById('pref-catchup-days').value);if(!Number.isInteger(days)||days<1||days>365){document.getElementById('pref-catchup-result').textContent='回溯天数必须在 1 到 365 之间。';return;}var values={catchup_enabled:document.getElementById('pref-catchup-enabled').checked,catchup_hours:days*24};setCatchupBusy(true);document.getElementById('pref-catchup-result').textContent='正在保存…';api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(values)}).then(function(result){if(!result.ok)throw new Error(result.error||'服务端未保存设置');savedCatchup={catchup_enabled:values.catchup_enabled,catchup_days:days};document.getElementById('pref-catchup-result').textContent='已保存。仅在下次启动时应用。';showFeedback('启动回溯设置已保存','success');}).catch(function(error){if(savedCatchup)setCatchup(savedCatchup);document.getElementById('pref-catchup-result').textContent='保存失败：'+error.message;showFeedback('启动回溯设置未保存：'+error.message,'error',saveCatchup);}).then(function(){setCatchupBusy(false);});}
    document.getElementById('pref-catchup-save').onclick=saveCatchup;
   function savePreferences(values){setPreferencesBusy(true);showFeedback('正在保存设置…','loading');return api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(values)}).then(function(result){if(!result.ok)throw new Error(result.error||'服务端未保存设置');savedPreferences=values;setHostingResult('设置已保存');showFeedback('设置已保存','success');}).catch(function(error){if(savedPreferences)setPreferences(savedPreferences);setHostingResult('保存失败：'+error.message);showFeedback('设置未保存：'+error.message,'error',function(){savePreferences(values);});}).then(function(){setPreferencesBusy(false);});}
   setPreferencesBusy(true);
-  api('/api/settings').then(function(values){savedPreferences={};preferenceNames.forEach(function(name){savedPreferences[name]=!!values[name];});setPreferences(savedPreferences);var days=Math.min(365,Math.max(1,Math.ceil(Number(values.catchup_hours||24)/24)));savedCatchup={catchup_enabled:!!values.catchup_enabled,catchup_days:days};setCatchup(savedCatchup);setPreferencesBusy(false);setCatchupBusy(false);}).catch(function(error){setHostingResult('设置读取失败：'+error.message);showFeedback('设置读取失败：'+error.message,'error',loadSettings);});
+  api('/api/settings').then(function(values){if(renderSeq!==settingsRenderSeq)return;savedPreferences={};preferenceNames.forEach(function(name){savedPreferences[name]=!!values[name];});setPreferences(savedPreferences);var days=Math.min(365,Math.max(1,Math.ceil(Number(values.catchup_hours||24)/24)));savedCatchup={catchup_enabled:!!values.catchup_enabled,catchup_days:days};setCatchup(savedCatchup,true);setPreferencesBusy(false);setCatchupBusy(false);}).catch(function(error){if(renderSeq!==settingsRenderSeq)return;setHostingResult('设置读取失败：'+error.message);showFeedback('设置读取失败：'+error.message,'error',loadSettings);});
   preferenceNames.forEach(function(name){document.getElementById('pref-'+name).onchange=function(){if(savedPreferences)savePreferences(readPreferences());};});
-  function refreshHosting(){return api('/api/hosting/status').then(function(status){document.getElementById('hosting-status').textContent='托管：'+(status.hosting_active?'进行中':'未开始')+'；NapCat：'+(status.napcat_running?'运行中':'未运行')+'；登录：'+(status.napcat_online?'在线':'未登录')+'；电脑版 QQ：'+(status.user_qq_running?'运行中':'未运行');
+  function refreshHosting(){return api('/api/hosting/status').then(function(status){document.getElementById('hosting-status').textContent='托管：'+(status.hosting_active?'进行中':'未开始')+'；引擎：'+(status.engine_running?'运行中':'未运行')+'；登录：'+(status.engine_online?'在线':'未登录');
     // start/stop 是同一个动作的两个方向：按状态只留一个，别让当前不该做的事也当主按钮摆着。
     var startBtn=document.getElementById('hosting-start'),stopBtn=document.getElementById('hosting-stop');
     if(startBtn)startBtn.hidden=!!status.hosting_active;
     if(stopBtn)stopBtn.hidden=!status.hosting_active;
     return status;}).catch(function(error){setHostingResult('状态读取失败：'+error.message);throw error;});}
-  function changeHosting(button,path,desired,pending,success){button.disabled=true;setHostingResult(pending);showFeedback(pending,'loading');function retryStatus(){refreshHosting().then(function(status){if(!!status.hosting_active===desired){setHostingResult(success);showFeedback(success,'success');if(desired&&!status.napcat_online)showQrAfterAction();}else{showFeedback('托管状态尚未确认','error',retryStatus);}},function(error){showFeedback('状态刷新失败：'+error.message,'error',retryStatus);});}api(path,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(function(result){if(!result.ok)throw new Error(result.error||'服务端未确认操作');return refreshHosting().then(function(status){if(!!status.hosting_active!==desired){setHostingResult('服务端回应了，但托管没到预期状态');showFeedback('服务端回应了，但托管没到预期状态','error',retryStatus);return;}setHostingResult(success);showFeedback(success,'success');if(desired&&!status.napcat_online)showQrAfterAction();},function(error){showFeedback('服务端已响应，但状态读取失败：'+error.message,'error',retryStatus);});}).catch(function(error){setHostingResult('托管操作未确认：'+error.message);showFeedback('托管操作未确认：'+error.message,'error',function(){changeHosting(button,path,desired,pending,success);});}).then(function(){button.disabled=false;});}
+  function changeHosting(button,path,desired,pending,success){button.disabled=true;setHostingResult(pending);showFeedback(pending,'loading');function retryStatus(){refreshHosting().then(function(status){if(!!status.hosting_active===desired){setHostingResult(success);showFeedback(success,'success');if(desired&&!status.engine_online)showQrAfterAction();}else{showFeedback('托管状态尚未确认','error',retryStatus);}},function(error){showFeedback('状态刷新失败：'+error.message,'error',retryStatus);});}api(path,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(function(result){if(!result.ok)throw new Error(result.error||'服务端未确认操作');return refreshHosting().then(function(status){if(!!status.hosting_active!==desired){setHostingResult('服务端回应了，但托管没到预期状态');showFeedback('服务端回应了，但托管没到预期状态','error',retryStatus);return;}setHostingResult(success);showFeedback(success,'success');if(desired&&!status.engine_online)showQrAfterAction();},function(error){showFeedback('服务端已响应，但状态读取失败：'+error.message,'error',retryStatus);});}).catch(function(error){setHostingResult('托管操作未确认：'+error.message);showFeedback('托管操作未确认：'+error.message,'error',function(){changeHosting(button,path,desired,pending,success);});}).then(function(){button.disabled=false;});}
   document.getElementById('hosting-start').onclick=function(){changeHosting(this,'/api/hosting/start',true,'正在开始托管，请稍候…','托管已开始并确认');};
   document.getElementById('hosting-stop').onclick=function(){changeHosting(this,'/api/hosting/stop',false,'正在结束托管，请稍候…','托管已结束并确认');}; refreshHosting().catch(function(){});
   // 每项是 [发给后端的键名, 输入框元素 id]。两边必须写成一张显式对照表：
@@ -1923,24 +1926,131 @@ document.getElementById('wx-save').onclick=function(){var boxes=document.querySe
   function applyPushHelp(map){if(!map)return;var links=document.querySelectorAll('a.push-help[data-help]');for(var i=0;i<links.length;i++){var url=safeUrl(map[links[i].getAttribute('data-help')]);if(url){links[i].href=url;links[i].rel='noreferrer';}}}
   function testPush(){var box=document.getElementById('push-result');box.textContent='正在发送测试消息…';return api('/api/settings/test-push',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(function(result){var list=result.results||[];if(!list.length){box.textContent=result.error||'还没有配置任何推送通道：先在上面填好并保存。';return;}var text=list.map(function(item){return (item.ok?'收到：':'失败：')+item.channel+(item.ok?'':(' · '+(item.error||'原因不明')));}).join('；');box.textContent=result.ok?('测试消息已发出——'+text):('有的通道没发成功——'+text);if(result.ok)showFeedback('测试消息已发出','success');}).catch(function(error){box.textContent='测试失败：'+error.message;});}
   document.getElementById('push-test').onclick=function(){testPush();};
-  var llmProviders=[],llmState=null;
-  function llmProvider(id){for(var i=0;i<llmProviders.length;i++){if(llmProviders[i].id===id)return llmProviders[i];}return null;}
-  function setLlmBusy(busy){document.getElementById('llm-provider').disabled=busy;document.getElementById('llm-model').disabled=busy;document.getElementById('llm-endpoint').disabled=busy;document.getElementById('llm-save').disabled=busy;document.getElementById('llm-off').disabled=busy;}
-  function renderLlmProvider(id){var item=llmProvider(id);if(!item)return;var hint=document.getElementById('llm-provider-hint');hint.textContent=item.hint||'';document.getElementById('llm-model').value=item.model||'';document.getElementById('llm-endpoint').value=item.endpoint||'';document.getElementById('llm-endpoint-row').hidden=(id!=='custom');var list=document.getElementById('llm-steps-list');list.textContent='';var steps=item.key_steps||[];steps.forEach(function(text){list.appendChild(el('li','',text));});document.getElementById('llm-steps').hidden=!steps.length;var link=document.getElementById('llm-help-link');var lu=safeUrl(item.key_url);if(lu){link.href=lu;link.textContent=(item.needs_key?'打开拿钥匙的页面':'打开官网，照着上面做');link.hidden=false;}else{link.hidden=true;}var keyInput=document.getElementById('llm-key');var keyRow=keyInput.closest('.preference');
-  // 用户正往里粘钥匙时别清掉。
-  if(document.activeElement!==keyInput)keyInput.value='';
-  if(!item.needs_key){keyInput.placeholder='这家不用钥匙';if(keyRow)keyRow.hidden=true;}else{keyRow&&(keyRow.hidden=false);keyInput.placeholder=(llmState&&llmState.key_set&&llmState.provider===id)?('已配置：'+llmState.key_masked+'（留空不修改）'):'粘贴你的钥匙';}}
-  function applyLlmState(state){if(!state)return;llmState=state;var select=document.getElementById('llm-provider');select.value=state.provider||'';renderLlmProvider(state.provider||'');if(state.model&&document.activeElement!==document.getElementById('llm-model'))document.getElementById('llm-model').value=state.model;if(state.endpoint&&document.activeElement!==document.getElementById('llm-endpoint'))document.getElementById('llm-endpoint').value=state.endpoint;var box=document.getElementById('llm-result');var item=llmProvider(state.provider)||{};if(state.provider==='off'||!state.enabled){box.textContent='现在没有用 AI：群里消息只归档，不生成摘要。想让它替你读消息、写待办，就在上面选一家（有免费额度的那几家不用花钱）。';}else if(item.needs_key&&!state.key_set){box.textContent='还差最后一步——钥匙：'+((item.name||'这家服务')+'要一串密钥。')+' 点上面的链接拿到后粘进「钥匙」框，再点「保存并测试」。';}else{box.textContent='正在使用 '+(state.model||'未设置')+'（'+(item.name||'已选服务商')+'）'+(state.vision?'（能读图片）':'（不能读图片，图片只记录名字）')+'。';}}
-  function saveLlm(thenTest){var providerId=document.getElementById('llm-provider').value;var payload={llm_provider:providerId};var key=document.getElementById('llm-key').value.trim();if(key)payload.llm_api_key=key;var model=document.getElementById('llm-model').value.trim();if(model)payload.llm_model=model;if(providerId==='custom')payload.llm_endpoint=document.getElementById('llm-endpoint').value.trim();var box=document.getElementById('llm-result');box.textContent='正在保存…';setLlmBusy(true);return api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}).then(function(result){if(!result.ok)throw new Error(result.error||'服务端未保存设置');applyLlmState(result.llm);box.textContent='已保存。';showFeedback('AI 接入已保存','success');if(thenTest)return testLlm();}).catch(function(error){box.textContent='保存失败：'+error.message;showFeedback('AI 接入未保存：'+error.message,'error',function(){saveLlm(thenTest);});}).then(function(){setLlmBusy(false);});}
-  function testLlm(){var box=document.getElementById('llm-result');box.textContent='正在请求 AI，请稍候。';return api('/api/settings/test-llm',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(function(result){if(!result.ok){box.textContent='没连通：'+(result.error||'原因不明');showFeedback('AI 连接测试没通过','error');return;}box.textContent='连通了：'+(result.model||'模型')+' 回了「'+(result.reply||'')+'」（'+(result.seconds||0)+' 秒）。';showFeedback('AI 连接测试通过','success');}).catch(function(error){box.textContent='测试失败：'+error.message;});}
-  document.getElementById('llm-provider').onchange=function(){var item=llmProvider(this.value)||{};renderLlmProvider(this.value);document.getElementById('llm-result').textContent=item.hint||'';};
-  document.getElementById('llm-save').onclick=function(){saveLlm(true);};
-  document.getElementById('llm-off').onclick=function(){document.getElementById('llm-provider').value='off';renderLlmProvider('off');saveLlm(false);};
-  // 卡片都建完了，把用户没保存的输入放回去（异步回填之后再按 settingsUnsaved 让位）。
+  var llmProviders = [], llmState = null, llmReady = false;
+  function llmInput(name) { return document.getElementById('llm-' + name); }
+  function llmProvider(id) { return llmProviders.find(function (item) { return item.id === id; }) || {}; }
+  function renderLlmFeedback() {
+    var box = llmInput('result');
+    box.textContent = llmFeedback.text;
+    box.dataset.state = llmFeedback.state;
+    var disabled = !llmReady || llmFeedback.state === 'loading';
+    ['provider', 'key', 'model', 'endpoint', 'save', 'test', 'off'].forEach(function (name) {
+      llmInput(name).disabled = disabled;
+    });
+  }
+  function setLlmFeedback(state, text) {
+    llmFeedback = {state: state, text: text};
+    updateMountedLlm();
+  }
+  function renderLlmProvider(id) {
+    var item = llmProvider(id);
+    llmInput('provider-hint').textContent = item.hint || '';
+    llmInput('model').value = item.model || '';
+    llmInput('endpoint').value = item.endpoint || '';
+    llmInput('endpoint-row').hidden = id !== 'custom';
+    var list = llmInput('steps-list');
+    list.textContent = '';
+    var steps = item.key_steps || [];
+    steps.forEach(function (text) { list.appendChild(el('li', '', text)); });
+    llmInput('steps').hidden = !steps.length;
+    var link = llmInput('help-link'), url = safeUrl(item.key_url);
+    link.hidden = !url;
+    if (url) {
+      link.href = url;
+      link.textContent = item.needs_key ? '打开拿钥匙的页面' : '打开官网，照着上面做';
+    }
+    var key = llmInput('key');
+    if (document.activeElement !== key) key.value = '';
+    key.closest('label').hidden = !item.needs_key;
+    key.placeholder = !item.needs_key ? '这家不用钥匙' :
+      llmState && llmState.key_set && llmState.provider === id ? '已配置：' + llmState.key_masked + '（留空不修改）' : '粘贴你的钥匙';
+  }
+  function applyLlmState(state, drafts) {
+    llmState = state || {};
+    var savedProvider = llmState.provider || 'off';
+    var select = llmInput('provider');
+    select.value = drafts && drafts['llm-provider'] ? drafts['llm-provider'].value : savedProvider;
+    renderLlmProvider(select.value);
+    if (select.value === savedProvider) {
+      if (llmState.model) llmInput('model').value = llmState.model;
+      if (llmState.endpoint) llmInput('endpoint').value = llmState.endpoint;
+    }
+    if (drafts) restoreSettingsInputs(drafts);
+    var box = llmInput('config-status'), item = llmProvider(savedProvider);
+    if (savedProvider === 'off' || !llmState.enabled) {
+      box.textContent = '现在没有用 AI：群里消息只归档，不生成摘要。想让它替你读消息、写待办，就在上面选一家。';
+    } else if (item.needs_key && !llmState.key_set) {
+      box.textContent = '还差最后一步——钥匙：填入 ' + (item.name || '服务商') + ' 的密钥，再点「保存并测试」。';
+    } else {
+      box.textContent = '正在使用 ' + (llmState.model || '未设置') + '（' + (item.name || '已选服务商') + '）' +
+        (llmState.vision ? '（能读图片）' : '（不能读图片，图片只记录名字）') + '。';
+    }
+  }
+  var llmDrafts = {};
+  ['provider', 'key', 'model', 'endpoint'].forEach(function (name) {
+    var id = 'llm-' + name;
+    if (settingsUnsaved[id]) llmDrafts[id] = settingsUnsaved[id];
+  });
+  updateMountedLlm = function (saved) {
+    if (saved) {
+      llmDrafts = {};
+      llmPanel.querySelectorAll('[data-nh-dirty]').forEach(function (node) { delete node.dataset.nhDirty; });
+      applyLlmState(saved);
+    }
+    renderLlmFeedback();
+  };
+  updateMountedLlm();
+  function testLlm() {
+    setLlmFeedback('loading', '正在测试 AI 连接…');
+    return api('/api/settings/test-llm', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'})
+      .then(function (result) {
+        if (!result.ok) throw new Error(result.error || '原因不明');
+        setLlmFeedback('success', '连通了：' + (result.model || '模型') + ' 回了「' + (result.reply || '') + '」（' + (result.seconds || 0) + ' 秒）。');
+      }).catch(function (error) {
+        setLlmFeedback('error', 'AI 连接测试失败：' + error.message);
+      });
+  }
+  function saveLlm(thenTest) {
+    var provider = llmInput('provider').value;
+    var payload = {llm_provider: provider};
+    var key = llmInput('key').value.trim(), model = llmInput('model').value.trim();
+    if (key) payload.llm_api_key = key;
+    if (model) payload.llm_model = model;
+    if (provider === 'custom') payload.llm_endpoint = llmInput('endpoint').value.trim();
+    setLlmFeedback('loading', '正在保存 AI 设置…');
+    api('/api/settings', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)})
+      .then(function (result) {
+        if (!result.ok) throw new Error(result.error || '服务端未保存设置');
+        updateMountedLlm(result.llm);
+        if (thenTest) return testLlm();
+        setLlmFeedback('success', 'AI 设置已保存。');
+      }).catch(function (error) {
+        setLlmFeedback('error', 'AI 设置未保存：' + error.message);
+      });
+  }
+  llmInput('provider').onchange = function () { renderLlmProvider(this.value); setLlmFeedback('', ''); };
+  llmInput('save').onclick = function () { saveLlm(true); };
+  llmInput('test').onclick = testLlm;
+  llmInput('off').onclick = function () { llmInput('provider').value = 'off'; renderLlmProvider('off'); saveLlm(false); };
   restoreSettingsInputs(settingsUnsaved);
+  var syncDraft = document.getElementById('sync-url');
+  if (settingsUnsaved['sync-url']) {
+    syncDraft.dataset.edited = '1';
+    syncDraft.dispatchEvent(new Event('input'));
+  }
+  root.querySelectorAll('[data-setting-anchor]').forEach(function (panel) {
+    var states = detailStates[panel.dataset.settingAnchor] || [];
+    panel.querySelectorAll('details').forEach(function (details, index) {
+      if (index < states.length) details.open = states[index];
+    });
+  });
+  window.nhRefreshSettingsDirectory();
+  settingsTab.style.minHeight = '';
+  if (!settingsTab.hidden && window.scrollY !== scrollBefore) window.scrollTo({top: scrollBefore, left: 0, behavior: 'instant'});
   api('/api/meta').then(function (data) {
+    if (renderSeq !== settingsRenderSeq) return;
     llmProviders = data.providers || [];
-    var llmSelect = document.getElementById('llm-provider');
+    var llmSelect = llmInput('provider');
     llmSelect.innerHTML = '';
     llmProviders.forEach(function (item) {
       var option = document.createElement('option');
@@ -1948,7 +2058,9 @@ document.getElementById('wx-save').onclick=function(){var boxes=document.querySe
       option.textContent = item.name;
       llmSelect.appendChild(option);
     });
-    applyLlmState(data.llm);
+    applyLlmState(llmState || data.llm, llmDrafts);
+    llmReady = true;
+    renderLlmFeedback();
     applyPushHelp(data.push_help);
     applyPushState(data.push, data.channels);
     // 运行信息/纠错提示原来是散在 .settings-body 里的一堆兄弟节点，
@@ -1958,7 +2070,6 @@ document.getElementById('wx-save').onclick=function(){var boxes=document.querySe
     var head = el('div', 'section-head');
     head.appendChild(el('h2', 'section-title', '运行信息'));
     runtimeBox.appendChild(head);
-    root.appendChild(runtimeBox);
     var startedAt = formatServiceStartedAt(data.started_at);
     // 实际端口：环境变量优先于 .env，启动器还可能在端口被占时往上找一个。所以这里显示的是
     // 「真正听在哪」+ 它从哪来，不是 .env 里写的那一行。字段缺失（老后端）就整行不显示，
@@ -2005,6 +2116,8 @@ document.getElementById('wx-save').onclick=function(){var boxes=document.querySe
       versionKv.appendChild(versionSlot);
       runtimeBox.appendChild(versionKv);
     }
+    if (previousRuntime) previousRuntime.remove();
+    root.appendChild(runtimeBox);
     // 微信 / 学习通的状态统一从 /api/overview 拿（后端已经把四个接口的判定合并了）。
     var describeSource = function (src) {
       if (!src) return '读取失败';
@@ -2020,6 +2133,7 @@ document.getElementById('wx-save').onclick=function(){var boxes=document.querySe
       rowValue['学习通'].textContent = '读取失败';
     });
     var insights = data.insights || [];
+    if (previousInsights) previousInsights.remove();
     if (insights.length) {
       var insightsBox = el('section', 'surface hosting-settings');
       insightsBox.dataset.settingAnchor = 'insights';
@@ -2031,6 +2145,9 @@ document.getElementById('wx-save').onclick=function(){var boxes=document.querySe
       insightsBox.appendChild(tipList);
       root.appendChild(insightsBox);
     }
+  }).catch(function (error) {
+    if (renderSeq !== settingsRenderSeq) return;
+    llmInput('config-status').textContent = 'AI 设置读取失败：' + error.message + '。请重新打开设置重试。';
   });
 }
 /* 「项目地址 / 什么是 agent？」入口：三处提示共用一个原生 dialog。

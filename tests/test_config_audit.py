@@ -43,7 +43,7 @@ class AuditSourceTests(unittest.TestCase):
     def _audit(self, content: str, environ: dict[str, str] | None = None) -> dict[str, dict]:
         self._write_env(content)
         with mock.patch.dict(os.environ, environ or {}, clear=False):
-            for key in ("QQ_DIGEST_WEB_PORT", "QQ_DIGEST_NAPCAT_API_URL", "QQ_DIGEST_WECHAT_DIR"):
+            for key in ("QQ_DIGEST_WEB_PORT", "QQ_DIGEST_SNOWLUMA_API_URL", "QQ_DIGEST_WECHAT_DIR"):
                 if environ is None or key not in environ:
                     os.environ.pop(key, None)
             settings = Settings.from_env(env_file=self.env_file)
@@ -75,7 +75,7 @@ class AuditSourceTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {}, clear=False):
             settings = Settings.from_env(env_file=self.env_file)
             for key in ("QQ_DIGEST_WEB_PORT", "NOTICEHUB_WEB_PORT",
-                        "QQ_DIGEST_NAPCAT_API_URL", "QQ_DIGEST_WECHAT_DIR"):
+                        "QQ_DIGEST_SNOWLUMA_API_URL", "QQ_DIGEST_WECHAT_DIR"):
                 os.environ.pop(key, None)
             with mock.patch(
                 "noticehub.config_audit.parse_env_file",
@@ -91,13 +91,13 @@ class AuditSourceTests(unittest.TestCase):
         self.assertEqual(push["source"], "unset")
         self.assertEqual(push["value"], UNSET)
 
-    def test_probed_napcat_url_is_auto(self) -> None:
+    def test_probed_engine_url_is_auto(self) -> None:
         self._write_env("")
         with mock.patch.dict(os.environ, {}, clear=False):
-            os.environ.pop("QQ_DIGEST_NAPCAT_API_URL", None)
+            os.environ.pop("QQ_DIGEST_SNOWLUMA_API_URL", None)
             settings = Settings.from_env(env_file=self.env_file)
-            settings.napcat_api_url = "http://127.0.0.1:3002"  # 模拟探测后写回
-            item = _by_key(audit_config(settings))["napcat_api_url"]
+            settings.snowluma_api_url = "http://127.0.0.1:3002"  # 模拟探测后写回
+            item = _by_key(audit_config(settings))["snowluma_api_url"]
         self.assertEqual(item["source"], "auto")
         self.assertEqual(item["value"], "http://127.0.0.1:3002")
 
@@ -107,7 +107,7 @@ class AuditSourceTests(unittest.TestCase):
             keys,
             [
                 "web_port",
-                "napcat_api_url",
+                "snowluma_api_url",
                 "wechat_storage",
                 "chaoxing_cookie",
                 "push_channel",
@@ -159,7 +159,7 @@ class AuditSnapshotTests(unittest.TestCase):
     def test_snapshot_supplies_located_values_as_auto(self) -> None:
         snapshot = {
             "wechat_storage": "D:/wechat/xwechat_files",
-            "napcat_api_url": "http://127.0.0.1:3002",
+            "snowluma_api_url": "http://127.0.0.1:3002",
         }
         items = _by_key(audit_config(Settings(), snapshot))
         for key, value in snapshot.items():
@@ -173,13 +173,13 @@ class AuditSnapshotTests(unittest.TestCase):
         explicit_none = _by_key(audit_config(Settings(), None))
         self.assertEqual(plain, explicit_none, "不传与传 None 必须完全一致")
         self.assertEqual(plain["wechat_storage"]["source"], "unset")
-        self.assertEqual(plain["napcat_api_url"]["source"], "default")
+        self.assertEqual(plain["snowluma_api_url"]["source"], "default")
         self.assertEqual(plain["wechat_storage"]["value"], UNSET)
 
     def test_partial_snapshot_only_affects_given_keys(self) -> None:
         items = _by_key(audit_config(Settings(), {"wechat_storage": "D:/wechat"}))
         self.assertEqual(items["wechat_storage"]["source"], "auto")
-        self.assertEqual(items["napcat_api_url"]["source"], "default", "没给的那项不许跟着变")
+        self.assertEqual(items["snowluma_api_url"]["source"], "default", "没给的那项不许跟着变")
 
 
 class AuditRouteTests(unittest.TestCase):
@@ -233,7 +233,7 @@ class AuditRouteTests(unittest.TestCase):
             [item["key"] for item in body["items"]],
             [
                 "web_port",
-                "napcat_api_url",
+                "snowluma_api_url",
                 "wechat_storage",
                 "chaoxing_cookie",
                 "push_channel",

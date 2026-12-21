@@ -17,42 +17,22 @@ function Format-Moment {
     try { return ([datetime]$Value).ToString('MM-dd HH:mm') } catch { return [string]$Value }
 }
 
-# NapCat 的 onebot 配置：先看环境变量，再从任务参数推目录，最后按文件名找。
-function Find-OneBotConfig {
-    if ($env:NAPCAT_ONEBOT_CONFIG) { return $env:NAPCAT_ONEBOT_CONFIG }
-    $home = $env:NAPCAT_HOME
-    if (-not $home) {
-        $task = Get-ScheduledTask -TaskName 'NapCat-QQ' -ErrorAction SilentlyContinue
-        $launch = [string](@($task.Actions)[0].Arguments)
-        if ($launch) {
-            $launch = $launch.Trim('"')
-            if (Test-Path $launch) { $home = Split-Path -Parent $launch }
-        }
-    }
-    if (-not $home) { return '' }
-    $configDir = Join-Path $home 'shell\config'
-    $hit = Get-ChildItem -Path $configDir -Filter 'onebot11_*.json' -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($hit) { return $hit.FullName }
-    return ''
-}
-
-# 配置里的 HTTP 服务令牌；读不到就返回空串（接口仍然会被试一次）。
+# 引擎 API 令牌：从 .env 里读（SNOWLUMA 专用名或共用的 ONEBOT token）。
 function Read-ApiToken {
-    $config = Find-OneBotConfig
-    if (-not $config -or -not (Test-Path $config)) { return '' }
-    try {
-        $cfg = Get-Content $config -Raw | ConvertFrom-Json
-        return [string](@($cfg.network.httpServers)[0].token)
-    } catch {
-        return ''
+    $envFile = Join-Path $root '.env'
+    if (-not (Test-Path $envFile)) { return '' }
+    foreach ($key in @('NOTICEHUB_SNOWLUMA_API_TOKEN', 'QQ_DIGEST_SNOWLUMA_API_TOKEN', 'NOTICEHUB_ONEBOT_TOKEN', 'QQ_DIGEST_ONEBOT_TOKEN')) {
+        $line = @(Get-Content $envFile -Encoding UTF8 | Where-Object { $_ -match ('^\s*' + $key + '\s*=') }) | Select-Object -First 1
+        if ($line) { return (($line -split '=', 2)[1]).Trim().Trim('"') }
     }
+    return ''
 }
 
 Write-Host ''
 Write-Host '==== QQ 群通知摘要 · 状态检查 ====' -ForegroundColor Cyan
 
 Write-Section '[1] 计划任务'
-$taskNames = 'NapCat-QQ', 'NoticeHub', 'QQ-Live-Digest', 'NapCat-QQ-Watchdog'
+$taskNames = 'NoticeHub', 'QQ-Live-Digest'
 foreach ($name in $taskNames) {
     $state = (Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue).State
     if (-not $state) { $state = '未注册' }
@@ -60,21 +40,10 @@ foreach ($name in $taskNames) {
 
 }
 
-# 看门狗光有「已注册」不够：要能看出它是按周期跑的，否则服务退出后没人拉起。
-$watchdog = Get-ScheduledTask -TaskName 'NapCat-QQ-Watchdog' -ErrorAction SilentlyContinue
-if ($watchdog) {
-    $repeat = @($watchdog.Triggers | Where-Object { $_.Repetition -and $_.Repetition.Interval } | Select-Object -First 1)
-    if ($repeat) {
-        Write-Host ('    {0,-22} {1}' -f '  看门狗周期', ('每 ' + $repeat[0].Repetition.Interval))
-    } else {
-        Write-Host ('    {0,-22} {1}' -f '  看门狗周期', '没有重复触发：服务退出后不会自动拉起，需重跑 install-task.ps1') -ForegroundColor Yellow
-    }
-}
-
-
 Write-Section '[2] 接口端口'
 $portRows = @(
-    @{ Port = 3001; Label = '    NapCat 接口 (3001)' },
+    @{ Port = 3000; Label = '    引擎接口   (3000)' },
+    @{ Port = 5099; Label = '    引擎 WebUI (5099)' },
     @{ Port = 8765; Label = '    摘要服务   (8765)' }
 )
 foreach ($row in $portRows) {
@@ -88,21 +57,15 @@ Write-Section '[3] QQ 登录状态'
 $apiToken = Read-ApiToken
 $nickname = ''
 $account = ''
-$online = $false
-$healthy = $false
 try {
-    $login = Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:3001/get_login_info' -Headers @{ Authorization = "Bearer $apiToken" } -TimeoutSec 8
+    $login = Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:3000/get_login_info' -Headers @{ Authorization = "Bearer $apiToken" } -TimeoutSec 8
     $nickname = [string]$login.data.nickname
     $account = [string]$login.data.user_id
-    $status = Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:3001/get_status' -Headers @{ Authorization = "Bearer $apiToken" } -TimeoutSec 8
-    $online = [bool]$status.data.online
-    $healthy = [bool]$status.data.good
 } catch { }
 if ($account) {
-    $healthText = if ($online -and $healthy) { '正常' } else { '异常' }
-    Write-Host ('    已登录：{0}（{1}）  NapCat 状态：{2}' -f $nickname, $account, $healthText) -ForegroundColor Green
+    Write-Host ('    已登录：{0}（{1}）' -f $nickname, $account) -ForegroundColor Green
 } else {
-    Write-Host '    未登录（可能需要重新扫码）' -ForegroundColor Red
+    Write-Host '    未登录（在你电脑上打开 QQ 并登录；引擎会自动接入）' -ForegroundColor Red
 }
 
 Write-Section '[4] 运行统计'

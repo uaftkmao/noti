@@ -7,7 +7,7 @@ whatever the current encoding is, so the moment UTF-8 mode is on (`PYTHONUTF8=1`
 
     UnicodeDecodeError: 'utf-8' codec can't decode byte 0xbb in position 2
 
-and the user sees `NapCat 安装失败：'utf-8' codec can't decode byte ...`.
+and the user sees `引擎安装失败：'utf-8' codec can't decode byte ...`.
 
 These tests deliberately do NOT depend on the ambient PYTHONUTF8 setting: they feed
 real GBK bytes through the patched call sites and assert we get text back.
@@ -20,8 +20,7 @@ import subprocess
 import unittest
 from unittest.mock import patch
 
-from noticehub import napcat_admin as na
-from noticehub import hosting
+from noticehub import qq_client
 from noticehub.win_text import decode_console_output
 
 # A netstat line whose state/host columns carry Chinese-locale bytes (cp936).
@@ -36,10 +35,10 @@ GBK_POWERSHELL = b"C:\\" + "程序文件".encode("gbk") + b"\\NapCat\\NapCatWinB
 # _matching_pids 现在先问 tasklist「启动器在不在」，在跑才去拉命令行全表（CIM JSON）。
 # 这份 JSON 里带中文安装目录，按 GBK 输出：解析走 decode_console_output，正是原来的覆盖点。
 GBK_CIM_JSON = (
-    '[{"Name":"NapCatWinBootMain.exe","ProcessId":1234,'
-    '"CommandLine":"C:\\\\程序文件\\\\NapCat\\\\NapCatWinBootMain.exe --path C:\\\\程序文件\\\\NapCat"},'
-    '{"Name":"NapCatWinBootMain.exe","ProcessId":5678,'
-    '"CommandLine":"C:\\\\别的目录\\\\NapCat\\\\NapCatWinBootMain.exe"}]'
+    '[{"Name":"node.exe","ProcessId":1234,'
+    '"CommandLine":"C:\\\\程序文件\\\\NapCat\\\\index.mjs --path C:\\\\程序文件\\\\NapCat"},'
+    '{"Name":"node.exe","ProcessId":5678,'
+    '"CommandLine":"C:\\\\别的目录\\\\NapCat\\\\index.mjs"}]'
 ).encode("gbk")
 
 # hosting._processes parses ConvertTo-Json output holding a Chinese QQ.exe path.
@@ -78,77 +77,48 @@ class DecodeConsoleOutputTests(unittest.TestCase):
         self.assertEqual(decode_console_output("already text"), "already text")
 
 
-class PortsSubprocessTests(unittest.TestCase):
-    """na._ports() must survive GBK netstat output even with UTF-8 mode on."""
+class TasklistSubprocessTests(unittest.TestCase):
+    """引擎/QQ 进程探针也必须能读 GBK 输出（中文 Windows 的 tasklist / CIM）。"""
 
-    def test_ports_parses_gbk_netstat_output(self):
-        with patch.object(subprocess, "check_output", return_value=GBK_NETSTAT):
-            self.assertIn(6099, na._ports())
+    def setUp(self) -> None:
+        qq_client.clear_probe_cache()
+        self.addCleanup(qq_client.clear_probe_cache)
 
-    def test_ports_does_not_request_text_decoding(self):
-        # Guard against someone re-adding text=True, which reintroduces the bug.
+    def test_tasklist_parses_gbk_output(self) -> None:
+        raw = '"QQ.exe","1234","Console","1","10,000 K"\r\n'.encode("gbk")
+        with patch.object(qq_client.subprocess, "check_output", return_value=raw):
+            rows = qq_client.tasklist_rows()
+        self.assertEqual(rows, [{"name": "QQ.exe", "pid": "1234"}])
+
+    def test_probe_does_not_request_text_decoding(self):
         seen = {}
 
         def fake_check_output(cmd, **kwargs):
             seen.update(kwargs)
-            return GBK_NETSTAT
+            return b'"QQ.exe","1","Console","1","1 K"\r\n'
 
-        with patch.object(subprocess, "check_output", fake_check_output):
-            na._ports()
+        with patch.object(qq_client.subprocess, "check_output", fake_check_output):
+            qq_client.tasklist_rows()
         self.assertNotIn("text", seen)
         self.assertNotIn("encoding", seen)
 
 
-class KillMatchingTests(unittest.TestCase):
-    def test_kill_matching_parses_gbk_command_line_and_kills_only_match(self):
-        """按命令行里的中文目录匹配：GBK 要能解析，只杀命中的，不误杀。
+class MatchingProcessTests(unittest.TestCase):
+    def test_matching_pids_parses_gbk_command_line_and_keeps_only_the_match(self) -> None:
+        """按命令行里的中文目录匹配：GBK 要能解析，只命中本安装目录的那个进程。"""
+        qq_client.clear_probe_cache()
+        self.addCleanup(qq_client.clear_probe_cache)
 
-        这条必须显式模拟「中文 Windows」的控制台编码：``decode_console_output`` 先试
-        UTF-8，失败后按 ambient 编码表往下走。本机是中文 Windows（mbcs=cp936）刚好能解；
-        GitHub runner 是英文环境，候选里的 ``mbcs`` 是 cp1252——**cp1252 解这些 GBK 字节
-        不报错**，只是解成乱码，于是 ``C:\\程序文件\\NapCat`` 匹配不上，CI 上就是
-        ``[] != [1234]``。所以这里把两个编码来源钉成 cp936，让用例自己决定命运，
-        不靠宿主环境碰运气（同文件 test_keeps_chinese_characters_intact 是同一手法）。
+        def fake_run(args, **kwargs):
+            if "tasklist.exe" in args:
+                return b'"node.exe","1234","Console","1","1 K"\r\n'
+            return GBK_CIM_JSON
 
-        不要为了「让英文机器上也过」去改 ``decode_console_output`` 的回退顺序：英文 Windows
-        上 CIM 输出的中文本来就是丢失的字节，把 cp1252 的结果当真名去匹配才是更危险的
-        错误——宁可匹配不上、不杀进程。
-
-        断言不许放宽：``pids`` 必须是 ``[1234]``，不许改成 ``assertIn`` 或加 skip。
-        """
-        killed = []
-        na.clear_probe_cache()  # 进程表有 TTL 缓存，用例之间要隔离
-        self.addCleanup(na.clear_probe_cache)
-        rows = [
-            {"name": "NapCatWinBootMain.exe", "pid": "1234"},
-            {"name": "NapCatWinBootMain.exe", "pid": "5678"},
-        ]
         with patch("noticehub.win_text.locale.getpreferredencoding", return_value="cp936"), patch(
             "noticehub.win_text.sys.getfilesystemencoding", return_value="cp936"
-        ), patch.object(na, "_tasklist_rows", return_value=rows), patch.object(
-            subprocess, "check_output", return_value=GBK_CIM_JSON
-        ), patch.object(subprocess, "run", lambda *a, **k: killed.append(a)):
-            pids = na._kill_matching(r"C:\程序文件\NapCat")
-        self.assertEqual(pids, [1234])  # 只有命令行含这个中文目录的那个
-        self.assertEqual(len(killed), 1)  # 只杀一次：5678 在别的目录，不许误杀
-        self.assertIn("1234", killed[0][0])  # 传下去的是匹配到的 pid，不是别的
-
-
-class HostingProcessTests(unittest.TestCase):
-    @unittest.skipUnless(os.name == "nt", "Windows process query")
-    def test_processes_parses_gbk_json(self):
-        class Completed:
-            stdout = GBK_HOSTING_JSON
-            stderr = b""
-
-        saved = hosting._process_cache
-        hosting._process_cache = None
-        self.addCleanup(setattr, hosting, "_process_cache", saved)
-        # force=True：这条测的是解析，不是缓存（缓存另有 tests/test_hosting.py 的进程缓存用例）。
-        with patch.object(subprocess, "run", return_value=Completed()):
-            rows = hosting._processes(force=True)
-        self.assertEqual(len(rows), 1)
-        self.assertEqual(rows[0]["ProcessId"], 4242)
+        ), patch.object(qq_client.subprocess, "check_output", fake_run):
+            pids = qq_client.matching_pids("node.exe", r"C:\程序文件\NapCat")
+        self.assertEqual(pids, [1234], "只有命令行含这个中文目录的那个")
 
 
 if __name__ == "__main__":

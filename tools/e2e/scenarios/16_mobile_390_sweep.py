@@ -4,7 +4,7 @@
 
 依赖：run.py 需要为 `fakes:onebot` 注入
 `QQ_DIGEST_ONEBOT_ENABLED=1`、`QQ_DIGEST_ONEBOT_PORT=<随机>`、`QQ_DIGEST_ONEBOT_TOKEN=<随机>`，
-剧本据此直接 POST 一条 OneBot v11 群消息事件（不需要真 NapCat）。
+剧本据此直接 POST 一条 OneBot v11 群消息事件（不需要真引擎）。
 
 复现：
     python tools/e2e/run.py --only 16_mobile_390_sweep

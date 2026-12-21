@@ -439,23 +439,24 @@ class Settings:
     onebot_port: int = 8765
     onebot_token: str = ""
 
-    # NapCat 历史消息补采：用于服务重启、NapCat 掉线、关机期间的消息找回。
+    # 历史消息补采：用于服务重启、引擎掉线、关机期间的消息找回。
     catchup_enabled: bool = False
     catchup_hours: int = 24
     catchup_count: int = 50
     catchup_interval_minutes: int = 30
-    napcat_api_url: str = "http://127.0.0.1:3001"
-    napcat_api_token: str = ""
+    # QQ 接入引擎：SnowLuma 独立守护进程，通过 OneBot v11 与本服务对接。
+    # 3000 是引擎的 OneBot HTTP 服务端口；它只在 QQ 登录、账号会话建立后才监听。
+    snowluma_api_url: str = "http://127.0.0.1:3000"
+    snowluma_api_token: str = ""
+    snowluma_webui_port: int = 5099
+    # 留空 = <data_dir>/engine/snowluma；不要绑定 RUNTIME_ROOT，否则临时数据目录会被绕过。
+    snowluma_home: Path | None = None
+    # 安装包：本地 zip 优先；没有就按下载地址取。两者都空时安装会明确报错。
+    snowluma_package: str = ""
+    snowluma_download_url: str = ""
     qq_group_refresh_interval_seconds: int = 300
-    napcat_qr_path: Path = field(default_factory=lambda: RUNTIME_ROOT / "data" / "qrcode.png")
 
-    # 「托管」：让 NapCat 独占该 QQ 号时，临时退出/恢复用户自己的电脑版 QQ。
-    hosting_quit_qq: bool = True
-    hosting_restore_qq: bool = True
-    # 托盘「退出」是否顺手把电脑版 QQ 开回来。默认关：用户 2026-10-12 反馈
-    # 「托盘右键退出会自动开 QQ」，而 QQ 自己开着并不影响群务台任何功能，
-    # 退出时多开一个进程属于越权。需要的人去设置页勾上即可。
-    quit_restore_qq: bool = False
+    # 「托管」只负责启动/停止引擎；用户的 QQ 由用户自己启动，程序不杀也不接管。
     hosting_auto_on_start: bool = False
     autostart: bool = False
     # 桌面浮球默认关闭：以前是「装好就有一个球挂在屏幕角上」，用户 2026-11-06 要求改成
@@ -611,11 +612,11 @@ class Settings:
             issues.append("NOTICEHUB_GROUPS 未配置：不会处理任何群；请在 .env 填写要监控的群号。")
         if self.onebot_enabled and not self.onebot_token:
             issues.append(
-                "已启用 OneBot 接收但未设置 NOTICEHUB_ONEBOT_TOKEN：环回地址仍会启动（否则 NapCat 的消息会被静默拒收），"
+                "已启用 OneBot 接收但未设置 NOTICEHUB_ONEBOT_TOKEN：环回地址仍会启动（否则 SnowLuma 的消息会被静默拒收），"
                 "接口对本机任何进程开放——属已知残留风险，建议在设置页配一个令牌。"
             )
-        if self.catchup_enabled and not self.napcat_api_token:
-            issues.append("已启用历史补采但未设置 NapCat API Token，补采会失败。")
+        if self.catchup_enabled and not self.snowluma_api_token:
+            issues.append("已启用历史补采但未设置 SnowLuma 访问令牌，补采会失败。")
         if self.wecom_ai_enabled and not (self.wecom_longconn_ready or self.wecom_callback_ready):
             issues.append(
                 "已启用企业微信智能机器人，但长连接（Bot ID + Secret）和回调（Token + EncodingAESKey）都没配齐。"
@@ -763,7 +764,7 @@ class Settings:
                 "hours": self.catchup_hours,
                 "count": self.catchup_count,
                 "interval_minutes": self.catchup_interval_minutes,
-                "api_url": self.napcat_api_url,
+                "api_url": self.snowluma_api_url,
             },
             "data_dir": str(self.data_dir),
             "log_dir": str(self.log_dir),

@@ -5,7 +5,7 @@
     version.txt / env.sanitized.txt / paths.txt / db.txt
     logs/（最近 2 个日志的末尾各 200 行）
     state.txt（updates/state.json、updates/pending.json、hosting.json）
-    napcat.txt / README.txt
+    engine.txt / README.txt
 
 两条硬约束：
 * 全程只读（唯一的写是那个 zip），不改用户的 ``data/**``。
@@ -223,12 +223,12 @@ def _logs_sections(settings: Settings) -> dict[str, str]:
     }
 
 
-def _napcat_text(napcat: dict[str, Any]) -> str:
+def _engine_text(engine: dict[str, Any]) -> str:
     lines = [
-        "NapCat / QQ 托管状态（只读探测，不启动、不停止任何进程）：",
-        _dump_json(napcat),
+        "QQ 引擎与托管状态（只读探测，不启动、不停止任何进程）：",
+        _dump_json(engine),
         "",
-        "说明：napcat_running / napcat_online 来自本地端口与 NapCat 自身接口；",
+        "说明：engine_phase / engine_online 来自引擎进程、网页端口与 OneBot 接口；",
         "hosting_active 只反映 data/hosting.json 里我们自己的开关，不代表 QQ 真在运行。",
     ]
     return "\n".join(lines) + "\n"
@@ -253,7 +253,7 @@ def _state_text(settings: Settings) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _napcat_probe(settings: Settings) -> dict[str, Any]:
+def _engine_probe(settings: Settings) -> dict[str, Any]:
     from . import hosting
 
     try:
@@ -298,7 +298,7 @@ def build_bundle(
     settings: Settings,
     out: Path | str | None = None,
     *,
-    napcat: dict[str, Any] | Callable[[Settings], dict[str, Any]] | None = None,
+    engine: dict[str, Any] | Callable[[Settings], dict[str, Any]] | None = None,
 ) -> Path:
     """生成诊断包并返回 zip 的绝对路径；失败抛 :class:`DoctorError`。"""
     bundle = _resolve_target(out)
@@ -307,10 +307,10 @@ def build_bundle(
     if bundle.parent.exists() and not bundle.parent.is_dir():
         raise DoctorError(f"输出目录不可用（父路径是文件）：{bundle.parent}")
 
-    probe = napcat if napcat is not None else _napcat_probe
-    napcat_info = probe(settings) if callable(probe) else probe
-    if not isinstance(napcat_info, dict):
-        napcat_info = {"ok": False, "error": "探测结果不是字典"}
+    probe = engine if engine is not None else _engine_probe
+    engine_info = probe(settings) if callable(probe) else probe
+    if not isinstance(engine_info, dict):
+        engine_info = {"ok": False, "error": "探测结果不是字典"}
 
     sections: dict[str, str] = {
         "version.txt": _version_text(settings),
@@ -318,7 +318,7 @@ def build_bundle(
         "paths.txt": _paths_text(settings),
         "db.txt": _db_text(settings),
         "state.txt": _state_text(settings),
-        "napcat.txt": _napcat_text(napcat_info),
+        "engine.txt": _engine_text(engine_info),
         "README.txt": _readme_text(bundle.name),
     }
     sections.update(_logs_sections(settings))

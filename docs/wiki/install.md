@@ -28,7 +28,7 @@ Copy-Item .env.example .env
 .\.venv\Scripts\python.exe main.py run
 ```
 
-网页默认监听 <http://127.0.0.1:8766/>。第一次使用按页面向导安装或连接 NapCat、扫码登录并选择订阅群。
+网页默认监听 <http://127.0.0.1:8766/>。首次启动会自动安装随程序附带的 QQ 引擎；然后打开 QQ 登录、在设置里选择订阅群即可。
 
 需要开机自启时，以普通 PowerShell 运行：
 
@@ -36,7 +36,7 @@ Copy-Item .env.example .env
 .\install-task.ps1
 ```
 
-脚本注册 `NoticeHub` 主任务和 `NapCat-QQ-Watchdog` 看门狗。看门狗每 5 分钟检查一次：服务意外退出时会重新拉起；如果你从托盘菜单主动选择「退出」，它会记录人工退出标记，不会把你拉起来。注册看门狗需要管理员权限，权限不足时脚本会给出明确提示。
+脚本只注册 `NoticeHub` 主任务，不会再注册任何引擎任务：引擎由群务台在「开始托管 / 启动引擎」时启动。如果你从托盘菜单主动选择「退出」，它会记录人工退出标记，不会被自动拉起。
 
 移除计划任务运行 `uninstall-task.ps1`。不要用管理员权限直接运行服务主进程；需要防火墙放行时由托盘按请求单独提权。
 
@@ -48,7 +48,7 @@ cd ~/notice-hub
 bash packaging/linux/install.sh
 ```
 
-安装脚本创建 Python 虚拟环境和用户级 systemd 服务。Linux 需要自行部署 NapCat，没有 Windows 托盘，也不能读取 Windows 上的微信、钉钉数据库或自动取得学习通 Cookie。完整说明见 [Linux 部署](guides/linux.md)。
+安装脚本创建 Python 虚拟环境和用户级 systemd 服务。Linux 需要自行部署 QQ 引擎，没有 Windows 托盘，也不能读取 Windows 上的微信、钉钉数据库或自动取得学习通 Cookie。完整说明见 [Linux 部署](guides/linux.md)。
 
 ## Windows 打包
 
@@ -112,7 +112,7 @@ git pull --ff-only
 | 能力 | Windows | Linux |
 | --- | --- | --- |
 | 网页、推送、日历 | ✅ | ✅ |
-| NapCat 接入 | ✅ 网页辅助 | ✅ 自行部署 |
+| QQ 引擎接入 | ✅ 网页一键安装 | ✅ 自行部署 |
 | 托盘与计划任务 | ✅ | ❌ |
 | 微信/钉钉本机数据库 | ✅ | ❌ |
 | 应用内自动更新 | 需公开可访问的 Release + 签名清单 | ❌ |

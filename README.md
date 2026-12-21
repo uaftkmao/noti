@@ -11,7 +11,7 @@ QQ 群、钉钉、微信群和学习通里的作业、考试、报名与截止�
 ![Platform](https://img.shields.io/badge/Platform-Windows%20%2F%20Linux-12695b.svg)
 [![Tests](https://github.com/uaftkmao/notice-hub/actions/workflows/tests.yml/badge.svg)](https://github.com/uaftkmao/notice-hub/actions/workflows/tests.yml)
 
-[安装与升级](docs/wiki/install.md) · [版本记录](https://github.com/uaftkmao/notice-hub/releases) · [日常使用](docs/wiki/use.md) · [HTTP API](docs/wiki/reference/api.md) · [安卓 App](docs/wiki/guides/android-app.md) · [NapCat 安装](docs/wiki/guides/napcat-setup.md) · [代码结构](docs/ARCHITECTURE.md) · [企业微信机器人](docs/wecom-bot.md)
+[安装与升级](docs/wiki/install.md) · [版本记录](https://github.com/uaftkmao/notice-hub/releases) · [日常使用](docs/wiki/use.md) · [HTTP API](docs/wiki/reference/api.md) · [安卓 App](docs/wiki/guides/android-app.md) · [SnowLuma 引擎接入](docs/wiki/guides/snowluma-setup.md) · [代码结构](docs/ARCHITECTURE.md) · [企业微信机器人](docs/wecom-bot.md)
 
 > 当前版本 `1.3.1`。Windows 安装包在 [Releases](https://github.com/uaftkmao/notice-hub/releases) 下载；仓库是私有仓库，需要有访问权限。升级时覆盖安装目录即可，`data` 与 `.env` 会保留。
 
@@ -22,7 +22,7 @@ QQ 群、钉钉、微信群和学习通里的作业、考试、报名与截止�
 - 只处理你明确订阅的群；白名单外的消息不解析、不入库。
 - 用规则或可选的大模型识别通知，整理为今天、本周、以后、已完成等待办。
 - 保留原消息与附件，支持 `.ics` 日历订阅。
-- 支持 QQ（NapCat / OneBot v11）、钉钉、微信和学习通来源。
+- 支持 QQ（SnowLuma / OneBot v11）、钉钉、微信和学习通来源。
 - 支持 WxPusher、Server 酱、PushPlus、QQ 机器人和自定义 Webhook。
 - 企业微信智能机器人：私聊与群聊 @ 对话，逐用户人设、私有/群双轨记忆、本地知识库、待办主动提醒；长连接接入，不需要公网。
 - 数据默认保存在本机 SQLite；只有你主动配置的模型或推送服务会收到相关内容。
@@ -43,7 +43,7 @@ Copy-Item .env.example .env
 .\.venv\Scripts\python.exe main.py run
 ```
 
-默认网页地址是 <http://127.0.0.1:8766/>。NapCat 可在网页向导中安装和登录；使用第三方 QQ 客户端存在账号风控风险，建议使用小号。
+默认网页地址是 <http://127.0.0.1:8766/>。QQ 引擎可在网页向导中一键安装；登录发生在你自己的 QQ 客户端里，不提供网页二维码。使用第三方运行时存在账号风控风险，建议使用小号。
 
 ### Linux（Ubuntu / Debian）
 
@@ -53,7 +53,7 @@ cd ~/notice-hub
 bash packaging/linux/install.sh
 ```
 
-Linux 以用户级 systemd 服务运行，NapCat 需自行部署，没有 Windows 托盘和本机数据库读取能力。详见 [Linux 部署](docs/wiki/guides/linux.md)。macOS 尚未适配。
+Linux 以用户级 systemd 服务运行，QQ 引擎需自行部署，没有 Windows 托盘和本机数据库读取能力。详见 [Linux 部署](docs/wiki/guides/linux.md)。macOS 尚未适配。
 
 ### Windows 安装包
 
@@ -87,7 +87,7 @@ Linux 以用户级 systemd 服务运行，NapCat 需自行部署，没有 Window
 | 能力 | Windows 源码 | Linux 源码 |
 | --- | --- | --- |
 | 网页界面 / 推送 / 日历 | ✅ | ✅ |
-| QQ（NapCat） | ✅ 网页辅助安装 | ✅ 自行部署 |
+| QQ（SnowLuma） | ✅ 网页一键安装 | ✅ 自行部署 |
 | Windows 托盘 | ✅ | ❌ |
 | 微信 / 钉钉本机数据库 | ✅ | ❌ |
 | 学习通 Cookie 自动读取 | ✅ | ❌，需手动配置 |
@@ -123,7 +123,7 @@ MIT License。历史作者归属以 [LICENSE](LICENSE) 为准；仓库身份迁�
 
 ## English
 
-notice-hub turns selected group notifications into local tasks and calendar events. It supports QQ via NapCat, DingTalk, WeChat and Chaoxing, while keeping its SQLite data on the host by default.
+notice-hub turns selected group notifications into local tasks and calendar events. It supports QQ via SnowLuma (OneBot v11), DingTalk, WeChat and Chaoxing, while keeping its SQLite data on the host by default.
 
 The current version is `1.3.1`. Windows packages are published on the repository's Releases page. This repository is private, so downloads require access. Upgrading by extracting the new package over the install directory keeps `data` and `.env`. Historical release URLs from previous maintainers are provenance only, not current download sources.
 

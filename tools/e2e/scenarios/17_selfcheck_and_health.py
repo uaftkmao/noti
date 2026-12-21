@@ -1,7 +1,7 @@
 """服务自检 + 总览健康卡：点「重新检测」→ 真实自检接口 → 平台行渲染正确 → 行内「去设置」能跳设置页。
 
 全部用真实 DOM 与真实接口（`GET /api/selfcheck`），不 mock：这条路径慢的时候要 10–20 秒
-（NapCat 端口、微信目录、Tailscale 子进程都是真探），所以等的是「列表不再 pending」而不是固定 sleep。
+（引擎端口、微信目录、Tailscale 子进程都是真探），所以等的是「列表不再 pending」而不是固定 sleep。
 
 复现：
     python tools/e2e/run.py --only 17_selfcheck_and_health

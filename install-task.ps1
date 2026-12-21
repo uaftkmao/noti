@@ -1,7 +1,6 @@
 ﻿[CmdletBinding()]
 param(
     [string]$InstallDir,
-    [string]$NapCatExecutable,
     [switch]$WhatIf
 )
 $ErrorActionPreference = 'Stop'
@@ -16,12 +15,8 @@ try {
 } catch {
     throw ("InstallDir does not exist or cannot be resolved: {0}" -f $InstallDir)
 }
-if (-not $NapCatExecutable) {
-    $NapCatExecutable = Join-Path $root 'NapCat.Shell.exe'
-}
 $launcher = Join-Path $root 'QQ-Notice-Hub.exe'
 $runScript = Join-Path $root 'run.ps1'
-$watchdogScript = Join-Path $root 'tools\watchdog-task.ps1'
 # powershell.exe -WindowStyle Hidden 仍会先建一个控制台再隐藏，每 5 分钟闪一下黑框；
 # 经 wscript 无窗口启动才真的不闪（VBS 里 shell.Run 的窗口样式 0 = 隐藏）。
 $hiddenRunner = Join-Path $root 'tools\run-hidden.vbs'
@@ -56,25 +51,12 @@ if (Test-Path -LiteralPath $launcher) {
     exit 0
 }
 
-$napcatArgs = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "Start-Process -FilePath ''{0}'' -WindowStyle Hidden"' -f $NapCatExecutable
-
 # 任务计划先写成纯数据：名字、动作、触发器种类。
 # 真正的 ScheduledTask 对象留到注册前才构造——构造它们要走 CIM，普通/低权限进程会被拒（拒绝访问），
 # 而「预览」不该依赖注册权限。
+# SnowLuma 引擎由群务台自己启动/停止（跟随用户已登录的 QQ），不需要单独注册引擎任务。
 $tasks = @()
-if (Test-Path -LiteralPath $NapCatExecutable -PathType Leaf) {
-    $tasks += @{ Name = 'NapCat-QQ'; Execute = 'powershell.exe'; Arguments = $napcatArgs; WorkDirectory = $root; Triggers = @(@{ Kind = 'Logon' }) }
-} else {
-    Write-Host ("Skipping NapCat-QQ: executable not found at '{0}'. If needed, pass -NapCatExecutable '<full path to NapCatWinBootMain.exe>'. The QQ-Notice-Hub launcher starts NapCat itself." -f $NapCatExecutable)
-}
 $tasks += @{ Name = 'NoticeHub'; Execute = $serviceExe; Arguments = $serviceArgs; WorkDirectory = $root; Triggers = @(@{ Kind = 'Logon' }) }
-if ((Test-Path -LiteralPath $watchdogScript) -and (Test-Path -LiteralPath $hiddenRunner)) {
-    $tasks += @{ Name = 'NapCat-QQ-Watchdog'; Execute = 'wscript.exe'; Arguments = '//B //Nologo "{0}" "{1}"' -f $hiddenRunner, $watchdogScript; WorkDirectory = $root; Triggers = @(@{ Kind = 'Boot' }, @{ Kind = 'Repeat'; Interval = 'PT5M' }) }
-} elseif (-not (Test-Path -LiteralPath $watchdogScript)) {
-    Write-Warning ("Watchdog script not found, skipping that task: {0}" -f $watchdogScript)
-} else {
-    Write-Warning ("没有无窗口启动器就跳过看门狗任务，否则每 5 分钟会弹黑窗：{0}" -f $hiddenRunner)
-}
 
 if ($WhatIf) {
     Write-Host ("WhatIf: root={0} service_kind={1}" -f $root, $serviceKind)
@@ -98,16 +80,8 @@ if ($WhatIf) {
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 5) -ExecutionTimeLimit (New-TimeSpan -Days 0)
 $logon = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $logon.Delay = 'PT30S'
-$startup = New-ScheduledTaskTrigger -AtStartup
-# 看门狗不能只在开机时跑一次：服务中途退出后没人管。再挂一个「从现在起每 5 分钟」的重复触发器。
-# 开机那一次由 AtStartup 负责，其余时间由它负责。
-# 只写 -RepetitionInterval、不写 -RepetitionDuration：不写 Duration 就是无限期重复。
-# 别写 -RepetitionDuration 的最大值：任务 XML 不接受那个 Duration，Register-ScheduledTask 会抛
-# CimException，任务根本建不出来（而且异常在提权窗口里被吞掉，日志一行都没有）。
-$watchdogRepeat = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5)
-
 # 纯数据换成真的 ScheduledTask 对象（这一步才需要 CIM 权限）。
-$triggerObjects = @{ Logon = $logon; Boot = $startup; Repeat = $watchdogRepeat }
+$triggerObjects = @{ Logon = $logon }
 foreach ($task in $tasks) {
     # New-ScheduledTaskAction rejects an empty -Argument; omit it when there is none.
     if ($task.Arguments) {
@@ -126,10 +100,6 @@ foreach ($task in $tasks) {
         Write-Host ("Registered scheduled task: {0}" -f $task.Name)
     } catch {
         $message = $_.Exception.Message
-        if ($task.Name -eq 'NapCat-QQ-Watchdog' -and ($message -match 'Access is denied|access denied|拒绝访问|权限')) {
-            Write-Host 'NapCat-QQ-Watchdog skipped: 看门狗需要以管理员身份运行 install-task.ps1。'
-            continue
-        }
         if ($task.Name -eq 'NoticeHub' -and ($message -match 'Access is denied|access denied|拒绝访问|权限')) {
             Write-Host 'NoticeHub 注册需要以管理员身份运行 install-task.ps1。'
             continue
@@ -139,22 +109,6 @@ foreach ($task in $tasks) {
 }
 if ($registered.Count -gt 0) {
     Get-ScheduledTask -TaskName $registered -ErrorAction SilentlyContinue | Select-Object TaskName, State
-}
-
-# 注册返回成功不算装好：必须再查一次任务在不在、看门狗的重复触发器有没有真挂上。
-if ($registered -contains 'NapCat-QQ-Watchdog') {
-    $watchdogTask = Get-ScheduledTask -TaskName 'NapCat-QQ-Watchdog' -ErrorAction SilentlyContinue
-    $repeatTriggers = @()
-    if ($watchdogTask) {
-        $repeatTriggers = @($watchdogTask.Triggers | Where-Object { $_.Repetition -and $_.Repetition.Interval })
-    }
-    if (-not $watchdogTask) {
-        Write-Host '看门狗没装上：查不到 NapCat-QQ-Watchdog 任务。以管理员身份重跑 install-task.ps1；还是不行就看看杀毒软件是不是拦了计划任务。'
-    } elseif ($repeatTriggers.Count -eq 0) {
-        Write-Host '看门狗装上了但没有重复触发：服务退出后不会被自动拉起。以管理员身份重跑本脚本；仍不对就删掉 NapCat-QQ-Watchdog 再重新注册。'
-    } else {
-        Write-Host ("Watchdog verified: NapCat-QQ-Watchdog repeats every {0}" -f $repeatTriggers[0].Repetition.Interval)
-    }
 }
 
 # 品牌切换：旧任务名跑的是同一个服务，留着会让开机起两条（两个实例抢同一个端口）。

@@ -1,6 +1,6 @@
-"""OneBot v11 事件接收（NapCat / LLOneBot 等兜底方案）。
+"""OneBot v11 事件接收（SnowLuma 等实现通用）。
 
-NapCat 的 HTTP 上报地址填：http://127.0.0.1:8765/onebot/event
+引擎的 HTTP 上报地址填：http://127.0.0.1:8765/onebot/event
 """
 
 from __future__ import annotations
@@ -43,8 +43,8 @@ class _Handler(BaseHTTPRequestHandler):
         token = getattr(self.server, "token", "")
         if not token:
             # 没配令牌时保持历史行为（放行），但不装作安全：启动时已 warning 过一次。
-            # 为什么不做 fail-closed：接收端是 NapCat 往这里打 POST，它的 httpClients.token
-            # 取自同一个 settings.onebot_token。单方面收紧而 NapCat 侧还带着旧（空）令牌，
+            # 为什么不做 fail-closed：接收端是引擎往这里打 POST，它的 httpClients.token
+            # 取自同一个 settings.onebot_token。单方面收紧而引擎侧还带着旧（空）令牌，
             # 结果是「服务看着健康、群消息全被静默丢掉」——比留一条有记录的弱点更坏。
             return True
         header = self.headers.get("Authorization", "")
@@ -236,11 +236,11 @@ class OneBotReceiver:
             return False
         if not token:
             # 已知残留风险（红队 S18）：环回 + 空令牌时接口对本机任何进程开放。
-            # 不在启动里自动生成令牌：NapCat 的 httpClients.token 是「写配置时」取的同一个值，
+            # 不在启动里自动生成令牌：引擎的 httpClients.token 是「写配置时」取的同一个值，
             # 若它已经在跑（内存里是空令牌），我们单方面收紧只会把真消息全拒掉。
             self.logger.warning(
                 "OneBot 未设置访问令牌（QQ_DIGEST_ONEBOT_TOKEN）：监听 %s，本机任何进程都能伪造群消息上报。"
-                "建议在设置页或 .env 配一个令牌，并让 NapCat「一键接入」重新写入后再重启引擎。",
+                "建议在设置页或 .env 配一个令牌，并让引擎重新写入配置后再重启引擎。",
                 host,
             )
         server = ThreadingHTTPServer((self.settings.onebot_host, self.settings.onebot_port), _Handler)

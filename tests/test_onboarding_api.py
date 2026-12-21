@@ -29,7 +29,7 @@ class OnboardingTestBase(unittest.TestCase):
     def handler(self, sources: dict | None = None, allowed: bool = True, body: dict | None = None):
         sources = sources or {
             "qq": _source(),
-            "napcat": _source(),
+            "engine": _source(),
             "funnel": _source(),
             "push": _source(),
         }
@@ -46,7 +46,7 @@ class NextStepTests(OnboardingTestBase):
     def test_fresh_install_points_at_qq_with_a_human_reason(self) -> None:
         sources = {
             "qq": _source("off"),
-            "napcat": _source("off"),
+            "engine": _source("off"),
             "funnel": _source("off"),
             "push": _source("off"),
         }
@@ -61,24 +61,24 @@ class NextStepTests(OnboardingTestBase):
         self.assertEqual(payload["state"], "off")
         self.assertEqual(payload["done"], [])
 
-    def test_qq_ready_moves_to_napcat(self) -> None:
+    def test_qq_ready_moves_to_engine(self) -> None:
         sources = {
             "qq": _source(),
-            "napcat": _source("off"),
+            "engine": _source("off"),
             "funnel": _source("off"),
             "push": _source("off"),
         }
         payload = self.handler(sources)._onboarding_next_payload()
-        self.assertEqual(payload["step"], "napcat")
+        self.assertEqual(payload["step"], "engine")
         self.assertEqual(payload["done"], ["qq"])
-        self.assertEqual(payload["action"], "install_napcat")
+        self.assertEqual(payload["action"], "install_engine")
         self.assertFalse(payload["blocked"])
         self.assertIn("引擎", payload["reason"])
 
     def test_push_step_is_skippable(self) -> None:
         sources = {
             "qq": _source(),
-            "napcat": _source(),
+            "engine": _source(),
             "funnel": _source(),
             "push": _source("off"),
         }
@@ -92,25 +92,25 @@ class NextStepTests(OnboardingTestBase):
         self.assertEqual(payload["step"], "done")
         self.assertEqual(payload["action"], "")
         self.assertFalse(payload["skippable"])
-        self.assertEqual(payload["done"], ["qq", "napcat", "tailscale", "firewall", "push"])
+        self.assertEqual(payload["done"], ["qq", "engine", "tailscale", "firewall", "push"])
 
     def test_error_gate_puts_the_real_error_in_reason(self) -> None:
         sources = {
             "qq": _source(),
-            "napcat": _source("error", "token 不对"),
+            "engine": _source("error", "token 不对"),
             "funnel": _source("off"),
             "push": _source("off"),
         }
         payload = self.handler(sources)._onboarding_next_payload()
 
-        self.assertEqual(payload["step"], "napcat")
+        self.assertEqual(payload["step"], "engine")
         self.assertEqual(payload["state"], "error")
         self.assertEqual(payload["reason"], "token 不对")
 
 
 class RunActionTests(OnboardingTestBase):
     def test_missing_confirm_is_rejected(self) -> None:
-        code, payload = self.handler(body={"action": "install_napcat"})._onboarding_run_payload()
+        code, payload = self.handler(body={"action": "install_engine"})._onboarding_run_payload()
         self.assertEqual(code, 400)
         self.assertTrue(payload["needs_confirm"])
 
@@ -120,7 +120,7 @@ class RunActionTests(OnboardingTestBase):
         self.assertIn("未知", payload["error"])
 
     def test_second_click_does_not_start_a_second_thread(self) -> None:
-        handler = self.handler(body={"action": "install_napcat", "confirm": True})
+        handler = self.handler(body={"action": "install_engine", "confirm": True})
         with mock.patch.object(webapp.threading, "Thread") as thread:
             first = handler._onboarding_run_payload()
             second = handler._onboarding_run_payload()
@@ -136,13 +136,13 @@ class RunActionTests(OnboardingTestBase):
             webapp._onboarding_run.update(
                 {
                     "state": "running",
-                    "action": "install_napcat",
+                    "action": "install_engine",
                     "message": "老的运行",
                     "started": time.monotonic() - webapp.ONBOARDING_RUNNING_TIMEOUT_SECONDS - 5,
                 }
             )
         with mock.patch.object(webapp.threading, "Thread"):
-            code, payload = self.handler(body={"action": "install_napcat", "confirm": True})._onboarding_run_payload()
+            code, payload = self.handler(body={"action": "install_engine", "confirm": True})._onboarding_run_payload()
         self.assertEqual(code, 200)
         self.assertNotIn("deduped", payload)
 
@@ -172,14 +172,14 @@ class StatusErrorTests(OnboardingTestBase):
         self.assertEqual(payload["state"], "failed")
         self.assertEqual(payload["error"], "tailscale 起不来")
 
-    def test_napcat_failure_carries_an_error(self) -> None:
-        self._set_run("install_napcat", "下载失败：连接超时", state="failed")
+    def test_engine_failure_carries_an_error(self) -> None:
+        self._set_run("install_engine", "下载失败：连接超时", state="failed")
         payload = self.handler()._onboarding_status_payload()
         self.assertEqual(payload["state"], "failed")
         self.assertEqual(payload["error"], "下载失败：连接超时")
 
     def test_success_has_empty_error(self) -> None:
-        self._set_run("install_napcat", "1.2.3", state="done")
+        self._set_run("install_engine", "1.2.3", state="done")
         payload = self.handler()._onboarding_status_payload()
         self.assertEqual(payload["state"], "done")
         self.assertEqual(payload["error"], "")

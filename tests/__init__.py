@@ -11,6 +11,8 @@ import os
 import shutil
 import tempfile
 import time
+import urllib.request
+import warnings
 from pathlib import Path
 
 _TEST_ENV_DIR = Path(tempfile.mkdtemp(prefix="noticehub-tests-"))
@@ -36,6 +38,18 @@ for _key in (
     os.environ.pop("QQ_DIGEST_" + _key, None)
 
 _ENV_PREFIXES = ("NOTICEHUB_", "QQ_DIGEST_")
+
+
+def open_loopback_request(request: urllib.request.Request, *, timeout: float = 20, attempts: int = 3):
+    """仅重试测试中的本地连接中止或重置，HTTP 响应由原用例判断。"""
+    for attempt in range(1, attempts + 1):
+        try:
+            return urllib.request.urlopen(request, timeout=timeout)
+        except (ConnectionAbortedError, ConnectionResetError) as error:
+            if attempt == attempts:
+                raise
+            warnings.warn(f"本地测试连接异常，第 {attempt} 次请求失败：{error}", RuntimeWarning, stacklevel=2)
+            time.sleep(0.2)
 
 
 def _restore_env(key: str, previous: "str | None") -> None:

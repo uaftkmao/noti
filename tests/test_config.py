@@ -241,13 +241,13 @@ class ConfigTest(unittest.TestCase):
             QQ_DIGEST_CATCHUP_ENABLED="1",
             QQ_DIGEST_CATCHUP_HOURS="12",
             QQ_DIGEST_CATCHUP_COUNT="25",
-            QQ_DIGEST_NAPCAT_API_URL="http://127.0.0.1:3001",
+            QQ_DIGEST_SNOWLUMA_API_URL="http://127.0.0.1:3000",
             QQ_DIGEST_ONEBOT_TOKEN="tok",
             WXPUSHER_APP_TOKEN="AT",
             WXPUSHER_UIDS="UID",
         )
-        self.assertEqual(settings.napcat_api_url, "http://127.0.0.1:3001")
-        self.assertEqual(settings.napcat_api_token, "tok")
+        self.assertEqual(settings.snowluma_api_url, "http://127.0.0.1:3000")
+        self.assertEqual(settings.snowluma_api_token, "tok")
         self.assertFalse(settings.official_bot_enabled)
         self.assertEqual(settings.push_channels(), ["wxpusher"])
         self.assertTrue(settings.catchup_enabled)
@@ -293,7 +293,7 @@ class ConfigTest(unittest.TestCase):
             settings = Settings.from_env(env={})
             self.assertEqual(settings.data_dir, Path("D:/frozen-app/data"))
             self.assertEqual(settings.log_dir, Path("D:/frozen-app/logs"))
-            self.assertEqual(settings.napcat_qr_path, Path("D:/frozen-app/data/qrcode.png"))
+            self.assertEqual(settings.snowluma_home, Path("D:/frozen-app/data/engine/snowluma"))
         finally:
             config.RUNTIME_ROOT = original
 
@@ -317,15 +317,15 @@ class ConfigTest(unittest.TestCase):
         finally:
             config.RUNTIME_ROOT = original
 
-    def test_napcat_qr_path_defaults_under_data_dir(self) -> None:
+    def test_snowluma_home_defaults_under_data_dir(self) -> None:
         settings = Settings.from_env(env={"QQ_DIGEST_DATA_DIR": "D:/qq-data"})
-        self.assertEqual(settings.napcat_qr_path, Path("D:/qq-data/qrcode.png"))
+        self.assertEqual(settings.snowluma_home, Path("D:/qq-data/engine/snowluma"))
 
-    def test_napcat_qr_path_honors_environment_override(self) -> None:
+    def test_snowluma_home_honors_environment_override(self) -> None:
         settings = Settings.from_env(
-            env={"QQ_DIGEST_DATA_DIR": "D:/qq-data", "QQ_DIGEST_NAPCAT_QR_PATH": "E:/napcat/qr.png"}
+            env={"QQ_DIGEST_DATA_DIR": "D:/qq-data", "QQ_DIGEST_SNOWLUMA_HOME": "E:/engine"}
         )
-        self.assertEqual(settings.napcat_qr_path, Path("E:/napcat/qr.png"))
+        self.assertEqual(settings.snowluma_home, Path("E:/engine"))
 
     def test_problems_report_missing_credentials(self) -> None:
         joined = "\n".join(Settings().problems())
@@ -468,36 +468,17 @@ class ConfigTest(unittest.TestCase):
             self.assertEqual(list(Path(tmp).glob(".env.tmp-*")), [], "失败后必须清掉临时文件")
 
     def test_remove_env_keys_is_atomic_and_survives_failure(self) -> None:
-        original = "KEEP=yes\nQQ_DIGEST_NAPCAT_DIR=D:\\NapCat\nOTHER=1\n"
+        original = "KEEP=yes\nQQ_DIGEST_TEST_KEY=D:\\NapCat\nOTHER=1\n"
         with _env_file(original) as (tmp, env_path):
-            result = config.remove_env_keys(env_path, ["QQ_DIGEST_NAPCAT_DIR"])
+            result = config.remove_env_keys(env_path, ["QQ_DIGEST_TEST_KEY"])
             self.assertTrue(result["ok"], result)
-            self.assertEqual(result["removed"], ["QQ_DIGEST_NAPCAT_DIR"])
+            self.assertEqual(result["removed"], ["QQ_DIGEST_TEST_KEY"])
             self.assertEqual(env_path.read_text(encoding="utf-8"), "KEEP=yes\nOTHER=1\n")
 
             env_path.write_text(original, encoding="utf-8")
             with mock.patch.object(config.os, "replace", side_effect=OSError("被占用")):
-                failed = config.remove_env_keys(env_path, ["QQ_DIGEST_NAPCAT_DIR"])
+                failed = config.remove_env_keys(env_path, ["QQ_DIGEST_TEST_KEY"])
             self.assertFalse(failed["ok"])
-            self.assertEqual(env_path.read_text(encoding="utf-8"), original)
-
-    def test_napcat_dir_clear_goes_through_atomic_remove(self) -> None:
-        """`_save_napcat_settings` 清空目录走 remove_env_keys，不再手写不原子覆盖。"""
-        from noticehub.settings_api import SettingsPostMixin
-
-        original = "KEEP=yes\nQQ_DIGEST_NAPCAT_DIR=D:\\NapCat\n"
-        with _env_file(original) as (tmp, env_path):
-            host = _RecordingHost(Settings(env_file=env_path))
-
-            SettingsPostMixin._save_napcat_settings(host, {"napcat_dir": ""})
-            self.assertEqual(host.payload["status"], 200)
-            self.assertEqual(env_path.read_text(encoding="utf-8"), "KEEP=yes\n")
-            self.assertNotIn("NOTICEHUB_NAPCAT_DIR", os.environ)
-
-            env_path.write_text(original, encoding="utf-8")
-            with mock.patch.object(config.os, "replace", side_effect=OSError("被占用")):
-                with self.assertRaises(ValueError):
-                    SettingsPostMixin._save_napcat_settings(host, {"napcat_dir": ""})
             self.assertEqual(env_path.read_text(encoding="utf-8"), original)
 
     def test_lab_rules_defaults_on_and_env_parsing(self) -> None:

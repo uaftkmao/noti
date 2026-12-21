@@ -18,7 +18,7 @@ def _handler(settings=None, groups=(), **payloads):
     )
     handler = object.__new__(webapp._Handler)
     handler.server = server
-    handler._napcat_status_payload = lambda: {"ok": True, "online": True, "stage": "online"}
+    handler._engine_status_payload = lambda: {"ok": True, "online": True, "installed": True, "running": True, "phase": "online"}
     handler._wechat_status_payload = lambda: {"ok": True, "enabled": False}
     handler._dingtalk_status_payload = lambda: {"ok": True, "enabled": False}
     handler._chaoxing_status_payload = lambda: {"ok": False, "has_cookie": False}
@@ -88,7 +88,7 @@ class OverviewPushTests(unittest.TestCase):
             push_channels=mock.Mock(side_effect=RuntimeError("推送凭据文件坏了")),
         )
         sources = _sources(_handler(settings))
-        self.assertEqual(set(sources), {"qq", "napcat", "wechat", "dingtalk", "chaoxing", "funnel", "push"})
+        self.assertEqual(set(sources), {"qq", "engine", "wechat", "dingtalk", "chaoxing", "funnel", "push"})
         self.assertEqual(sources["push"]["state"], "error")
         self.assertIn("推送凭据文件坏了", sources["push"]["detail"])
         self.assertEqual(sources["push"]["action"], "重启程序后重试")

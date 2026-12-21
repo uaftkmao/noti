@@ -7,8 +7,8 @@ import zlib
 from pathlib import Path
 
 EXPECTED = {
-    "webapp": ["/api/napcat/doctor", "napcat_running", "function runRestart()"],
-    "napcat_admin": ["ensure_onebot_config", "onebot_config_servers", "diagnose"],
+    "webapp": ["/api/engine/doctor", "engine_running", "function runRestart()"],
+    "snowluma_admin": ["ensure_config", "httpServers", "DEFAULT_WEBUI_PORT"],
 }
 
 def load_pyz(exe: Path):

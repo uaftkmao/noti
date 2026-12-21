@@ -37,11 +37,10 @@ GET_ROUTES: dict[str, tuple[str, bool]] = {
     '/api/lab/search': ('_route_get_api_lab_search', False),  # GET
     '/api/lab/status': ('_route_get_api_lab_status', False),  # GET
     '/api/meta': ('_route_get_api_meta', False),  # GET
-    '/api/napcat/doctor': ('_route_get_api_napcat_doctor', False),  # GET
-    '/api/napcat/groups': ('_route_get_api_napcat_groups', False),  # GET
-    '/api/napcat/install/status': ('_route_get_api_napcat_install_status', False),  # GET
-    '/api/napcat/qrcode': ('_route_get_api_napcat_qrcode', False),  # GET
-    '/api/napcat/status': ('_route_get_api_napcat_status', False),  # GET
+    '/api/engine/doctor': ('_route_get_api_engine_doctor', False),  # GET
+    '/api/engine/groups': ('_route_get_api_engine_groups', False),  # GET
+    '/api/engine/install/status': ('_route_get_api_engine_install_status', False),  # GET
+    '/api/engine/status': ('_route_get_api_engine_status', False),  # GET
     '/api/notices': ('_route_get_api_notices', False),  # GET
     '/api/onboarding': ('_route_get_api_onboarding', True),  # GET
     '/api/onboarding/next': ('_route_get_api_onboarding_next', True),  # GET
@@ -96,11 +95,11 @@ POST_ROUTES: dict[str, tuple[str, bool]] = {
     '/api/lab/events': ('_route_post_api_lab_events', False),  # POST
     '/api/lab/rules': ('_route_post_api_lab_rules', False),  # POST
     '/api/lab/rules/test': ('_route_post_api_lab_rules_test', False),  # POST
-    '/api/napcat/autosetup': ('_route_post_api_napcat_autosetup', False),  # POST
-    '/api/napcat/connect': ('_route_post_api_napcat_connect', False),  # POST
-    '/api/napcat/install': ('_route_post_api_napcat_install', False),  # POST
-    '/api/napcat/launch': ('_route_post_api_napcat_launch', False),  # POST
-    '/api/napcat/restart': ('_route_post_api_napcat_restart', False),  # POST
+    '/api/engine/install': ('_route_post_api_engine_install', False),  # POST
+    '/api/engine/launch': ('_route_post_api_engine_launch', False),  # POST
+    '/api/engine/open-qq': ('_route_post_api_engine_open_qq', False),  # POST
+    '/api/engine/restart': ('_route_post_api_engine_restart', False),  # POST
+    '/api/engine/stop': ('_route_post_api_engine_stop', False),  # POST
     '/api/onboarding/accept': ('_route_post_api_onboarding_accept', True),  # POST
     '/api/onboarding/run': ('_route_post_api_onboarding_run', False),  # POST
     '/api/pair/approve': ('_route_post_api_pair_approve', False),  # POST

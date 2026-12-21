@@ -47,11 +47,22 @@ systemctl --user disable notice-hub.service
 
 服务异常退出后由 systemd 按 `Restart=on-failure` 重启。默认文件日志在仓库目录的 `logs/qq-live-digest.log`；systemd 日志可用 `journalctl` 查看。需要在用户注销后仍运行时，可由管理员为该 Linux 用户启用 linger：`sudo loginctl enable-linger "$USER"`。
 
-## 可选：NapCat Docker
+## 可选：自备 OneBot v11 引擎
 
-NapCat 不是网页服务的启动前提。需要接入 QQ 时，可按 [NapCat 官方 Linux 半自动部署文档](https://napcat.napneko.icu/guide/boot/Shell-Linux-SemiAuto.html)部署容器，并配置 OneBot v11 HTTP 上报；在 `.env` 中启用 `QQ_DIGEST_ONEBOT_ENABLED=1`。（上游 2026-11-12 停更并删了 `NapNeko/NapCat-Docker` 仓库，原 Compose 示例链接已失效。）
+SnowLuma 引擎目前只提供 Windows 构建；Linux 上的群务台可以正常跑网页、推送、日历和其他来源，但不负责启动 QQ 引擎。
 
-宿主机上的服务默认监听 `QQ_DIGEST_ONEBOT_HOST=127.0.0.1`、端口 `8765`；宿主机服务调用 NapCat API 的默认地址是 `http://127.0.0.1:3001`。Docker 容器内的 `127.0.0.1` 指向容器本身，不是宿主机。若使用容器网络访问宿主机的 OneBot 接收端，应使用 Linux host network，或将 `QQ_DIGEST_ONEBOT_HOST` 绑定到可从容器到达的宿主机接口，并限制防火墙访问；此时把 NapCat 的反向 HTTP 地址配置为宿主机可达地址加 `/onebot/event`。只在本机运行 NapCat 时，`127.0.0.1` 是合适的地址。
+需要接入 QQ 时，可自行在 Linux 上部署一个兼容 OneBot v11 的实现，向群务台接收器上报事件，并在 `.env` 中启用：
+
+```dotenv
+NOTICEHUB_ONEBOT_ENABLED=1
+NOTICEHUB_ONEBOT_HOST=127.0.0.1
+NOTICEHUB_ONEBOT_PORT=8765
+NOTICEHUB_ONEBOT_TOKEN=<与引擎一致的令牌>
+NOTICEHUB_SNOWLUMA_API_URL=http://<引擎地址>:3000
+NOTICEHUB_SNOWLUMA_API_TOKEN=<同上>
+```
+
+接收器监听 `127.0.0.1:8765`，事件 POST 到 `/onebot/event`；群务台通过 `NOTICEHUB_SNOWLUMA_API_URL` 调 `get_group_list` 与历史消息。容器内的 `127.0.0.1` 指向容器本身：跨容器访问时改用 `host.docker.internal` 或宿主机网桥地址，并限制防火墙访问。
 
 ## 当前不支持
 

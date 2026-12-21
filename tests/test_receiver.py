@@ -286,25 +286,32 @@ class OneBotReceiverTest(unittest.TestCase):
         self.assertEqual(len(self.received), 1)
 
 
-class NapcatTokenContractTest(unittest.TestCase):
-    """对端配合的契约：NapCat 写进配置的 httpClients.token 必须就是接收器校验的令牌。
+class EngineTokenContractTest(unittest.TestCase):
+    """对端配合的契约：引擎写进配置的 httpClients.accessToken 必须就是接收器校验的令牌。
 
     没有这条，收端单方面收紧就会变成「服务健康、群消息全丢」——所以 S18 收敛成
     「环回空令牌照旧放行 + warning」，这里锁住的是「配了令牌就一定两边一致」。
     """
 
-    def test_napcat_client_token_is_the_receiver_token(self) -> None:
-        from noticehub import napcat_admin
+    def test_engine_report_token_is_the_receiver_token(self) -> None:
+        from noticehub import snowluma_admin
 
         with tempfile.TemporaryDirectory() as tmp:
             settings = Settings(
                 onebot_token="tok-123",
                 onebot_port=8765,
-                napcat_api_url="http://127.0.0.1:3001",
+                snowluma_api_url="http://127.0.0.1:3000",
+                snowluma_home=Path(tmp) / "engine",
             )
-            result = napcat_admin.ensure_onebot_config(settings, engine=Path(tmp))
+            result = snowluma_admin.ensure_config(settings)
             self.assertTrue(result["ok"], result)
-            config = json.loads((Path(tmp) / "config" / "onebot11.json").read_text(encoding="utf-8"))
-        clients = config["network"]["httpClients"]
-        self.assertEqual(clients[0]["token"], settings.onebot_token)
-        self.assertEqual(clients[0]["url"], "http://127.0.0.1:8765")
+            config = json.loads(
+                (Path(tmp) / "engine" / "config" / "onebot.json").read_text(encoding="utf-8")
+            )
+        clients = config["networks"]["httpClients"]
+        self.assertEqual(clients[0]["accessToken"], "tok-123")
+        self.assertEqual(clients[0]["url"], "http://127.0.0.1:8765/onebot/event")
+        servers = config["networks"]["httpServers"]
+        self.assertEqual(servers[0]["accessToken"], "tok-123")
+        self.assertEqual(servers[0]["port"], 3000)
+

@@ -77,7 +77,12 @@ def build_settings(
         item for item in (parse_int(value, 0) for value in split_list(get("WXPUSHER_TOPIC_IDS"))) if item
     )
     onebot_token = env_value(source, "ONEBOT_TOKEN").strip()
-    napcat_api_token = env_value(source, "NAPCAT_API_TOKEN").strip() or onebot_token
+    # 引擎侧与接收器共用同一个令牌；旧 NAPCAT_API_TOKEN 只作为迁移兜底读取一次。
+    snowluma_api_token = (
+        env_value(source, "SNOWLUMA_API_TOKEN").strip()
+        or env_value(source, "NAPCAT_API_TOKEN").strip()
+        or onebot_token
+    )
     chaoxing_cookie = env_value(source, "CHAOXING_COOKIE").strip()
     if not chaoxing_cookie:
         cookie_path = data_dir / "chaoxing.cookie"
@@ -249,16 +254,19 @@ def build_settings(
         catchup_hours=max(1, parse_int(env_value(source, "CATCHUP_HOURS", "24"), 24)),
         catchup_count=max(1, parse_int(env_value(source, "CATCHUP_COUNT", "50"), 50)),
         catchup_interval_minutes=max(5, parse_int(env_value(source, "CATCHUP_INTERVAL_MINUTES", "30"), 30)),
-        napcat_api_url=env_value(source, "NAPCAT_API_URL", "http://127.0.0.1:3001").strip()
-        or "http://127.0.0.1:3001",
-        napcat_api_token=napcat_api_token,
+        snowluma_api_url=env_value(source, "SNOWLUMA_API_URL", "http://127.0.0.1:3000").strip()
+        or "http://127.0.0.1:3000",
+        snowluma_api_token=snowluma_api_token,
+        snowluma_webui_port=max(1, parse_int(env_value(source, "SNOWLUMA_WEBUI_PORT", "5099"), 5099)),
+        snowluma_home=Path(
+            env_value(source, "SNOWLUMA_HOME").strip()
+            or str(Path(data_dir) / "engine" / "snowluma")
+        ).expanduser(),
+        snowluma_package=env_value(source, "SNOWLUMA_PACKAGE").strip(),
+        snowluma_download_url=env_value(source, "SNOWLUMA_DOWNLOAD_URL").strip(),
         qq_group_refresh_interval_seconds=max(
             30, parse_int(env_value(source, "QQ_GROUP_REFRESH_INTERVAL_SECONDS", "300"), 300)
         ),
-        napcat_qr_path=Path(env_value(source, "NAPCAT_QR_PATH").strip() or str(data_dir / "qrcode.png")).expanduser(),
-        hosting_quit_qq=parse_bool(env_value(source, "HOSTING_QUIT_QQ", "1"), True),
-        hosting_restore_qq=parse_bool(env_value(source, "HOSTING_RESTORE_QQ", "1"), True),
-        quit_restore_qq=parse_bool(env_value(source, "QUIT_RESTORE_QQ", "0"), False),
         hosting_auto_on_start=parse_bool(env_value(source, "HOSTING_AUTO_ON_START", "0"), False),
         autostart=parse_bool(env_value(source, "AUTOSTART", "0"), False),
         floatball_enabled=parse_bool(env_value(source, "FLOATBALL_ENABLED", "0"), False),

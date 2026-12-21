@@ -92,7 +92,7 @@ IDEMPOTENCY_KEY_RE = re.compile(r"^[A-Za-z0-9._:-]{8,128}$")
 IDEMPOTENCY_CACHE_SECONDS = 120.0
 IDEMPOTENCY_CACHE_ENTRIES = 256
 
-# 本地接口（NapCat / 日历自测）的响应体必须有界读：read() 没有总时限，
+# 本地接口（QQ 引擎 / 日历自测）的响应体必须有界读：read() 没有总时限，
 # 一个半死的服务慢慢滴流就能把请求线程拖到 handler 的 30 秒上限。
 # 这两处网络响应读取共用同一组上限与超时，别各写一套魔术数。
 RESPONSE_BODY_LIMIT = 64 * 1024
@@ -214,11 +214,11 @@ except Exception as exc:  # noqa: BLE001
     hosting = None  # type: ignore[assignment]
     logging.getLogger(__name__).warning("模块 %s 不可用：%s", "hosting", exc)
 
-try:  # 「一键接入」实现；缺失时向导降级为手工接线而不是整站报错
-    from . import napcat_admin
+try:  # QQ 接入引擎管理；缺失时向导降级为手工接线而不是整站报错
+    from . import snowluma_admin
 except Exception as exc:  # noqa: BLE001
-    napcat_admin = None  # type: ignore[assignment]
-    logging.getLogger(__name__).warning("模块 %s 不可用：%s", "napcat_admin", exc)
+    snowluma_admin = None  # type: ignore[assignment]
+    logging.getLogger(__name__).warning("模块 %s 不可用：%s", "snowluma_admin", exc)
 
 try:
     from . import browser_cookie
@@ -243,18 +243,18 @@ HISTORY_FLOOR_MAX_PAGES = 2
 ANNOUNCEMENT_REFRESH_SECONDS = 15 * 60
 _JOB_LOCK = threading.Lock()
 # /api/selfcheck 单飞：页面首次加载会同时发两个自检请求（健康面板 + 星标提示），
-# 一个请求要探 NapCat/微信/Tailscale/网卡，跑两遍就是双倍等待。第二次请求等第一次算完复用结果。
+# 一个请求要探引擎/微信/Tailscale/网卡，跑两遍就是双倍等待。第二次请求等第一次算完复用结果。
 SELFCHECK_WAIT_SECONDS = 30.0
-# 自检 7 个外部探测（NapCat 端口 / 微信目录 / Tailscale 子进程 / 托管进程）并发跑，
+# 自检 7 个外部探测（引擎端口 / 微信目录 / Tailscale 子进程 / 托管进程）并发跑，
 # 每一项都自带这个预算：超时只把那一行降成 warn，不让整块自检等下去。
 SELFCHECK_ITEM_TIMEOUT_SECONDS = 15.0
 # 并发探测结束后，总览与组装这一段（含推送/ Funnel 的轻量查询）单独给的收尾预算：
 # 整条 /api/selfcheck 的上限就是 15 + 2 秒，超了不再补算。
 SELFCHECK_TAIL_SECONDS = 2.0
-# 探测名 → 自检面板里的行（doctor 与 napcat 都只影响「QQ 登录」这一行）。
+# 探测名 → 自检面板里的行（doctor 与 engine 都只影响「QQ 登录」这一行）。
 _SELFCHECK_PROBE_ROWS = {
     "doctor": "qq",
-    "napcat": "qq",
+    "engine": "qq",
     "hosting": "hosting",
     "dingtalk": "dingtalk",
     "wechat": "wechat",
@@ -270,9 +270,9 @@ _JOB_STATE: dict[str, Any] = {
     "cancel": None,
     "history": {"running": False, "stage": "idle", "done": 0, "total": 0, "note": "", "result": None},
     "classify": {"running": False, "stage": "idle", "done": 0, "total": 0, "note": "", "result": None},
-    # NapCat 一键安装：下载/解压是分钟级操作，必须能报「已下载多少字节 / 解压到第几条」，
+    # 引擎安装：解压是分钟级操作，必须能报「已下载多少字节 / 解压到第几条」，
     # 否则前端只能显示一句「请稍候」，用户以为卡死就去点重启（审查 P1）。
-    "napcat_install": {"running": False, "stage": "idle", "done": 0, "total": 0, "note": "", "result": None, "detail": {}},
+    "engine_install": {"running": False, "stage": "idle", "done": 0, "total": 0, "note": "", "result": None, "detail": {}},
 }
 
 
@@ -589,6 +589,10 @@ def _tailscale_calendar_url(port: int) -> str:
 
 
 TAILSCALE_FUNNEL_PORTS = tunnel.TAILSCALE_FUNNEL_PORTS
+# 公网地址/状态提示都要起 tailscale CLI（本机 2.4 秒），缓存 30 秒；开通动作后主动失效。
+TAILSCALE_URL_CACHE_KEY = "tailscale_public_app_url"
+TAILSCALE_HINT_CACHE_KEY = "tailscale_status_hint"
+TAILSCALE_URL_CACHE_SECONDS = 30.0
 
 
 # Tailscale 的检测/安装/登录/开通道全在 tunnel.py 里，这里保留同名薄封装：
@@ -778,12 +782,12 @@ def _tailscale_snapshot(port: int, *, live: bool) -> dict[str, Any]:
 
 
 # ---- 四道门向导（/api/onboarding/next|run|status）----
-# 步骤顺序固定：qq → napcat → tailscale → firewall → push（推送可跳过）。
-ONBOARDING_ORDER = ("qq", "napcat", "tailscale", "firewall", "push")
+# 步骤顺序固定：qq → engine → tailscale → firewall → push（推送可跳过）。
+ONBOARDING_ORDER = ("qq", "engine", "tailscale", "firewall", "push")
 # key → (title, body, reason, action, action_label, blocked, skippable)
 ONBOARDING_STEPS: dict[str, tuple[str, str, str, str, str, bool, bool]] = {
-    "qq": ("连上 QQ", "先登录 QQ，后面的群消息才有来源", "还没检测到电脑版 QQ 在线", "connect_qq", "去扫码登录", True, False),
-    "napcat": ("装 QQ 引擎", "NapCat 负责把 QQ 消息转成本机接口", "QQ 引擎还没装好，或者装了没在跑", "install_napcat", "一键安装", False, False),
+    "qq": ("连上 QQ", "先登录 QQ，后面的群消息才有来源", "还没检测到电脑版 QQ 在线", "connect_qq", "打开 QQ 登录", True, False),
+    "engine": ("装 QQ 引擎", "引擎负责把 QQ 消息转成本机接口", "QQ 引擎还没装好，或者装了没在跑", "install_engine", "一键安装", False, False),
     "tailscale": ("开通公网入口", "不在同一个 Wi-Fi 下也能连上来（同一 Wi-Fi 可以不装）", "公网入口还没开通，手机换了网络就连不上", "open_funnel", "一键开通", False, True),
     "firewall": ("放行防火墙", "Windows 防火墙默认会挡住手机访问这个端口", "这个端口还没在 Windows 防火墙放行", "allow_firewall", "一键放行", False, False),
     "push": ("配推送通道", "截止提醒要发到手机；这一步可以跳过", "还没配推送通道，提醒只在网页里看得到", "configure_push", "去设置（可跳过）", True, True),
@@ -845,16 +849,16 @@ def _onboarding_begin(action: str, message: str) -> dict[str, Any] | None:
         return None
 
 
-def _run_onboarding_napcat(settings: Any) -> None:
-    """后台装 NapCat：安装要下载几十 MB，绝不能挂在这次请求里。"""
+def _run_onboarding_engine(settings: Any) -> None:
+    """后台安装 QQ 接入引擎：解压几十 MB，不能挂在这次请求里。"""
     try:
-        result = napcat_admin.install(settings) if napcat_admin is not None else {"ok": False, "error": "一键接入模块不可用"}
+        result = snowluma_admin.install(settings) if snowluma_admin is not None else {"ok": False, "error": "引擎管理模块不可用"}
     except Exception as error:  # noqa: BLE001
         result = {"ok": False, "error": str(error)}
     if result.get("ok"):
-        _onboarding_set("done", "install_napcat", str(result.get("version") or result.get("root") or "已装好"))
+        _onboarding_set("done", "install_engine", str(result.get("version") or result.get("engine_dir") or "已装好"))
     else:
-        _onboarding_set("failed", "install_napcat", str(result.get("error") or "安装失败"))
+        _onboarding_set("failed", "install_engine", str(result.get("error") or "安装失败"))
 
 
 def _provider_entry(snapshot: dict[str, Any]) -> dict[str, Any]:
@@ -1142,18 +1146,18 @@ def _install_note(stage: str, detail: dict[str, Any]) -> str:
         got = mb(detail.get("downloaded_bytes"))
         whole = mb(detail.get("total_bytes"))
         if got and whole:
-            return f"正在下载 NapCat：{got} / {whole}"
+            return f"正在下载引擎：{got} / {whole}"
         if got:
-            return f"正在下载 NapCat：已下载 {got}"
-        return "正在下载 NapCat"
+            return f"正在下载引擎：已下载 {got}"
+        return "正在下载引擎"
     if stage == "verify":
         return "正在校验安装包指纹"
     if stage == "extract":
         done = detail.get("extracted")
         whole = detail.get("entries")
         if isinstance(done, int) and isinstance(whole, int) and whole > 0:
-            return f"正在解压 NapCat：{done}/{whole} 个文件"
-        return "正在解压 NapCat"
+            return f"正在解压引擎：{done}/{whole} 个文件"
+        return "正在解压引擎"
     if stage == "install":
         return "正在安装到数据目录"
     if stage == "complete":
@@ -1173,7 +1177,12 @@ def _job_progress_detail(kind: str, **fields: Any) -> None:
         for key in ("downloaded_bytes", "total_bytes", "extracted", "entries"):
             if key in fields:
                 detail[key] = fields[key]
-        stage = str(fields.get("stage") or "") or str(state["stage"])
+        # snowluma_admin 的下载回调用的是 downloaded/total 这对名字。
+        if "downloaded" in fields:
+            detail["downloaded_bytes"] = fields["downloaded"]
+        if "total" in fields:
+            detail["total_bytes"] = fields["total"]
+        stage = str(fields.get("stage") or fields.get("phase") or "") or str(state["stage"])
         state["stage"] = stage
         if detail.get("downloaded_bytes") is not None:
             state["done"] = max(0, int(detail["downloaded_bytes"] or 0))
@@ -1316,8 +1325,93 @@ CALENDAR_HTML = """<!doctype html>
 <style>:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;padding:16px;background:#0a0c12;color:#f3f5fa;font:15px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}main{max-width:680px;margin:auto}header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}h1{font-size:20px;margin:0}.nav{display:flex;gap:6px}button{border:1px solid #303747;background:#171c29;color:#f3f5fa;border-radius:6px;padding:7px 11px;font:inherit;cursor:pointer}.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.weekday{text-align:center;color:#9aa4b5;font-size:12px;padding:4px}.day{min-height:76px;padding:6px;background:#141925;border:1px solid #252c3b;border-radius:6px;overflow:hidden}.day.muted{opacity:.42}.day.today{border-color:#5b8cff}.num{font-size:12px;color:#b9c4d8}.event{display:block;margin-top:4px;padding:3px 4px;background:#26385e;color:#dbe7ff;border-radius:4px;font-size:11px;line-height:1.3;overflow-wrap:anywhere}@media(max-width:420px){body{padding:10px}.day{min-height:62px;padding:4px}.event{font-size:10px}.num{font-size:11px}}</style></head>
 <body><main><header><h1 id="title">月历</h1><div class="nav"><button id="prev" type="button">上一月</button><button id="next" type="button">下一月</button></div></header><div id="calendar" class="grid"></div></main>
 <script>(function(){var KEY='qq_digest_token';var params=new URLSearchParams(location.search);if(params.get('token'))localStorage.setItem(KEY,params.get('token'));var token=localStorage.getItem(KEY)||'';var cursor=new Date();cursor.setDate(1);var tasks=[];var names=['日','一','二','三','四','五','六'];function esc(s){return String(s||'').replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]});}function render(){var y=cursor.getFullYear(),m=cursor.getMonth(),root=document.getElementById('calendar');document.getElementById('title').textContent=y+'年'+(m+1)+'月';root.innerHTML='';names.forEach(function(n){var h=document.createElement('div');h.className='weekday';h.textContent=n;root.appendChild(h);});var first=new Date(y,m,1).getDay(),count=new Date(y,m+1,0).getDate(),prevCount=new Date(y,m,0).getDate();for(var i=0;i<42;i++){var d=i-first+1, date=new Date(y,m,d), cell=document.createElement('div');cell.className='day'+(date.getMonth()!==m?' muted':'');if(date.toDateString()===new Date().toDateString())cell.className+=' today';cell.innerHTML='<div class="num">'+date.getDate()+'</div>';tasks.forEach(function(t){if(!t.deadline)return;var raw=String(t.deadline), key=raw.slice(0,10);if(key===date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0')){var e=document.createElement('div');e.className='event';e.textContent=t.summary||'未命名任务';cell.appendChild(e);}});root.appendChild(cell);}}document.getElementById('prev').onclick=function(){cursor.setMonth(cursor.getMonth()-1);render();};document.getElementById('next').onclick=function(){cursor.setMonth(cursor.getMonth()+1);render();};fetch('/api/tasks',{headers:{'X-Token':token}}).then(function(r){return r.json();}).then(function(data){tasks=[].concat(data.today||[],data.week||[],data.later||[],data.done||[],data.candidates||[]);render();}).catch(function(){render();});})();</script></body></html>"""
-SETUP_HTML = """<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>群务台 · 接入向导</title><style>body{margin:0;padding:18px;background:#0a0c12;color:#f3f5fa;font:15px sans-serif}main{max-width:600px;margin:auto}.card{padding:16px;margin:12px 0;background:#171c29;border:1px solid #303747;border-radius:10px}img{display:block;width:240px;height:240px;object-fit:contain;margin:auto;background:#fff}button{padding:8px 12px;margin:4px;border-radius:7px;border:1px solid #475569;background:#26385e;color:white}label{display:block;padding:10px;border-bottom:1px solid #303747}#groups{margin-top:10px}#go{padding:12px 22px;font-size:16px;background:#2563eb;border:0}#steps div{padding:4px 0;font-size:13px;line-height:1.5}</style></head><body><main><h1>QQ 接入向导</h1><div class="card"><button id="go" type="button">一键接入</button><div id="steps"></div></div><div id="status" class="card">正在检查 QQ 登录状态…</div><div id="qrbox" class="card"><p>用 QQ 主号扫码</p><img id="qr" alt="登录二维码"></div><div id="groupbox" class="card" hidden><div><button id="all" type="button">全选</button><button id="none" type="button">全不选</button></div><div id="groups"></div><button id="save" type="button">保存订阅</button><p id="result"></p><a href="/calendar">打开月历</a></div></main><script>(function(){var selected={},names={},loaded=false;var token=new URLSearchParams(location.search).get('token')||localStorage.getItem('qq_digest_token')||'';function api(path,opt){opt=opt||{};opt.headers=Object.assign({'X-Token':token},opt.headers||{});return fetch(path,opt).then(function(r){return r.json().then(function(x){if(!r.ok)throw Error(x.error||'请求失败');return x;});});}function qrSrc(){return '/api/napcat/qrcode?token='+encodeURIComponent(token)+'&t='+Date.now();}document.getElementById('qr').src=qrSrc();function run(){var go=document.getElementById('go'),box=document.getElementById('steps');go.disabled=true;go.textContent='正在接入…';box.innerHTML='';api('/api/napcat/autosetup',{method:'POST'}).then(function(d){(d.steps||[]).forEach(function(s){var p=document.createElement('div');p.textContent=(s.ok?'✓ ':'✗ ')+s.name+'：'+s.detail;box.appendChild(p);});if(d.qrcode_path){document.getElementById('qr').src=qrSrc();}if(!d.ok){var e=document.createElement('div');e.textContent='未完成：'+(d.error||'');box.appendChild(e);}check();}).catch(function(e){box.textContent='接入失败：'+e.message;}).then(function(){go.disabled=false;go.textContent='一键接入';});}document.getElementById('go').addEventListener('click',run);var lastQrStamp=null;function check(){api('/api/napcat/status').then(function(s){var ok=s.ok&&s.online;document.getElementById('status').textContent=ok?'已登录：'+(s.nickname||'')+'（'+(s.user_id||'')+'）':'未登录，请扫码';document.getElementById('qrbox').hidden=ok;document.getElementById('groupbox').hidden=!ok;if(!ok){var st=String(s.qr_stamp||'');if(st!==lastQrStamp){lastQrStamp=st;document.getElementById('qr').src=qrSrc();}}if(ok&&!loaded)loadGroups();}).catch(function(e){document.getElementById('status').textContent='连接 NapCat 失败：'+e.message;});}function loadGroups(){api('/api/napcat/groups').then(function(d){var root=document.getElementById('groups');root.innerHTML='';d.groups.forEach(function(g){var id=String(g.group_id);names[id]=g.name||'';selected[id]=!!g.selected;var l=document.createElement('label');var c=document.createElement('input');c.type='checkbox';c.value=id;c.checked=!!selected[id];c.onchange=function(){selected[id]=c.checked;};l.appendChild(c);l.appendChild(document.createTextNode(' '+g.name+'（'+id+'）'));root.appendChild(l);});loaded=true;});}document.getElementById('all').onclick=function(){document.querySelectorAll('#groups input').forEach(function(c){c.checked=true;selected[c.value]=true;});};document.getElementById('none').onclick=function(){document.querySelectorAll('#groups input').forEach(function(c){c.checked=false;selected[c.value]=false;});};/* api('/api/subscriptions', ...).catch(function(e){ result.textContent='保存失败'; }) */
-document.getElementById('save').onclick=function(){var groups=Object.keys(selected).filter(function(id){return selected[id];});api('/api/subscriptions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({groups:groups,aliases:groups.reduce(function(a,id){a[id]=names[id]||'';return a;},{})})}).then(function(){document.getElementById('result').textContent='已保存并立即生效';}).catch(function(e){document.getElementById('result').textContent='保存失败：'+e.message;});};setInterval(function(){check();},5000);check();})();</script></body></html>"""
+SETUP_HTML = """<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>群务台 · QQ 接入</title>
+<style>
+body{margin:0;padding:18px;background:#0a0c12;color:#f3f5fa;font:15px sans-serif}
+main{max-width:600px;margin:auto}
+.card{padding:16px;margin:12px 0;background:#171c29;border:1px solid #303747;border-radius:10px}
+.row{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #262e3d}
+.hint{min-height:1.4em;color:#9aa7bd;font-size:13px;line-height:1.5}
+button{padding:8px 12px;margin:4px 4px 4px 0;border-radius:7px;border:1px solid #475569;background:#26385e;color:#fff}
+label{display:block;padding:8px 0;border-bottom:1px solid #303747}
+#groups{margin-top:8px}
+#save{background:#2563eb;border:0}
+a{color:#8ab4ff}
+</style>
+</head>
+<body><main>
+<h1>QQ 接入</h1>
+<div class="card">
+  <div class="row"><span>引擎</span><b id="phase">检查中…</b></div>
+  <div class="row"><span>QQ</span><b id="qq">检查中…</b></div>
+  <div class="row"><span>账号</span><b id="account">—</b></div>
+  <p id="hint" class="hint"></p>
+  <div>
+    <button id="install" type="button" hidden>安装引擎</button>
+    <button id="start" type="button" hidden>启动引擎</button>
+    <button id="openqq" type="button" hidden>打开 QQ</button>
+    <button id="restart" type="button" hidden>重启引擎</button>
+  </div>
+</div>
+<div id="groupbox" class="card" hidden>
+  <div><button id="all" type="button">全选</button><button id="none" type="button">全不选</button></div>
+  <div id="groups"></div>
+  <button id="save" type="button">保存订阅</button>
+  <p id="result"></p>
+  <a href="/calendar">打开月历</a>
+</div>
+</main>
+<script>
+(function(){
+  var token=new URLSearchParams(location.search).get('token')||localStorage.getItem('qq_digest_token')||'';
+  function api(path,opt){opt=opt||{};opt.headers=Object.assign({'X-Token':token,'Content-Type':'application/json'},opt.headers||{});return fetch(path,opt).then(function(r){return r.json().then(function(x){if(!r.ok)throw Error(x.error||'请求失败');return x;});});}
+  var selected={},loaded=false;
+  function setText(id,v){document.getElementById(id).textContent=v;}
+  function phaseText(p){return {not_installed:'未安装',stopped:'已停止',starting:'启动中',waiting_qq:'等待 QQ 登录',online:'已连接',error:'异常'}[p]||p||'未知';}
+  function poll(){
+    api('/api/engine/status').then(function(s){
+      setText('phase',phaseText(s.phase));
+      setText('qq',s.qq_running?'QQ 已打开':'QQ 未打开');
+      setText('account',s.online?((s.nickname||'')+'（'+(s.user_id||'')+'）'):'—');
+      setText('hint',s.error||'');
+      document.getElementById('install').hidden=!!s.installed;
+      document.getElementById('start').hidden=!(s.installed&&!s.running);
+      document.getElementById('openqq').hidden=!s.engine_up;
+      document.getElementById('restart').hidden=!s.running;
+      document.getElementById('groupbox').hidden=!s.online;
+      if(s.online&&!loaded)loadGroups();
+    }).catch(function(e){setText('hint','读取状态失败：'+e.message);});
+  }
+  function action(path,label){
+    setText('hint',label+'…');
+    api(path,{method:'POST',body:'{}'}).then(function(d){setText('hint',d.ok?(label+'成功'):(d.error||label+'失败'));poll();}).catch(function(e){setText('hint',label+'失败：'+e.message);});
+  }
+  document.getElementById('install').onclick=function(){action('/api/engine/install','安装引擎');};
+  document.getElementById('start').onclick=function(){action('/api/engine/launch','启动引擎');};
+  document.getElementById('openqq').onclick=function(){action('/api/engine/open-qq','打开 QQ');};
+  document.getElementById('restart').onclick=function(){action('/api/engine/restart','重启引擎');};
+  function loadGroups(){
+    api('/api/engine/groups').then(function(d){
+      var root=document.getElementById('groups');root.innerHTML='';
+      (d.groups||[]).forEach(function(g){var id=String(g.group_id);selected[id]=!!g.selected;var l=document.createElement('label');var c=document.createElement('input');c.type='checkbox';c.value=id;c.checked=!!g.selected;c.onchange=function(){selected[id]=c.checked;};l.appendChild(c);l.appendChild(document.createTextNode(' '+(g.name||'')+'（'+id+'）'));root.appendChild(l);});
+      loaded=true;
+    });
+  }
+  document.getElementById('all').onclick=function(){document.querySelectorAll('#groups input').forEach(function(c){c.checked=true;selected[c.value]=true;});};
+  document.getElementById('none').onclick=function(){document.querySelectorAll('#groups input').forEach(function(c){c.checked=false;selected[c.value]=false;});};
+  document.getElementById('save').onclick=function(){
+    var groups=Object.keys(selected).filter(function(k){return selected[k];});
+    api('/api/subscriptions',{method:'POST',body:JSON.stringify({groups:groups,aliases:{}})}).then(function(){setText('result','已保存');}).catch(function(e){setText('result','保存失败：'+e.message);});
+  };
+  poll();setInterval(poll,3000);
+})();
+</script>
+</body></html>"""
 PAGE_HTML = (Path(__file__).parent / "web_static" / "page.html").read_text(encoding="utf-8")
 
 
@@ -1563,104 +1657,17 @@ def _suggest_external_groups(settings: Settings, store: Store, source: str, grou
     return merged, str(result.get("source") or "heuristic"), error
 
 
-def _napcat_port_accepts(url: str, timeout: float = 0.3) -> bool:
-    """NapCat 没起来时，先花 0.3 秒探一下它的 API 端口。
+def _clear_engine_live_cache() -> None:
+    """引擎状态类缓存全清：装完/启动/重启之后，下一次 status 必须是真实结果。"""
+    from . import qq_client
 
-    有的机器（本机就是）回环 connect 被拒也要等 2 秒；装了丢包型防火墙的机器更狠，要等满
-    http_timeout。`/api/napcat/status` 会调两次 NapCat 接口，状态面板就会一直转圈。探不通就
-    直接报错，别再等 urllib 的超时。
-
-    结果缓存 3 秒：一次 status 会连问两遍，而 0.3 秒在「每次 stat 都要 0.35 秒」的机器上是
-    真金白银。启动/重启/安装之后由 ``_clear_napcat_live_cache()`` 立刻失效。
-    """
-    key = f"{NAPCAT_PORT_CACHE_KEY}:{url}"
-    _NAPCAT_PORT_KEYS.add(key)
-    return ttl_cache.get(
-        key,
-        NAPCAT_PORT_CACHE_SECONDS,
-        lambda: _napcat_port_accepts_uncached(url, timeout),
-        cache_empty=True,
-    )
-
-
-def _napcat_port_accepts_uncached(url: str, timeout: float = 0.3) -> bool:
-    parsed = urllib.parse.urlparse(url)
-    if not parsed.hostname or not parsed.port:
-        return True  # 拆不出主机/端口就照旧交给 urllib
-    try:
-        with socket.create_connection((parsed.hostname, parsed.port), timeout):
-            return True
-    except OSError:
-        return False
-
-
-# NapCat 端口探测与 Tailscale 公网地址都会真的碰系统，缓存几秒；动作之后主动失效。
-NAPCAT_PORT_CACHE_KEY = "webapp:napcat-port"
-NAPCAT_PORT_CACHE_SECONDS = 3.0
-_NAPCAT_PORT_KEYS: set[str] = set()
-TAILSCALE_URL_CACHE_KEY = "webapp:tailscale-url"
-TAILSCALE_HINT_CACHE_KEY = "webapp:tailscale-hint"
-TAILSCALE_URL_CACHE_SECONDS = 30.0
-
-
-def _clear_napcat_live_cache() -> None:
-    """NapCat 状态类缓存全清：装完/启动/重启之后，下一次 status 必须是真实结果。
-
-    两条路径都要清，口径必须一致：
-    - 本模块的端口探测键带 URL（同一进程里改过端口不能串味），用一个小集合记住用过哪些键；
-    - napcat_admin 自己的七键缓存（tasklist/details/ports/roots/boot/qr/candidates，最长 30 秒），
-      不清的话刚装完/刚启动还会读到「还没安装」「上一张二维码」。
-    别把微信定位、Tailscale 那些无关缓存一起清掉。
-    """
-    for key in list(_NAPCAT_PORT_KEYS):
-        ttl_cache.clear(key)
-    _NAPCAT_PORT_KEYS.clear()
-    if napcat_admin is not None:
-        # 清掉只是让下一次重算，轮询不会因此变慢（本来也要过期）。
-        napcat_admin.clear_probe_cache()
+    qq_client.clear_probe_cache()
 
 
 def _clear_tailscale_cache() -> None:
     """公网地址/状态提示都缓存 30 秒，开通动作有结果后立刻失效。"""
     ttl_cache.clear(TAILSCALE_URL_CACHE_KEY)
     ttl_cache.clear(TAILSCALE_HINT_CACHE_KEY)
-
-
-def _napcat_wait_seconds(server: Any, stage: str, stamp: str) -> float:
-    """本进程第一次看到当前阶段起算的秒数，让页面能显示「已等待 N 秒」。
-
-    起点存在 server 上：扫码登录要等用户掏手机，每请求重算成 0 就永远显示 0 秒。
-    ``waiting_qr`` 阶段换过二维码（stamp 变了）要重新起算——那是重新扫的一张码。
-    """
-    now = time.monotonic()
-    state = getattr(server, "napcat_stage_state", None)
-    if not isinstance(state, dict) or state.get("stage") != stage or state.get("stamp") != stamp:
-        state = {"stage": stage, "stamp": stamp, "since": now}
-        server.napcat_stage_state = state
-    return round(max(0.0, now - float(state.get("since") or now)), 1)
-
-
-def _napcat_connect_hints(settings: Settings, stage: str) -> dict[str, Any]:
-    """「帮我连上它」按钮要的数据：现在能不能连、当前地址、会按顺序试哪些地址。
-
-    按钮由前端画，文案归前端；后端只保证字段齐、按候选顺序真的能连上。
-    """
-    candidates: list[str] = []
-    can_connect = stage in ("running_no_api", "waiting_qr")
-    # 只有真能连的时候才算候选地址：算一次要读注册表 + 递归 glob 引擎目录，
-    # 登录页隔几秒轮询一次状态，不能每次都扫盘。
-    if can_connect and napcat_admin is not None:
-        try:
-            candidates = napcat_admin.api_candidates(settings)
-        except Exception:  # noqa: BLE001 - 状态接口不能因为探测失败而崩
-            LOGGER.warning("列出 NapCat 候选地址失败", exc_info=True)
-            candidates = []
-    return {
-        "can_connect": can_connect,
-        "connect_url": "/api/napcat/connect",
-        "napcat_api_url": str(getattr(settings, "napcat_api_url", "") or ""),
-        "napcat_api_candidates": candidates,
-    }
 
 
 def _setup_advice(
@@ -1703,28 +1710,28 @@ def _setup_advice(
 
     advice: dict[str, dict[str, Any]] = {}
 
-    # ---------------- QQ：装没装 / 跑没跑 / 能不能扫 / 接口通不通
-    # headline 里不写平台名（行左边已经有名字），也不写 NapCat / OneBot / token 这类内部术语。
+    # ---------------- QQ：装没装 / 跑没跑 / 登录没登录
+    # headline 里不写平台名（行左边已经有名字），也不写 SnowLuma / OneBot / token 这类内部术语。
     if login_state == "online" and engine_state == "running":
         advice["qq"] = {"headline": "已连上，消息能进来了", "action": None}
-    elif qq_stage == "running_no_api":
-        advice["qq"] = {
-            "headline": "引擎在跑，但程序还连不上它",
-            "action": {"kind": "api", "label": "帮我连上它", "target": "/api/napcat/connect", "hint": ""},
-        }
     elif engine_state == "engine_missing":
         advice["qq"] = {
-            "headline": "这一版没有自动安装功能，装不了引擎",
-            "action": manual("看怎么修", "用最新的安装包覆盖安装一次群务台：双击安装包，一路点「下一步」到完成。这一版没有自动安装功能，没法帮你装引擎"),
+            "headline": "这一版没有引擎管理模块，装不了引擎",
+            "action": manual("看怎么修", "用最新的安装包覆盖安装一次群务台：双击安装包，一路点「下一步」到完成。"),
         }
     elif engine_state == "installed_not_running":
         advice["qq"] = {"headline": "引擎装好了，但没启动", "action": panel("qq", "去启动引擎")}
     elif engine_state == "not_installed":
         advice["qq"] = {"headline": "还没装引擎，装了才能接消息", "action": panel("qq", "去装引擎")}
-    elif login_state == "waiting_scan":
-        advice["qq"] = {"headline": "引擎在跑，等你扫码登录", "action": panel("qq", "去扫码登录")}
+    elif qq_stage == "waiting_qq":
+        advice["qq"] = {
+            "headline": "引擎已就绪，等你登录 QQ",
+            "action": manual("去登录 QQ", "在你电脑上打开 QQ 并登录；群务台会自动接上，不用再点别处"),
+        }
+    elif qq_stage == "starting":
+        advice["qq"] = {"headline": "引擎正在启动", "action": None}
     else:
-        advice["qq"] = {"headline": "引擎在跑，还没登录", "action": panel("qq", "去登录")}
+        advice["qq"] = {"headline": "引擎在跑，还没登录", "action": manual("去登录 QQ", "在你电脑上打开 QQ 并登录")}
 
     # ---------------- 微信
     if wechat_enabled and wechat_groups:
@@ -1770,23 +1777,25 @@ def _setup_advice(
     return advice
 
 
-def _request_napcat_action(settings: Settings, action: str, timeout: float | None = None) -> Any:
-    if not _napcat_port_accepts(settings.napcat_api_url):
-        raise ConnectionError("NapCat 没在运行（连不上 %s）" % settings.napcat_api_url)
-    request = urllib.request.Request(
-        settings.napcat_api_url.rstrip("/") + "/" + action,
-        data=b"{}",
-        method="POST",
-        headers={"Content-Type": "application/json", "Authorization": "Bearer " + settings.napcat_api_token},
-    )
-    # 默认还是 http_timeout；一次响应里连着调好几次时，调用方传共享 deadline 剩下的秒数。
-    wait = settings.http_timeout if timeout is None else max(0.2, float(timeout))
-    with urllib.request.urlopen(request, timeout=wait) as response:
-        raw = _read_bounded_response(response, what="NapCat 接口", retry="点「重启引擎」再试一次")
-        payload = json.loads(raw.decode("utf-8"))
-    if payload.get("status") != "ok" or payload.get("retcode", 0) != 0:
-        raise RuntimeError(str(payload.get("message") or "NapCat request failed"))
-    return payload.get("data") or {}
+def _engine_action(settings: Settings, action: str, timeout: float | None = None) -> Any:
+    from . import snowluma_admin as engine
+
+    try:
+        response = engine.api_call(settings, action)
+    except engine.EngineError as error:
+        raise RuntimeError(str(error)) from error
+    return response.get("data") or {}
+
+
+def _friendly_engine_error(text: Any) -> str:
+    """把底层连接错误翻成用户下一步能做的事；查不出类型就原样返回。"""
+    raw = str(text or "")
+    lowered = raw.lower()
+    if any(mark in lowered for mark in ("10061", "10060", "connection refused", "积极拒绝", "引擎接口没应答", "timed out", "超时")):
+        return "引擎没在运行，或 QQ 还没登录：先点「启动引擎」，再在自己电脑上打开 QQ 登录。"
+    if "401" in raw or "token" in lowered or "令牌" in raw:
+        return "引擎令牌对不上：点「重启引擎」，群务台会重新写入连接配置。"
+    return raw
 
 
 class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
@@ -2003,6 +2012,14 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
         self._drain_oversized_body(length)
         self._json(400, {"ok": False, "error": error})
 
+    def _drain_request_body(self) -> None:
+        """鉴权失败时也要排空请求体，否则关连接会让客户端看到 RST 而不是 401。"""
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except (TypeError, ValueError):
+            return
+        self._drain_oversized_body(length)
+
     def _confirmed_host_action(self) -> bool:
         """请求体里是否显式同意执行「会改本机设置」的写操作（`{"confirm": true}`）。
 
@@ -2015,25 +2032,19 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
             return False
         return payload.get("confirm") is True
 
-    def _napcat(self, action: str) -> dict[str, Any]:
-        # 一次响应里可能要连着问好几次（status + login）：共用 _napcat_deadline 里的剩余时间，
-        # 别让每次调用各吃满 http_timeout，合计撞上 handler 自己的 30 秒。
-        deadline = getattr(self, "_napcat_deadline", None)
-        timeout = None if deadline is None else max(0.5, deadline - time.monotonic())
+    def _engine_call(self, action: str) -> dict[str, Any]:
         try:
-            data = _request_napcat_action(self.server.settings, action, timeout)  # type: ignore[attr-defined]
+            data = _engine_action(self.server.settings, action)
             return {"ok": True, "data": data}
         except Exception as error:  # noqa: BLE001
-            # 连不上不能说「WinError 10061 积极拒绝」——那句话用户没法照做（issue #4）。
-            hint = napcat_admin.probe_failure_hint(error) if napcat_admin is not None else str(error)
-            return {"ok": False, "error": hint}
+            return {"ok": False, "error": str(error)}
 
     @property
     def store(self) -> Store:
         return self.server.store  # type: ignore[attr-defined]
 
     def _remember_group_names(self, result: dict[str, Any]) -> None:
-        """把 NapCat 报回来的群名存进数据库：界面显示群名靠它，NapCat 掉线时也得显示得出来。"""
+        """把引擎报回来的群名存进数据库：界面显示群名靠它，引擎掉线时也得显示得出来。"""
         rows = result.get("data") or []
         names = {}
         for row in rows if isinstance(rows, list) else []:
@@ -2047,83 +2058,69 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
             except Exception:  # noqa: BLE001
                 LOGGER.warning("群名缓存写入失败", exc_info=True)
 
-    def _napcat_status_payload(self) -> dict[str, Any]:
+    def _engine_status_payload(self) -> dict[str, Any]:
         settings = self.server.settings  # type: ignore[attr-defined]
-        # 两次调用共用一个 deadline：NapCat 半死时各吃满 http_timeout（默认 15 秒），
-        # 合计会撞上 handler 自己的 REQUEST_TIMEOUT_SECONDS=30，浏览器直接看到断连。
-        deadline = time.monotonic() + max(1.0, float(settings.http_timeout))
-        self._napcat_deadline = deadline
+        if snowluma_admin is None:
+            return {"ok": False, "phase": "error", "online": False, "installed": False,
+                    "running": False, "error": "引擎管理模块不可用"}
         try:
-            status = self._napcat("get_status")
-            if status.get("ok"):
-                login = self._napcat("get_login_info")
-            else:
-                # 第一次就没通，不必再花一次超时去问登录信息——失败分支本来也只用到 status 的 error。
-                login = {"ok": False, "error": ""}
-        finally:
-            self._napcat_deadline = None
-        stamp = napcat_admin.qr_stamp(settings) if napcat_admin is not None else ""
-        qr_age = napcat_admin.qr_age_seconds(settings) if napcat_admin is not None else None
-        qr_age = None if qr_age is None else round(qr_age, 1)
-        qr_stale = napcat_admin.qr_stale(settings) if napcat_admin is not None else False
-        boot = napcat_admin.detect_boot(settings.data_dir) if napcat_admin is not None else None
-        if not status.get("ok") or not login.get("ok"):
-            error = status.get("error") or login.get("error") or "NapCat error"
-            pids = napcat_admin.running_pids(settings) if napcat_admin is not None else []
-            running = bool(pids)
-            # OneBot 的 HTTP 端口要等扫码登录成功才监听，所以「端口不通」不等于坏了：
-            # 引擎进程在、只是还没登录，就是 waiting_qr。反过来 running_pids 在有的机器上
-            # 会假阴性（查进程失败返回空），所以端口有响应时绝不能判成 stopped。
-            port_open = _napcat_port_accepts(settings.napcat_api_url)
-            if port_open:
-                stage = "error"  # 端口在监听、接口却失败：配置/token/OneBot 服务本身的问题，不该再叫用户去扫码
-            elif running:
-                stage = "waiting_qr"
-                error = ("已经收到二维码，正在等手机确认；确认后 OneBot 会自己起来，不用刷新页面"
-                         if stamp else
-                         "还没生成二维码：引擎刚启动时二维码要等几秒才出现，一直不出现就点「重启引擎」再试")
-            elif boot:
-                stage = "stopped"
-                # 用户可能自己手动起了一份 NapCat（issue #4）：进程在、登录了，但我们连不上它的
-                # OneBot 接口。这时说「未登录、去扫码」是错的，得告诉他两条真实可走的路。
-                others: list[int] = []
-                if napcat_admin is not None:
-                    try:
-                        mine = set(napcat_admin.running_pids(settings))
-                        others = [pid for pid in napcat_admin.all_napcat_pids() if pid not in mine]
-                    except (OSError, ValueError):
-                        others = []
-                if others:
-                    # 用户自己手动起的那份 NapCat：别让他去翻端口。程序读它的配置、
-                    # 按它实际开的端口接上（POST /api/napcat/connect 干这事）。
-                    stage = "running_no_api"
-                    error = ("检测到这台机器上有 NapCat 在跑（像你手动启动的那份），但本程序连不上它的 OneBot 接口。"
-                             "点「帮我连上它」：程序会去读 NapCat 自己的配置，按它实际开的端口接上，不用你自己找端口。")
-                else:
-                    # 刚点过启动、进程查询假阴性、端口还没起来的窗口期：别让用户以为装了却没跑
-                    error = f"{error}；刚点过启动就等十几秒再刷新"
-            else:
-                stage = "not_installed"
-            payload = {"ok": False, "online": False, "good": False, "user_id": "", "nickname": "", "napcat_installed": bool(boot), "napcat_root": (boot or {}).get("data_dir"), "qr_stamp": stamp, "qr_age_seconds": qr_age, "qr_stale": qr_stale, "napcat_running": running, "stage": stage, "waiting_seconds": _napcat_wait_seconds(self.server, stage, stamp), "error": error}
-            # 「帮我连上它」按钮的判据：引擎在场、接口没通，就有活可干。
-            payload.update(_napcat_connect_hints(settings, stage))
-            return payload
-        sd, ld = status["data"], login["data"]
-        # OneBot 接口通了不等于 QQ 已登录：NapCat 起来但还没扫码/没确认时 online 仍是 false。
-        # 这时必须报 waiting_login，否则页面会显示「已登录」——又是一个假状态。
-        qq_online = bool(sd.get("online"))
-        payload = {"ok": True, "online": qq_online, "good": bool(sd.get("good")), "user_id": sd.get("user_id") or ld.get("user_id", ""), "nickname": ld.get("nickname", ""), "napcat_installed": bool(boot), "napcat_root": (boot or {}).get("data_dir"), "qr_stamp": stamp, "qr_age_seconds": qr_age, "qr_stale": qr_stale, "napcat_running": True, "stage": "online" if qq_online else "waiting_login", "waiting_seconds": _napcat_wait_seconds(self.server, "online" if qq_online else "waiting_login", stamp), "error": ""}
-        payload.update(_napcat_connect_hints(settings, payload["stage"]))
-        return payload
-
-    def _napcat_doctor_payload(self) -> dict[str, Any]:
-        if napcat_admin is None:
-            return {"ok": False, "steps": [], "broken": "", "hint": "", "error": "一键接入模块不可用"}
-        try:
-            return napcat_admin.diagnose(self.server.settings)  # type: ignore[attr-defined]
+            status = snowluma_admin.status(settings)
         except Exception as error:  # noqa: BLE001
-            LOGGER.warning("NapCat 自检失败：%s", error)
+            LOGGER.warning("读取引擎状态失败：%s", error)
+            return {"ok": False, "phase": "error", "online": False, "installed": False,
+                    "running": False, "error": str(error)}
+        phase = str(status.get("phase") or "error")
+        hints = {
+            "not_installed": "引擎还没安装：点「安装引擎」。",
+            "stopped": "引擎没在运行：点「启动引擎」。",
+            "starting": "引擎正在启动，等几秒再刷新。",
+            "waiting_qq": "引擎已就绪，等待 QQ 登录：请在你电脑上打开 QQ 并登录，群务台会自动接入。",
+            "online": "",
+        }
+        return {
+            "ok": True,
+            "phase": phase,
+            "online": bool(status.get("online")),
+            "installed": bool(status.get("installed")),
+            "running": bool(status.get("running")),
+            "engine_up": bool(status.get("engine_up")),
+            "version": status.get("version") or "",
+            "user_id": status.get("uin") or "",
+            "nickname": status.get("nickname") or "",
+            "qq_exe": status.get("qq_exe") or "",
+            "qq_running": bool(status.get("qq_running")),
+            "engine_dir": status.get("engine_dir") or "",
+            "webui_port": status.get("webui_port"),
+            "stage": phase,
+            "error": hints.get(phase, "") or str(status.get("api_error") or ""),
+        }
+
+    def _engine_doctor_payload(self) -> dict[str, Any]:
+        settings = self.server.settings  # type: ignore[attr-defined]
+        if snowluma_admin is None:
+            return {"ok": False, "steps": [], "broken": "", "hint": "", "error": "引擎管理模块不可用"}
+        try:
+            status = snowluma_admin.status(settings)
+        except Exception as error:  # noqa: BLE001
+            LOGGER.warning("引擎自检失败：%s", error)
             return {"ok": False, "steps": [], "broken": "", "hint": "", "error": str(error)}
+        steps = [
+            {"name": "引擎安装", "ok": bool(status.get("installed")), "detail": status.get("engine_dir") or ""},
+            {"name": "引擎进程", "ok": bool(status.get("running")), "detail": "、".join(str(pid) for pid in status.get("pids") or [])},
+            {"name": "网页端口", "ok": bool(status.get("engine_up")), "detail": str(status.get("webui_port") or "")},
+            {"name": "QQ 客户端", "ok": bool(status.get("qq_exe")), "detail": status.get("qq_exe") or "未找到"},
+            {"name": "QQ 登录", "ok": bool(status.get("online")), "detail": status.get("uin") or "未登录"},
+        ]
+        broken = next((step["name"] for step in steps if not step["ok"]), "")
+        hints = {
+            "引擎安装": "点「安装引擎」。",
+            "引擎进程": "点「启动引擎」；还不行就点「重启引擎」。",
+            "网页端口": "端口被占用或引擎没起来：点「重启引擎」，仍不行就看引擎日志。",
+            "QQ 客户端": "先安装官方 QQ，再回来点「重新检测」。",
+            "QQ 登录": "在你电脑上打开 QQ 并登录；登录后群务台会自动接入。",
+        }
+        return {"ok": bool(status.get("online")), "steps": steps, "broken": broken,
+                "hint": hints.get(broken, ""), "error": ""}
 
     def _sync_info_response(self) -> tuple[int, dict[str, Any]]:
         from noticehub.application.calendar import describe_calendar_subscription
@@ -2267,7 +2264,7 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
     def _overview_payload(self) -> dict[str, Any]:
         """总览 / 合并向导用：每个通道只回四种 state（off / needs_setup / ready / error）。
 
-        判定全部复用现有函数（napcat / wechat / dingtalk / chaoxing 的 status payload、
+        判定全部复用现有函数（engine / wechat / dingtalk / chaoxing 的 status payload、
         推送与 Funnel 的现有辅助），不另造一套。
 
         自检那条路径已经算过一遍通道状态，会把它挂在 ``self._precomputed_status`` 上让这里
@@ -2287,33 +2284,30 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
         groups = list(info.get("groups") or [])
 
         try:
-            napcat = reuse("napcat", self._napcat_status_payload)
+            engine_status = reuse("engine", self._engine_status_payload)
         except Exception as error:  # noqa: BLE001 - 单个通道挂了绝不能把整个总览拖成 500
-            LOGGER.warning("总览：读取 NapCat 状态失败：%s", error)
-            napcat = {"_overview_error": str(error)[:120]}
-        online = bool(napcat.get("online"))
-        napcat_map = {
+            LOGGER.warning("总览：读取引擎状态失败：%s", error)
+            engine_status = {"_overview_error": str(error)[:120]}
+        online = bool(engine_status.get("online"))
+        engine_phase_map = {
             "online": ("ready", "在线", ""),
-            "waiting_qr": ("needs_setup", "等待扫码登录", "扫码登录 QQ"),
-            "waiting_login": ("needs_setup", "已扫码，等待手机确认", "在手机上点确认"),
-            "error": ("error", str(napcat.get("error") or "接口调不通"), "去检查引擎的接口设置"),
-            "not_installed": ("off", "还没安装 NapCat 引擎", "安装 NapCat"),
-            "stopped": ("off", "引擎没在运行", "启动并登录"),
-            # 用户手动起的 NapCat：/api/napcat/status 说「检测到在跑、点帮我连上它」，
-            # 总览这边以前落到兜底的「引擎状态未知」，同一台机器两个答案。
-            "running_no_api": ("needs_setup", "检测到 NapCat 在跑，但接口没通", "点「帮我连上它」"),
+            "waiting_qq": ("needs_setup", "等待 QQ 登录", "打开 QQ 并登录"),
+            "starting": ("needs_setup", "引擎正在启动", "等几秒刷新"),
+            "stopped": ("off", "引擎没在运行", "启动引擎"),
+            "not_installed": ("off", "还没安装 QQ 引擎", "安装引擎"),
+            "error": ("error", str(engine_status.get("error") or "引擎接口调不通"), "去检查引擎状态"),
         }
-        if napcat.get("_overview_error"):
-            napcat_state, napcat_detail, napcat_action = ("error", str(napcat["_overview_error"]), "重启程序后重试")
+        if engine_status.get("_overview_error"):
+            engine_phase_state, engine_phase_detail, engine_phase_action = ("error", str(engine_status["_overview_error"]), "重启程序后重试")
         else:
-            napcat_state, napcat_detail, napcat_action = napcat_map.get(
-                str(napcat.get("stage") or ""), ("off", "引擎状态未知", "启动并登录")
+            engine_phase_state, engine_phase_detail, engine_phase_action = engine_phase_map.get(
+                str(engine_status.get("phase") or ""), ("off", "引擎状态未知", "启动并登录")
             )
 
-        if napcat.get("_overview_error"):
-            qq = ("error", str(napcat["_overview_error"]), "重启程序后重试")
+        if engine_status.get("_overview_error"):
+            qq = ("error", str(engine_status["_overview_error"]), "重启程序后重试")
         elif not online:
-            qq = ("off", "QQ 未登录", "去扫码登录 QQ")
+            qq = ("off", "QQ 未登录", "打开 QQ 并登录")
         elif not groups:
             qq = ("needs_setup", "还没选监控群", "去设置里选群")
         else:
@@ -2440,7 +2434,7 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
         sources = {}
         for key, label, (state, detail, action) in (
             ("qq", "QQ 群", qq),
-            ("napcat", "QQ 引擎", (napcat_state, napcat_detail, napcat_action)),
+            ("engine", "QQ 引擎", (engine_phase_state, engine_phase_detail, engine_phase_action)),
             ("wechat", "微信", wechat_state),
             ("dingtalk", "钉钉", dingtalk_state),
             ("chaoxing", "学习通", chaoxing_state),
@@ -2468,7 +2462,7 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
             firewall = {"state": "needs_setup", "detail": "本机防火墙还没放行这个端口", "action": "一键放行"}
         return {
             "qq": sources.get("qq") or {},
-            "napcat": sources.get("napcat") or {},
+            "engine": sources.get("engine") or {},
             "tailscale": sources.get("funnel") or {},
             "firewall": firewall,
             "push": sources.get("push") or {},
@@ -2479,7 +2473,7 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
         done: list[str] = []
         skipped: list[str] = []
         step = "done"
-        # 「跳过这一步」只对 skippable 的步骤生效：qq/napcat/firewall 是硬前置，
+        # 「跳过这一步」只对 skippable 的步骤生效：qq/engine/firewall 是硬前置，
         # 手改地址塞进来也不认，免得向导被糊过去。
         skip = skip or set()
         for key in ONBOARDING_ORDER:
@@ -2560,7 +2554,7 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
             _onboarding_set("blocked", action, message)
             return 200, {"ok": True, "state": "blocked", "blocked": True, "action": action, "message": message}
         running_messages = {
-            "install_napcat": "正在下载并安装 QQ 引擎",
+            "install_engine": "正在安装 QQ 引擎",
             "install_tailscale": "正在下载/安装 Tailscale",
             "open_funnel": "正在开通公网入口",
             "allow_firewall": "已把放行请求交给托盘",
@@ -2577,9 +2571,9 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
                 "deduped": True,
                 "message": str(existing.get("message") or running_messages[action]),
             }
-        if action == "install_napcat":
-            threading.Thread(target=_run_onboarding_napcat, args=(settings,), name="onboarding-napcat", daemon=True).start()
-            return 200, {"ok": True, "state": "running", "action": action, "message": "正在下载并安装 QQ 引擎，进度显示在页面上"}
+        if action == "install_engine":
+            threading.Thread(target=_run_onboarding_engine, args=(settings,), name="onboarding-engine", daemon=True).start()
+            return 200, {"ok": True, "state": "running", "action": action, "message": "正在安装 QQ 引擎，进度显示在页面上"}
         if action in {"install_tailscale", "open_funnel"}:
             started = _funnel_setup(settings.web_port).start()
             _onboarding_set("running", action, str(started.get("message") or "已开始下载/安装 Tailscale"))
@@ -2647,17 +2641,17 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
 
     def _setup_status_payload(self) -> dict[str, Any]:
         settings = self.server.settings  # type: ignore[attr-defined]
-        qq = self._napcat_status_payload()
+        qq = self._engine_status_payload()
         qq_online = bool(qq.get("online"))
-        qq_running = bool(qq.get("napcat_running"))
-        qq_installed = bool(qq.get("napcat_installed"))
+        qq_running = bool(qq.get("running"))
+        qq_installed = bool(qq.get("installed"))
         # 「引擎在跑」和「已登录」是两件事：混成一个 configured 会让顶部说在运行、
         # 平台卡又说没配置，用户不知道该扫码还是该装引擎。拆成两个状态字段。
         if qq_running:
             engine_state = "running"
         elif qq_installed:
             engine_state = "installed_not_running"
-        elif napcat_admin is None:
+        elif snowluma_admin is None:
             engine_state = "engine_missing"
         else:
             engine_state = "not_installed"
@@ -3069,15 +3063,15 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
         self._redirect_home()
         return
 
-    # GET /api/napcat/status
-    def _route_get_api_napcat_status(self, path: str) -> None:  # noqa: N802 - 路由处理
-        self._json(200, self._napcat_status_payload())
+    # GET /api/engine/status
+    def _route_get_api_engine_status(self, path: str) -> None:  # noqa: N802 - 路由处理
+        self._json(200, self._engine_status_payload())
         return
 
     # GET /api/selfcheck
     def _route_get_api_selfcheck(self, path: str) -> None:  # noqa: N802 - 路由处理
         global _SELFCHECK_RUNNING, _SELFCHECK_DONE, _SELFCHECK_REPORT
-        # 页面首次加载会并发打两次（健康面板 + 星标提示）。每次自检都要探 NapCat 端口、
+        # 页面首次加载会并发打两次（健康面板 + 星标提示）。每次自检都要探引擎端口、
         # 微信目录、Tailscale 子进程、网卡清单，跑两遍等于把首屏等待翻倍；这里做单飞：
         # 第二次请求等正在跑的那次算完、直接复用结果，不再另起一遍。
         with _SELFCHECK_LOCK:
@@ -3118,12 +3112,12 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
         return
 
     def _compute_selfcheck_report(self) -> dict[str, Any]:
-        # 8 项里 7 项是各自独立的外部探测（NapCat 端口、微信目录、Tailscale 子进程、
+        # 8 项里 7 项是各自独立的外部探测（引擎端口、微信目录、Tailscale 子进程、
         # 托管进程），串行相加就是十几二十秒，首屏等待全卡在这一段。改成并发跑：
         # 只影响耗时，行的条数、顺序、字段结构一个字都不变。每项还背着真实探测，不读缓存顶替。
         probes = {
-            "doctor": self._napcat_doctor_payload,
-            "napcat": self._napcat_status_payload,
+            "doctor": self._engine_doctor_payload,
+            "engine": self._engine_status_payload,
             "hosting": self._hosting_status_payload,
             "sync": self._sync_info_response,
             "dingtalk": self._dingtalk_status_payload,
@@ -3147,17 +3141,17 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
                     timed_out.append(key)
 
             doctor = results.get("doctor") or {}
-            napcat = results.get("napcat") or {}
+            engine_status = results.get("engine") or {}
             hosting_status = results.get("hosting") or {}
             sync_code, sync_status = results.get("sync") or (0, {})
             dingtalk = results.get("dingtalk") or {}
             wechat = results.get("wechat") or {}
             chaoxing = results.get("chaoxing") or {}
-            # 每个通道的 status payload 都要探一次外部状态（NapCat 端口、微信目录、Tailscale
+            # 每个通道的 status payload 都要探一次外部状态（引擎端口、微信目录、Tailscale
             # 子进程），一次请求里算两遍会让自检多等十几秒，所以先算一次再传给总览复用。
             # 空值也要放进去：库里有这个键 = 这次已经探过了（哪怕没取到），总览不许再探。
             self._precomputed_status = {
-                "napcat": napcat, "dingtalk": dingtalk, "wechat": wechat, "chaoxing": chaoxing,
+                "engine": engine_status, "dingtalk": dingtalk, "wechat": wechat, "chaoxing": chaoxing,
                 # doctor 也带上：总览若要用自检里的断点结论，别再跑一遍探针。
                 "doctor": doctor,
             }
@@ -3178,7 +3172,7 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
             self.server.settings,  # type: ignore[attr-defined]
             overview=overview_sources,
             doctor=doctor,
-            napcat=napcat,
+            engine=engine_status,
             hosting=hosting_status,
             dingtalk=dingtalk,
             wechat=wechat,
@@ -3196,7 +3190,7 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
     def _mark_selfcheck_timeouts(self, report: dict[str, Any], timed_out: list[str]) -> None:
         """超时的探测只把自己那一行降成 warn，其余行照常给结果。
 
-        一行可能由两个探测共同决定（QQ 登录 = doctor + napcat），两个都超时才动这一行。
+        一行可能由两个探测共同决定（QQ 登录 = doctor + engine），两个都超时才动这一行。
         """
         rows = {_SELFCHECK_PROBE_ROWS[key] for key in timed_out if key in _SELFCHECK_PROBE_ROWS}
         for row_key in list(rows):
@@ -3216,9 +3210,9 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
                 row["value"] = "正在检测"
                 row["hint"] = hint
 
-    # GET /api/napcat/doctor
-    def _route_get_api_napcat_doctor(self, path: str) -> None:  # noqa: N802 - 路由处理
-        self._json(200, self._napcat_doctor_payload())
+    # GET /api/engine/doctor
+    def _route_get_api_engine_doctor(self, path: str) -> None:  # noqa: N802 - 路由处理
+        self._json(200, self._engine_doctor_payload())
         return
 
     # GET /api/groups/suggest
@@ -3226,49 +3220,34 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
         if group_suggest is None:
             self._json(200, {"ok": False, "source": "heuristic", "groups": [], "counts": {}, "error": "群组建议模块不可用"}); return
         try:
-            raw = self._napcat("get_group_list")
+            raw = self._engine_call("get_group_list")
             self._remember_group_names(raw)
             groups = raw.get("data", []) if raw.get("ok") else []
             if not raw.get("ok"):
-                self._json(200, {"ok": False, "source": "heuristic", "groups": [], "counts": {}, "error": raw.get("error", "NapCat error")}); return
+                self._json(200, {"ok": False, "source": "heuristic", "groups": [], "counts": {}, "error": raw.get("error", "引擎接口没应答")}); return
             self._json(200, group_suggest.suggest(self.server.settings, groups))  # type: ignore[attr-defined]
         except Exception as error:  # noqa: BLE001
             self._json(200, {"ok": False, "source": "heuristic", "groups": [], "counts": {}, "error": str(error)})
         return
 
-    # GET /api/napcat/groups
-    def _route_get_api_napcat_groups(self, path: str) -> None:  # noqa: N802 - 路由处理
-        result = self._napcat("get_group_list")
+    # GET /api/engine/groups
+    def _route_get_api_engine_groups(self, path: str) -> None:  # noqa: N802 - 路由处理
+        result = self._engine_call("get_group_list")
         self._remember_group_names(result)
         if not result.get("ok"):
-            self._json(200, {"ok": False, "groups": [], "error": result.get("error", "NapCat error")})
-        else:
-            self._json(200, {"ok": True, "groups": [{"group_id": str(g.get("group_id", "")), "name": str(g.get("group_name", "")), "member_count": g.get("member_count", 0), "selected": str(g.get("group_id", "")) in self.server.settings.group_whitelist} for g in result["data"]]})
-        return
-
-    # GET /api/napcat/qrcode
-    def _route_get_api_napcat_qrcode(self, path: str) -> None:  # noqa: N802 - 路由处理
-        raw = None
-        qr_error = ""
-        if napcat_admin is not None:
-            try:
-                raw = napcat_admin.qrcode_bytes(self.server.settings)  # type: ignore[attr-defined]
-            except Exception as error:  # noqa: BLE001
-                # 「读不出来」和「还没生成」是两件事：以前都回 QR code not found，
-                # 用户就一直等一张永远不出现的码。异常原因必须带回响应。
-                qr_error = "%s: %s" % (type(error).__name__, error)
-                LOGGER.warning("读取二维码失败：%s", qr_error)
-                raw = None
-        if not raw:
-            qr = Path(self.server.settings.napcat_qr_path)  # type: ignore[attr-defined]
-            raw = qr.read_bytes() if qr.is_file() else None
-        if not raw:
-            if qr_error:
-                self._json(404, {"ok": False, "error": "二维码读取失败：" + qr_error})
-            else:
-                self._json(404, {"ok": False, "error": "QR code not found"})
+            self._json(200, {"ok": False, "groups": [], "error": result.get("error", "引擎接口没应答")})
             return
-        self._png(raw)
+        whitelist = self.server.settings.group_whitelist  # type: ignore[attr-defined]
+        groups = [
+            {
+                "group_id": str(group.get("group_id", "")),
+                "name": str(group.get("group_name", "")),
+                "member_count": group.get("member_count", 0),
+                "selected": str(group.get("group_id", "")) in whitelist,
+            }
+            for group in result.get("data") or []
+        ]
+        self._json(200, {"ok": True, "groups": groups})
         return
 
     # GET /api/sync/info
@@ -3393,7 +3372,7 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
         except ValueError as error:
             self._json(400, {"ok": False, "floor_ts": None, "total_seen": 0, "error": str(error)}); return
         except Exception as error:  # noqa: BLE001
-            LOGGER.exception("探测 NapCat 缓存底线失败")
+            LOGGER.exception("探测引擎历史消息底线失败")
             self._json(200, {"ok": False, "floor_ts": None, "total_seen": 0, "pages": 0, "partial": False, "note": "", "error": str(error) or "探测失败"}); return
         self._json(200, result)
         return
@@ -3648,7 +3627,7 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
     # GET /api/config/audit
     def _route_get_api_config_audit(self, path: str) -> None:  # noqa: N802 - 路由处理
         settings = self.server.settings  # type: ignore[attr-defined]
-        # ponytail: 审计只报**已经生效**的值，探测归各自的读路径（微信定位有 45 秒缓存、NapCat
+        # ponytail: 审计只报**已经生效**的值，探测归各自的读路径（微信定位有 45 秒缓存、引擎
         # 状态由面板轮询维护），这里绝不重复探测——否则设置页每刷一次就多起一次 PowerShell。
         # 微信那项只读缓存（cache_empty=False + 空 producer，不写也不探测）：缓存冷了就先不报，
         # 等状态栏那次轮询把它填上，下次审计自然就有值。
@@ -3657,7 +3636,7 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
         )
         snapshot = {
             "wechat_storage": str(located) if located else "",
-            "napcat_api_url": str(getattr(settings, "napcat_api_url", "") or ""),
+            "snowluma_api_url": str(getattr(settings, "snowluma_api_url", "") or ""),
         }
         self._json(200, {"ok": True, "items": audit_config(settings, snapshot)})
         return
@@ -4703,55 +4682,47 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
             self._json(400, result)
         return
 
-    # POST /api/napcat/install
-    def _route_post_api_napcat_install(self, path: str) -> None:  # noqa: N802 - 路由处理
-        if napcat_admin is None:
-            self._json(200, {"ok": False, "installed": False, "already_installed": False, "root": None, "version": None, "bytes": 0, "error": "一键接入模块不可用"}); return
-        try:
-            length = int(self.headers.get("Content-Length") or 0)
-        except (TypeError, ValueError):
-            length = -1
-        accept_sha = ""
+    # POST /api/engine/install
+    def _route_post_api_engine_install(self, path: str) -> None:  # noqa: N802 - 路由处理
+        if snowluma_admin is None:
+            self._json(200, {"ok": False, "error": "引擎管理模块不可用"})
+            return
+        length = int(self.headers.get("Content-Length") or 0)
         if length > MAX_BODY_BYTES:
-            self._reject_oversized_body(length); return
+            self._reject_oversized_body(length)
+            return
         if length > 0:
             try:
-                payload = self._json_body()
-            except ValueError as error:
-                self._json(400, {"ok": False, "error": str(error)}); return
-            if isinstance(payload, dict):
-                accept_sha = str(payload.get("accept_sha256") or "")
-        # 安装可能要几分钟：POST 仍然同步返回最终结果（前端改异步前保持兼容），
-        # 但期间把进度写进 job 快照，前端可以并行轮询 /api/napcat/install/status 显示百分比。
+                self.rfile.read(length)
+            except OSError:
+                pass
         with _JOB_LOCK:
-            _JOB_STATE["napcat_install"].update(
-                running=True, stage="download", done=0, total=0, note="正在准备安装", result=None, detail={},
+            _JOB_STATE["engine_install"].update(
+                running=True, stage="extract", done=0, total=0, note="正在安装引擎", result=None, detail={},
             )
-        result: dict[str, Any] = {"ok": False, "installed": False, "already_installed": False, "root": None, "version": None, "bytes": 0, "error": "安装未完成"}
+        result: dict[str, Any] = {"ok": False, "error": "安装未完成"}
         try:
-            result = napcat_admin.install(  # type: ignore[attr-defined]
+            result = snowluma_admin.install(  # type: ignore[attr-defined]
                 self.server.settings,
-                accept_sha256=accept_sha,
-                on_progress=lambda fields: _job_progress_detail("napcat_install", **fields),
+                on_progress=lambda fields: _job_progress_detail("engine_install", **fields),
             )
         except Exception as error:  # noqa: BLE001
-            result = {"ok": False, "installed": False, "already_installed": False, "root": None, "version": None, "bytes": 0, "error": str(error)}
+            result = {"ok": False, "error": str(error)}
         finally:
             with _JOB_LOCK:
-                state = _JOB_STATE["napcat_install"]
+                state = _JOB_STATE["engine_install"]
                 stage = "complete" if result.get("ok") else "error"
                 state.update(running=False, stage=stage, result=result, note=_install_note(stage, state.get("detail") or {}))
                 if not result.get("ok") and result.get("error"):
                     state["note"] = str(result.get("error"))[:200]
-        _clear_napcat_live_cache()
+        _clear_engine_live_cache()
         self._json(200, result)
         return
 
-    # GET /api/napcat/install/status
-    def _route_get_api_napcat_install_status(self, path: str) -> None:  # noqa: N802 - 路由处理
-        snapshot = _job_snapshot("napcat_install")
+    # GET /api/engine/install/status
+    def _route_get_api_engine_install_status(self, path: str) -> None:  # noqa: N802 - 路由处理
+        snapshot = _job_snapshot("engine_install")
         detail = snapshot.pop("detail", {}) or {}
-        # 缺的字段给 null，不编数字：前端据此显示「已下载 12.3 MB」或只显示转圈。
         self._json(200, {
             "ok": True,
             **snapshot,
@@ -4762,155 +4733,108 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
         })
         return
 
-    # POST /api/napcat/launch
-    def _route_post_api_napcat_launch(self, path: str) -> None:  # noqa: N802 - 路由处理
-        length = int(self.headers.get("Content-Length") or 0)
-        if length > MAX_BODY_BYTES:
-            self._reject_oversized_body(length); return
-        if length <= 0:
-            self._json(400, {"ok": False, "error": "bad body"}); return
-        try:
-            payload = json.loads(self.rfile.read(length).decode("utf-8"))
-            uin = str(payload.get("uin") or "").strip() or None
-        except (ValueError, TypeError, AttributeError):
-            self._json(400, {"ok": False, "error": "bad json"}); return
-        if napcat_admin is None:
-            self._json(200, {"ok": False, "already_running": False, "pid": None, "command": [], "profile_dir": "", "boot": None, "error": "一键接入模块不可用"}); return
-        try:
-            result = napcat_admin.launch(self.server.settings, uin=uin)  # type: ignore[attr-defined]
-        except Exception as error:  # noqa: BLE001
-            LOGGER.warning("启动 NapCat 失败：%s", error)
-            result = {"ok": False, "already_running": False, "pid": None, "command": [], "profile_dir": "", "boot": None, "error": str(error)}
-        _clear_napcat_live_cache()
-        self._json(200, result)
-        return
-
-    # POST /api/napcat/connect
-    def _route_post_api_napcat_connect(self, path: str) -> None:  # noqa: N802 - 路由处理
-        """「帮我连上它」：读 NapCat 自己的 OneBot 配置 → 探测 → 写回我们自己的设置。
-
-        只读对方的配置，绝不改；写回的是 ``NOTICEHUB_NAPCAT_API_URL``，下次启动直接用。
-        整段探测 3 秒内结束，接口不会把页面挂住。
-        """
-        length = int(self.headers.get("Content-Length") or 0)
-        if length > MAX_BODY_BYTES:
-            self._reject_oversized_body(length); return
-        if length > 0:
-            try:
-                self.rfile.read(length)
-            except OSError:  # noqa: BLE001 - 请求体只是占位，读不动也不影响
-                pass
-        settings = self.server.settings  # type: ignore[attr-defined]
-        if napcat_admin is None:
-            self._json(200, {"ok": False, "api_url": "", "tried": [], "error": "一键接入模块不可用"}); return
-        try:
-            found = napcat_admin.discover_api_url(settings)
-        except Exception as error:  # noqa: BLE001 - 探测失败不能把接口打成 500
-            LOGGER.warning("自动连接 OneBot 失败：%s", error)
-            found = {"ok": False, "api_url": "", "tried": [], "error": str(error)}
-        if not found.get("ok"):
-            result = dict(found)
-            result["stage"] = "running_no_api"
-            result["webui_url"] = napcat_admin.webui_url(settings)
-            self._json(200, result); return
-        url = str(found["api_url"])
-        env_path = Path(settings.env_file or Path.cwd() / ".env")
-        written = update_env_file(env_path, {"NOTICEHUB_NAPCAT_API_URL": url})
-        settings.napcat_api_url = url
-        # 与 settings_api 保持同一口径：进程内的 os.environ 也同步，免得两边打架。
-        os.environ["NOTICEHUB_NAPCAT_API_URL"] = url
-        _clear_napcat_live_cache()
-        persist_error = "" if written.get("ok") else str(written.get("error") or ".env 没写成")
-        warning = ""
-        if persist_error:
-            # 写得进去才算「下次启动直接用」。写不进去必须让用户知道：重启就回到旧地址。
-            # ok 仍为 true（这次确实连上了），但把这句话带到响应里让前端显示出来——
-            # 只说「已连上」的话，用户重启后回到旧地址，会以为程序坏了。
-            LOGGER.warning("已连上 %s，但写不回 .env（%s）：重启后会回到旧地址", url, persist_error)
-            warning = "已连上，但没存进 .env（%s），重启程序后会回到旧地址" % persist_error
-        self._json(200, {
-            "ok": True,
-            "api_url": url,
-            "tried": found.get("tried") or [],
-            "persisted": bool(written.get("ok")),
-            "persist_error": persist_error,
-            "warning": warning,
-            "status": self._napcat_status_payload(),
-        })
-        return
-
-    # POST /api/napcat/restart
-    def _route_post_api_napcat_restart(self, path: str) -> None:  # noqa: N802 - 路由处理
-        length = int(self.headers.get("Content-Length") or 0)
-        if length > MAX_BODY_BYTES:
-            self._reject_oversized_body(length); return
-        if length <= 0:
-            self._json(400, {"ok": False, "error": "bad body"}); return
-        try:
-            payload = json.loads(self.rfile.read(length).decode("utf-8"))
-            uin = str(payload.get("uin") or "").strip() or None
-        except (ValueError, TypeError, AttributeError):
-            self._json(400, {"ok": False, "error": "bad json"}); return
-        if napcat_admin is None:
-            self._json(200, {"ok": False, "stopped": [], "already_stopped": False, "pid": None, "api_up": False, "waiting_for_login": False, "error": "一键接入模块不可用"}); return
-        try:
-            result = napcat_admin.restart(self.server.settings, uin=uin)  # type: ignore[attr-defined]
-        except Exception as error:  # noqa: BLE001
-            LOGGER.warning("重启 NapCat 失败：%s", error)
-            result = {"ok": False, "stopped": [], "already_stopped": False, "pid": None, "api_up": False, "waiting_for_login": False, "error": str(error)}
-        _clear_napcat_live_cache()
-        self._json(200, result)
-        return
-
-    # POST /api/napcat/autosetup
-    def _route_post_api_napcat_autosetup(self, path: str) -> None:  # noqa: N802 - 路由处理
-        if napcat_admin is None:
-            self._json(200, {"ok": False, "steps": [], "qrcode_path": None, "uin": None, "applied_via": None, "restart_required": False, "stage": "not_installed", "error": "一键接入模块不可用"})
+    # POST /api/engine/launch
+    def _route_post_api_engine_launch(self, path: str) -> None:  # noqa: N802 - 路由处理
+        if snowluma_admin is None:
+            self._json(200, {"ok": False, "error": "引擎管理模块不可用"})
             return
-        # 「一键接入」现在可能在里面对 NapCat 下载安装（几分钟）：进度写进 job 快照，
-        # 前端并行轮询 /api/napcat/install/status 就能看到已下载 MB 与解压条目数。
-        with _JOB_LOCK:
-            _JOB_STATE["napcat_install"].update(
-                running=True, stage="download", done=0, total=0, note="一键接入：正在检查并安装 NapCat", result=None, detail={},
-            )
-        # 用户在「确认安装」里确认过指纹时会把 accept_sha256 带回来：透传给 install() 校验，
-        # 这样「一键接入」也能走完首次安装，而不是永远停在等确认。
-        accept_sha = ""
-        try:
-            length = int(self.headers.get("Content-Length") or 0)
-        except (TypeError, ValueError):
-            length = -1
+        length = int(self.headers.get("Content-Length") or 0)
         if length > MAX_BODY_BYTES:
             self._reject_oversized_body(length)
             return
         if length > 0:
             try:
-                payload = self._json_body()
-            except ValueError as error:
-                self._json(400, {"ok": False, "error": str(error)})
-                return
-            if isinstance(payload, dict):
-                accept_sha = str(payload.get("accept_sha256") or "").strip().lower()[:64]
-        result: dict[str, Any] = {}
+                self.rfile.read(length)
+            except OSError:
+                pass
         try:
-            result = napcat_admin.auto_setup(  # type: ignore[attr-defined]
-                self.server.settings,
-                on_progress=lambda fields: _job_progress_detail("napcat_install", **fields),
-                accept_sha256=accept_sha,
-            )
+            result = snowluma_admin.launch(self.server.settings)  # type: ignore[attr-defined]
         except Exception as error:  # noqa: BLE001
-            LOGGER.warning("一键接入失败：%s", error)
-            result = {"ok": False, "steps": [], "qrcode_path": None, "uin": None, "applied_via": None,
-                      "restart_required": False, "stage": "launch_failed",
-                      "error": "一键接入失败：%s" % (_redact_secrets(str(error) or error.__class__.__name__)[:240])}
-        finally:
-            with _JOB_LOCK:
-                state = _JOB_STATE["napcat_install"]
-                stage = "complete" if result.get("ok") else "error"
-                state.update(running=False, stage=stage, result=result, note=_install_note(stage, state.get("detail") or {}))
-                if not result.get("ok") and result.get("error"):
-                    state["note"] = str(result.get("error"))[:200]
-        _clear_napcat_live_cache()
+            LOGGER.warning("启动引擎失败：%s", error)
+            result = {"ok": False, "error": str(error)}
+        _clear_engine_live_cache()
+        self._json(200, result)
+        return
+
+    # POST /api/engine/restart
+    def _route_post_api_engine_restart(self, path: str) -> None:  # noqa: N802 - 路由处理
+        if snowluma_admin is None:
+            self._json(200, {"ok": False, "error": "引擎管理模块不可用"})
+            return
+        length = int(self.headers.get("Content-Length") or 0)
+        if length > MAX_BODY_BYTES:
+            self._reject_oversized_body(length)
+            return
+        if length > 0:
+            try:
+                self.rfile.read(length)
+            except OSError:
+                pass
+        try:
+            result = snowluma_admin.restart(self.server.settings)  # type: ignore[attr-defined]
+        except Exception as error:  # noqa: BLE001
+            LOGGER.warning("重启引擎失败：%s", error)
+            result = {"ok": False, "error": str(error)}
+        _clear_engine_live_cache()
+        self._json(200, result)
+        return
+
+    # POST /api/engine/stop
+    def _route_post_api_engine_stop(self, path: str) -> None:  # noqa: N802 - 路由处理
+        if snowluma_admin is None:
+            self._json(200, {"ok": False, "error": "引擎管理模块不可用"})
+            return
+        length = int(self.headers.get("Content-Length") or 0)
+        if length > MAX_BODY_BYTES:
+            self._reject_oversized_body(length)
+            return
+        if length > 0:
+            try:
+                self.rfile.read(length)
+            except OSError:
+                pass
+        try:
+            result = snowluma_admin.stop(self.server.settings)  # type: ignore[attr-defined]
+        except Exception as error:  # noqa: BLE001
+            LOGGER.warning("停止引擎失败：%s", error)
+            result = {"ok": False, "error": str(error)}
+        _clear_engine_live_cache()
+        self._json(200, result)
+        return
+
+    # POST /api/engine/open-qq
+    def _route_post_api_engine_open_qq(self, path: str) -> None:  # noqa: N802 - 路由处理
+        if snowluma_admin is None:
+            self._json(200, {"ok": False, "error": "引擎管理模块不可用"})
+            return
+        length = int(self.headers.get("Content-Length") or 0)
+        if length > MAX_BODY_BYTES:
+            self._reject_oversized_body(length)
+            return
+        if length > 0:
+            try:
+                self.rfile.read(length)
+            except OSError:
+                pass
+        try:
+            result = snowluma_admin.launch_qq(self.server.settings)  # type: ignore[attr-defined]
+        except Exception as error:  # noqa: BLE001
+            LOGGER.warning("打开 QQ 失败：%s", error)
+            result = {"ok": False, "error": str(error)}
+        if result.get("ok"):
+            from . import qq_client
+
+            for _ in range(12):
+                time.sleep(0.25)
+                if qq_client.named_pids("QQ.exe"):
+                    break
+            else:
+                result = {
+                    "ok": False,
+                    "pid": result.get("pid"),
+                    "error": "QQ 启动后没有出现在进程列表里；请手动打开 QQ，群务台会自动接入。",
+                }
+        _clear_engine_live_cache()
         self._json(200, result)
         return
 
@@ -4973,6 +4897,9 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
                 self._abort_unfinished_idempotent_post()
             return
         if not self._authorized():
+            # 拒绝请求也要把请求体读干净：直接关连接会让客户端收到 RST，
+            # urllib 看到的是「连接被重置」而不是 401。
+            self._drain_request_body()
             self._json(401, {"ok": False, "error": "invalid token"})
             return
         if not self._prepare_idempotent_post(path):
@@ -5189,7 +5116,7 @@ class TaskWebServer:
             "last_attempt_at": str(state.get("last_attempt_at") or ""),
             "last_success_at": str(state.get("last_success_at") or ""),
             "group_count": max(0, int(state.get("group_count") or 0)),
-            "last_error": str(state.get("last_error") or ""),
+            "last_error": _friendly_engine_error(state.get("last_error") or ""),
             "is_fetching": bool(state.get("is_fetching")),
             "next_run_at": str(state.get("next_run_at") or ""),
         }
@@ -5209,9 +5136,9 @@ class TaskWebServer:
         groups: list[dict[str, Any]] = []
         error_text = ""
         try:
-            rows = _request_napcat_action(self.settings, "get_group_list")
+            rows = _engine_action(self.settings, "get_group_list")
             if not isinstance(rows, list):
-                raise ValueError("NapCat 群列表响应不是数组")
+                raise ValueError("引擎群列表响应不是数组")
             groups = [dict(row) for row in rows if isinstance(row, dict) and str(row.get("group_id") or "").strip()]
             names = {
                 str(row["group_id"]).strip(): str(row.get("group_name") or "").strip()

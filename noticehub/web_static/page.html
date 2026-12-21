@@ -367,6 +367,12 @@ body[data-tab]:not([data-tab=tasks]) .summary{display:none}
 /* 快捷操作（bento 里第三块、没有固定 span）拉满整行：它是一排按钮，
    只占半宽会把六个动作挤成两行，看着像没做完。 */
 .bento>#rail-actions{grid-column:1/-1}
+.bento{align-items:start}
+#rail-actions-note:empty{display:none}
+#rail-summary>summary,.rail-more>summary{cursor:pointer}
+#rail-summary>summary{color:var(--dim);font-size:var(--fs-3);font-weight:600}
+#rail-summary[open]>summary,.rail-more[open]>summary{margin-bottom:var(--space-3)}
+.rail-more>summary{width:max-content;max-width:100%}
 body[data-tab]:not([data-tab=tasks]) .bento{display:none}
 .rail-panel,.pinned-panel,.bento .surface{
   margin:0;padding:var(--space-4);
@@ -618,7 +624,7 @@ details.section[open]>summary::after{transform:rotate(90deg)}
   background:var(--paper-raise);color:var(--ink);font-size:var(--fs-3);
   transition:border-color 200ms var(--ease-in),box-shadow 200ms var(--ease-in);
 }
-.field>input,.field>select{width:auto;min-width:180px;flex:0 1 300px}
+.field>input,.field>select{width:auto;min-width:min(180px,100%);flex:0 1 300px}
 /* 开关不按输入框定宽：胶囊固定 42×24，靠右。 */
 .field>input[type=checkbox]{width:42px;min-width:42px;max-width:42px;flex:none;margin-left:auto}
 .field>textarea{width:100%;min-height:72px;flex:1 1 100%;resize:vertical}
@@ -637,13 +643,14 @@ details.section[open]>summary::after{transform:rotate(90deg)}
 .kv{display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-3);padding:var(--space-2) 0;border-bottom:1px dashed var(--line);font-size:var(--fs-3)}
 .kv span:first-child{color:var(--dim)}
 .kv span:last-child{color:var(--text);text-align:right}
-.preference-list{display:grid;gap:0;margin:var(--space-3) 0 0;padding:0;border:1px solid var(--line);border-radius:var(--r-2);background:var(--paper);min-width:0;min-inline-size:0;max-width:100%}
+.preference-list{display:grid;grid-template-columns:minmax(0,1fr);gap:0;margin:var(--space-3) 0 0;padding:0;border:1px solid var(--line);border-radius:var(--r-2);background:var(--paper);min-width:0;min-inline-size:0;max-width:100%}
 .preference-list>*{min-width:0;max-width:100%}
 .preference-list legend{padding:0 var(--space-2);color:var(--faint);font-size:var(--fs-2);letter-spacing:.1em}
 .preference{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-3);min-height:44px;margin:0;padding:var(--space-2) var(--space-3);border:0;border-bottom:1px dashed var(--line);border-radius:0;background:transparent;cursor:pointer}
 .preference:last-child{border-bottom:0}
 .preference:hover{background:var(--teal-soft)}
 .preference input{flex:none;margin-left:auto}
+#push-settings .preference input:not([type=checkbox]){max-inline-size:100%;min-inline-size:0}
 .preference span{min-width:0}
 .preference strong{display:block;font-size:var(--fs-3);font-weight:600}
 .preference small{display:block;margin-top:var(--space-1);color:var(--dim);font-size:var(--fs-3);line-height:1.55}
@@ -757,7 +764,9 @@ input[type=checkbox]:disabled{opacity:.42;cursor:not-allowed}
 /* ── 11. 收件箱 / 回溯 ───────────────────────────────────────────── */
 #tab-inbox{display:grid;gap:var(--space-4)}
 .history-note{color:var(--dim);font-size:var(--fs-3)}
-.history-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:var(--space-4);margin-top:var(--space-3)}
+.history-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:var(--space-4);margin-top:var(--space-3)}
+.inbox-history:not([hidden]){margin:0 0 var(--space-4);padding:var(--space-3);border:1px solid var(--line);border-radius:var(--r-2)}
+#inbox-history-jump{margin-bottom:var(--space-3)}
 .history-controls{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin-bottom:var(--space-2)}
 .history-controls label{display:inline-flex;align-items:center;gap:var(--space-2);color:var(--dim);font-size:var(--fs-2)}
 /* 设置页群选择区按内容自然增高，整页只保留一条垂直滚动轴；
@@ -827,6 +836,8 @@ input[type=checkbox]:disabled{opacity:.42;cursor:not-allowed}
 .inbox-counts button[aria-pressed=true],.inbox-kinds button[aria-pressed=true],.feed-width button[aria-pressed=true]{background:var(--teal);border-color:var(--teal);color:var(--on-accent);font-weight:600}
 .inbox-filter,.inbox-filter-tools{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin-bottom:var(--space-4)}
 .inbox-filter label{display:flex;align-items:center;gap:var(--space-2);color:var(--faint);font-size:var(--fs-2)}
+.inbox-filter .search{min-width:0;max-width:100%}
+.inbox-filter .search input{flex:1 1 160px;min-width:0}
 .inbox-items{display:flex;flex-direction:column;gap:var(--space-2);margin:0;padding:0;list-style:none}
 /* 收件箱一条：左边标题+元信息，动作按钮靠右（原型 .inbox-row） */
 .inbox-item,.inbox-item.surface{
@@ -868,12 +879,12 @@ html[data-feed-width=narrow]{--feed-measure:52ch}
 html[data-feed-width=wide]{--feed-measure:94ch}
 html[data-feed-width=full]{--feed-measure:none}
 .notice-feed{display:block;max-width:var(--feed-measure);margin:0 auto;padding:0;border:0;list-style:none}
-.notice-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);max-width:var(--feed-measure);margin:0 auto var(--space-4);padding-bottom:var(--space-3);border-bottom:1px solid var(--line)}
-/* 档位条已经在工具条里，别再居中留一份右外边距 */
+.notice-toolbar{display:grid;gap:var(--space-3);max-width:var(--feed-measure);margin:0 auto var(--space-4);padding-bottom:var(--space-3);border-bottom:1px solid var(--line)}
+.notice-filters{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);min-width:0}
 .notice-toolbar .feed-width{margin:0;max-width:none}
 .notice-search{flex:1 1 220px;min-width:150px;min-height:32px;padding:0 var(--space-3);border:1px solid var(--line-strong);border-radius:var(--r-2);background:var(--paper-raise);color:var(--ink);font-size:var(--fs-3)}
 .notice-search:focus{border-color:var(--teal);box-shadow:0 0 0 3px var(--teal-soft);outline:none}
-.notice-toolbar select{min-height:32px;max-width:210px;padding:0 var(--space-2);border:1px solid var(--line-strong);border-radius:var(--r-2);background:var(--paper-raise);color:var(--ink);font-size:var(--fs-3)}
+.notice-toolbar select{min-height:32px;max-width:min(210px,100%);padding:0 var(--space-2);border:1px solid var(--line-strong);border-radius:var(--r-2);background:var(--paper-raise);color:var(--ink);font-size:var(--fs-3)}
 .notice-inbox{min-width:0}
 .notice-day{margin:0 0 var(--space-4)}
 .notice-day h3{margin:0 0 var(--space-2);color:var(--faint);font-size:var(--fs-2);font-weight:600;letter-spacing:.05em}
@@ -943,7 +954,7 @@ html[data-feed-width=full]{--feed-measure:none}
 }
 .settings-subnav .grp{font-size:var(--fs-2);letter-spacing:.04em;color:var(--dim);padding-left:var(--space-3)}
 .settings-subnav nav{display:flex;flex-direction:column;gap:2px}
-.settings-subnav button{text-align:left;padding:calc(9px * var(--ui-scale)) var(--space-3);border:1px solid transparent;border-radius:var(--r-2);color:var(--dim);font-size:var(--fs-3);transition:background 200ms var(--ease-in),color 200ms var(--ease-in)}
+.settings-subnav button{text-align:left;padding:calc(5px * var(--ui-scale)) var(--space-3);border:1px solid transparent;border-radius:var(--r-2);color:var(--dim);font-size:var(--fs-3);transition:background 200ms var(--ease-in),color 200ms var(--ease-in)}
 .settings-subnav button:hover{background:var(--teal-soft);color:var(--ink)}
 html[data-theme=dark] .settings-subnav button:hover{background:var(--paper-sink)}
 .settings-subnav button.is-active{background:var(--paper-sink);color:var(--ink);font-weight:600}
@@ -958,30 +969,7 @@ html[data-theme=dark] .settings-subnav button:hover{background:var(--paper-sink)
 #tab-settings .settings-body>*{grid-column:2;margin:0 0 var(--space-4)}
 #tab-settings [data-setting-anchor]{grid-column:2;margin:0 0 var(--space-4)}
 #settings-search-empty{grid-column:2;order:999;margin:0}
-/* 面板顺序 = 左侧导航顺序（自上而下）。未列入的杂项面板（服务公告、首次配置）
-   落在 order:0，排在最前；「托管状态」摘要卡没有导航项，也固定在最顶。 */
-#tab-settings [data-setting-anchor]{order:0}
-#tab-settings [data-setting-anchor="qq"]{order:10}
-#tab-settings [data-setting-anchor="groups"]{order:20}
-#tab-settings [data-setting-anchor="dingtalk"]{order:30}
-#tab-settings [data-setting-anchor="wechat"]{order:40}
-#tab-settings [data-setting-anchor="chaoxing"]{order:50}
-#tab-settings [data-setting-anchor="push"]{order:60}
-#tab-settings [data-setting-anchor="calendar"]{order:70}
-#tab-settings [data-setting-anchor="mobile"]{order:80}
-#tab-settings [data-setting-anchor="hosting"]{order:90}
-#tab-settings [data-setting-anchor="rules"]{order:95}
-#tab-settings [data-setting-anchor="appearance"]{order:100}
-#tab-settings [data-setting-anchor="update"]{order:110}
-#tab-settings [data-setting-anchor="backup"]{order:120}
-#tab-settings [data-setting-anchor="runtime"]{order:130}
-#tab-settings [data-setting-anchor="insights"]{order:135}
-#tab-settings [data-setting-anchor="health"]{order:150}
-#tab-settings [data-setting-anchor="about"]{order:160}
-#tab-settings [data-setting-anchor="support"]{order:170}
-/* 设置卡按用途收成四组（接入与通道 / 提醒与订阅 / 系统与维护 / 关于）：
-   十九张卡平铺一列要滚很久，分组后默认只展开第一组。
-   容器只占右列；组里的卡片不再是网格条目，上面那串 order 对它们自然失效。 */
+/* 面板顺序由导航目录决定；组内只保留一层折叠，托管状态单独留在组上方。 */
 #tab-settings .settings-group{
   grid-column:2;margin:0 0 var(--space-4);
   border:1px solid var(--line);border-radius:var(--r-3);background:var(--paper-raise);overflow:visible;
@@ -1004,6 +992,8 @@ html[data-theme=dark] .settings-subnav button:hover{background:var(--paper-sink)
   margin-left:auto;font-family:var(--font-sans);font-weight:400;font-size:var(--fs-2);
   color:var(--faint);letter-spacing:0;
 }
+.settings-group-label{min-width:0}
+.settings-group-description{display:block;margin-top:2px;font:400 var(--fs-2)/1.45 var(--font-sans);letter-spacing:0;color:var(--dim)}
 #tab-settings .settings-group-body{padding:0 var(--space-4) var(--space-2)}
 #tab-settings .settings-group-body>[data-setting-anchor]{margin:0 0 var(--space-4)}
 #tab-settings .settings-group-body>[data-setting-anchor]:last-child{margin-bottom:var(--space-2)}
@@ -1037,12 +1027,14 @@ html[data-theme=dark] .settings-subnav button:hover{background:var(--paper-sink)
 /* 服务自检搬到设置页后，两列网格在 1116px 宽里更宽松；宽屏再给一格 */
 #tab-settings .health-list{grid-template-columns:1fr 1fr}
 /* 搜索命中过滤：面板被藏掉时连同它的导航项一起藏 */
-#tab-settings [data-setting-anchor][hidden]{display:none}
-.hosting-quick-card{background:var(--paper-raise);border:1px solid var(--line);border-radius:var(--r-3);padding:var(--space-4)}
-.hosting-quick-card .panel-heading{margin-bottom:var(--space-3)}
-.hosting-quick-card .section-title{margin:0;font-size:var(--fs-6)}
-.hosting-quick-card .local-badge{margin-left:auto}
-.hosting-quick-row{display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap}
+#tab-settings [data-setting-anchor][hidden],#tab-settings [data-setting-anchor].settings-filtered{display:none}
+#llm-result[data-state=error]{color:var(--bad)}
+#llm-result[data-state=success]{color:var(--teal-strong,var(--teal))}
+#llm-settings .settings-row-actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);padding-top:var(--space-2)}
+#llm-result{flex-basis:100%;margin:0;overflow-wrap:anywhere}
+.hosting-quick-card{background:var(--paper-raise);border:1px solid var(--line);border-radius:var(--r-3);padding:var(--space-2) var(--space-3)}
+#tab-settings .hosting-quick-card .section-title{margin:0;font-size:var(--fs-3)}
+.hosting-quick-row{display:flex;align-items:center;justify-content:space-between;gap:var(--space-1) var(--space-2);flex-wrap:wrap}
 .hosting-quick-row .btn{flex:none}
 #tab-settings .connect-panel,#tab-settings .subscription-panel{background:var(--paper-raise);border:1px solid var(--line);border-radius:var(--r-3);padding:var(--space-4)}
 
@@ -1374,11 +1366,12 @@ html[data-theme=dark] .notice-open:hover{background:var(--paper-sink)}
 .connect-actions{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-top:var(--space-3)}
 #qrbox{margin-top:var(--space-3);padding:var(--space-3);border:1px dashed var(--line-strong);border-radius:var(--r-2);background:var(--paper);font-size:var(--fs-2);color:var(--dim);text-align:center}
 #qrbox img{width:160px;height:160px;border-radius:var(--r-2)}
-.login-choice{margin-top:var(--space-3);padding:var(--space-2) var(--space-3);border:1px solid var(--line);border-radius:var(--r-2)}
+.login-choice{margin-top:var(--space-3);padding:var(--space-2) var(--space-3);border:1px solid var(--line);border-radius:var(--r-2);min-inline-size:0}
+.login-choice input:not([type=radio]){max-inline-size:100%}
 .login-choice legend{color:var(--faint);font-size:var(--fs-2)}
 .login-choice label{display:inline-flex;align-items:center;gap:var(--space-1);margin-right:var(--space-3);font-size:var(--fs-3)}
 .login-note{color:var(--faint);font-size:var(--fs-2)}
-/* 扫码登录前置条件：同号双端会卡在「等待确认」，这条必须在二维码上面，不能藏在说明末尾。 */
+/* 登录前置条件：同号双端会卡在「等待确认」，这条必须在登录说明上面，不能藏在末尾。 */
 .login-warn{margin:0 0 12px;padding:9px 12px;border-left:3px solid var(--warn);background:color-mix(in srgb,var(--warn) 12%,transparent);color:var(--ink);font-size:var(--fs-3);line-height:1.6}
 .login-warn strong{color:var(--warn)}
 .status-slot{position:relative;display:grid}
@@ -1499,6 +1492,7 @@ html[data-theme=dark] .notice-open:hover{background:var(--paper-sink)}
 /* 补丁号跟在版本号后面，字号小一档、颜色弱化；整段 nowrap，窄屏也不许拆开版本号和「修复 N」。 */
 .update-patch-no{font-size:var(--fs-2);color:var(--faint);white-space:nowrap}
 #update-current{white-space:nowrap}
+#tab-settings :is(.update-status,.connect-hint){overflow-wrap:anywhere}
 .search{display:flex;align-items:center;gap:var(--space-2)}
 .other-groups,.wx-key-steps,.wx-alias{color:var(--dim);font-size:var(--fs-3)}
 
@@ -1642,6 +1636,7 @@ html[data-theme=dark] .journey-step[data-state=current]{background:var(--paper-s
   .announce-panel-main{padding:var(--space-2) var(--space-3)}
   /* 窄屏 + 放大档：长按钮（公网入口、放行脚本）硬撑一行会顶出屏幕，折行比横滑好看。 */
   .btn{white-space:normal}
+  #tab-settings .field>:is(input:not([type=checkbox]),select,textarea){flex:1 1 100%;width:100%;min-width:0}
   /* 同一档位下服务自检的两列会把「标签 | 值」压成竖排，收成一列；默认档仍是两列。
      值放不下一行时整行折行，别把「附件解析」这种四字标签拆成两行。 */
   html:not([data-font-scale=default]) #tab-settings .health-list{grid-template-columns:minmax(0,1fr)}
@@ -1681,7 +1676,7 @@ html[data-theme=dark] .journey-step[data-state=current]{background:var(--paper-s
 :root:not([data-font-scale=default]) #pref-motion-enabled{width:calc(42px * var(--ui-scale));min-width:calc(42px * var(--ui-scale));max-width:calc(42px * var(--ui-scale));height:calc(24px * var(--ui-scale));min-height:calc(24px * var(--ui-scale));max-height:calc(24px * var(--ui-scale))}
 :root:not([data-font-scale=default]) .accent-swatch{width:calc(26px * var(--ui-scale));height:calc(26px * var(--ui-scale))}
 :root:not([data-font-scale=default]) .theme-option{grid-template-columns:calc(18px * var(--ui-scale)) minmax(0,1fr)}
-:root:not([data-font-scale=default]) .theme-choice-list{grid-template-columns:repeat(auto-fit,minmax(calc(150px * var(--ui-scale)),1fr))}
+:root:not([data-font-scale=default]) .theme-choice-list{grid-template-columns:repeat(auto-fit,minmax(min(100%,calc(150px * var(--ui-scale))),1fr))}
 /* 左栏 212px 也要跟着放大；但只在两列布局生效的宽度上，否则会盖掉 1100px 以下的单列
    媒体查询（:root:not() 选择器更具体，实测 390 宽被压回两列、面板撑出横向滚动）。 */
 @media(min-width:1101px){
@@ -1748,15 +1743,15 @@ html[data-theme=dark] .journey-step[data-state=current]{background:var(--paper-s
     <div class="platform-setup-actions"><button id="update-guide-start" class="btn primary" type="button" data-mode="start">开通公网入口</button><button id="update-guide-later" class="btn" type="button">稍后</button></div>
   </div>
 </section>
-<div id="onboarding" hidden style="position:fixed;inset:0;z-index:1200;background:rgba(10,20,18,.72);display:flex;align-items:center;justify-content:center;padding:20px"><section role="dialog" aria-modal="true" aria-labelledby="onboarding-title" style="position:relative;max-width:620px;max-height:90vh;overflow:auto;background:var(--paper);color:var(--ink);padding:var(--space-4);border-radius:var(--r-3);box-shadow:0 16px 40px rgba(0,0,0,.3)"><button id="onboarding-close" class="btn" type="button" aria-label="关闭" style="position:absolute;top:10px;right:10px">×</button><h2 id="onboarding-title">欢迎使用群务台</h2><p>它把你指定的 QQ 群里的通知挑出来，变成待办和手机日历。先看四步就能用起来。</p><ol><li>点「一键接入」装好引擎<div class="agent-hint" role="note"><p class="agent-hint-lead">建议让 agent 来装</p><p class="agent-hint-note">把这一段发给它，或者让它直接接手这台电脑 · <a href="https://github.com/uaftkmao/notice-hub" target="_blank" rel="noopener noreferrer">项目地址</a> · <button class="agent-hint-open" type="button" aria-haspopup="dialog">什么是 agent？</button></p></div></li><li>按页面提示完成 QQ 登录</li><li>在设置里选要订阅的群</li><li>把日历订阅地址加到手机日历</li></ol><div role="note" style="padding:12px;margin:12px 0;background:var(--amber-soft);border-left:3px solid var(--amber)"><strong>风险提示</strong><p>NapCat 是第三方 QQ 协议客户端。用它登录主号有被风控甚至封号的风险，建议用小号。群务台只读群消息，不发言、不改群设置、不主动加好友。请遵守 QQ 用户协议，风险自负。</p><p><strong>如果登录后很快就被踢下线</strong>（刚扫码几分钟就掉、反复重扫反复掉、手机上收到安全提醒），这通常说明该账号已被腾讯的风控识别为第三方客户端登录。<strong>这时请停止反复重扫</strong>——每次重连都是一次新的识别样本，连续重试只会让判定更重。先停几个小时到一两天，期间用手机上的官方 QQ 正常使用这个号，确认账号本身没有被限制，再回来试一次。接入问题可到「设置 → QQ 接入」查看状态与处理提示。</p></div><div role="note" style="padding:12px;margin:12px 0;background:var(--amber-soft);border-left:3px solid var(--amber)"><strong>微信（默认关闭）</strong><p>打开微信接入后，群务台会读取这台电脑上微信自己的聊天数据库，用来把微信群消息变成待办。它只读：不会替你发消息、不发送好友申请、不改群设置。微信的数据库是加密的，程序需要从微信进程内存里取出解密密钥，这种做法可能被微信判定为异常，存在触发风控甚至封号的风险。默认关闭，需要你自己在设置里手动打开，风险自负。</p></div><div role="note"><strong>数据说明</strong><p>消息、待办和附件都存在这台电脑的 SQLite 里，不上传到任何服务器。只有你自己配置了模型或推送通道时，内容才会发给你选的那家服务商。</p></div><p>本软件按 MIT 许可「按原样」提供，不提供任何担保。</p><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button id="onboarding-accept" class="btn primary" type="button">我知道了，开始使用</button></div><p id="onboarding-error" role="alert" hidden style="margin:8px 0 0"></p></section></div>
+<div id="onboarding" hidden style="position:fixed;inset:0;z-index:1200;background:rgba(10,20,18,.72);display:flex;align-items:center;justify-content:center;padding:20px"><section role="dialog" aria-modal="true" aria-labelledby="onboarding-title" style="position:relative;max-width:620px;max-height:90vh;overflow:auto;background:var(--paper);color:var(--ink);padding:var(--space-4);border-radius:var(--r-3);box-shadow:0 16px 40px rgba(0,0,0,.3)"><button id="onboarding-close" class="btn" type="button" aria-label="关闭" style="position:absolute;top:10px;right:10px">×</button><h2 id="onboarding-title">欢迎使用群务台</h2><p>它把你指定的 QQ 群里的通知挑出来，变成待办和手机日历。先看四步就能用起来。</p><ol><li>点「一键接入」装好引擎<div class="agent-hint" role="note"><p class="agent-hint-lead">建议让 agent 来装</p><p class="agent-hint-note">把这一段发给它，或者让它直接接手这台电脑 · <a href="https://github.com/uaftkmao/notice-hub" target="_blank" rel="noopener noreferrer">项目地址</a> · <button class="agent-hint-open" type="button" aria-haspopup="dialog">什么是 agent？</button></p></div></li><li>按页面提示完成 QQ 登录</li><li>在设置里选要订阅的群</li><li>把日历订阅地址加到手机日历</li></ol><div role="note" style="padding:12px;margin:12px 0;background:var(--amber-soft);border-left:3px solid var(--amber)"><strong>风险提示</strong><p>QQ 接入由第三方运行时 SnowLuma 完成。用它登录主号有被风控甚至封号的风险，建议用小号。群务台只读群消息，不发言、不改群设置、不主动加好友。请遵守 QQ 用户协议，风险自负。</p><p><strong>如果登录后很快就被踢下线</strong>（刚登录几分钟就掉、反复登录反复掉、手机上收到安全提醒），这通常说明该账号已被腾讯的风控识别为第三方客户端登录。<strong>这时请停止反复登录</strong>——每次重连都是一次新的识别样本，连续重试只会让判定更重。先停几个小时到一两天，期间用手机上的官方 QQ 正常使用这个号，确认账号本身没有被限制，再回来试一次。接入问题可到「设置 → QQ 接入」查看状态与处理提示。</p></div><div role="note" style="padding:12px;margin:12px 0;background:var(--amber-soft);border-left:3px solid var(--amber)"><strong>微信（默认关闭）</strong><p>打开微信接入后，群务台会读取这台电脑上微信自己的聊天数据库，用来把微信群消息变成待办。它只读：不会替你发消息、不发送好友申请、不改群设置。微信的数据库是加密的，程序需要从微信进程内存里取出解密密钥，这种做法可能被微信判定为异常，存在触发风控甚至封号的风险。默认关闭，需要你自己在设置里手动打开，风险自负。</p></div><div role="note"><strong>数据说明</strong><p>消息、待办和附件都存在这台电脑的 SQLite 里，不上传到任何服务器。只有你自己配置了模型或推送通道时，内容才会发给你选的那家服务商。</p></div><p>本软件按 MIT 许可「按原样」提供，不提供任何担保。</p><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button id="onboarding-accept" class="btn primary" type="button">我知道了，开始使用</button></div><p id="onboarding-error" role="alert" hidden style="margin:8px 0 0"></p></section></div>
 <header class="top-shell" role="banner">
   <div class="masthead-row">
     <button type="button" id="brand-home" class="brand" aria-label="回到页面顶部"><span class="brand-logo" id="brand-mark" aria-hidden="true"><svg class="brand-mark" viewBox="0 0 512 512" aria-hidden="true" focusable="false"><circle cx="230.4" cy="281.6" r="204.8" fill="var(--brand-ink,#3A3A28)"/><circle cx="399.36" cy="107.52" r="107.52" fill="var(--brand-cut,#F4EFE3)"/><circle cx="399.36" cy="107.52" r="76.8" fill="var(--brand-accent,#7B8B5E)"/><path d="M112.64 307.2 L184.32 378.88 L276.48 235.52" fill="none" stroke="var(--brand-cut,#F4EFE3)" stroke-width="66.56" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="brand-text"><strong>群务台</strong></span></button>
     <span class="island-sep" aria-hidden="true"></span>
   <nav class="tabs" aria-label="主导航" role="tablist">
     <button id="tab-tasks-button" data-tab="tasks" class="active" aria-current="page" role="tab" aria-selected="true" tabindex="0" aria-controls="tab-tasks" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v14H5zM8 12l2.5 2.5L16 9"/></svg><span>待办</span></button>
-    <button id="tab-notices-button" data-tab="notices" role="tab" aria-selected="false" tabindex="-1" aria-controls="tab-notices" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span>最近推送</span></button>
     <button id="tab-inbox-button" data-tab="inbox" role="tab" aria-selected="false" tabindex="-1" aria-controls="tab-inbox" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 13h4l2 3h4l2-3h4"/></svg><span>收件箱</span></button>
+    <button id="tab-notices-button" data-tab="notices" role="tab" aria-selected="false" tabindex="-1" aria-controls="tab-notices" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span>最近推送</span></button>
     <button id="tab-settings-button" data-tab="settings" role="tab" aria-selected="false" tabindex="-1" aria-controls="tab-settings" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m19 13 2 1-2 4-2-1-2 1v2H9v-2l-2-1-2 1-2-4 2-1v-2l-2-1 2-4 2 1 2-1V4h6v2l2 1 2-1 2 4-2 1z"/></svg><span>设置</span></button>
   </nav>
     <span class="island-sep" aria-hidden="true"></span>
@@ -1836,30 +1831,18 @@ html[data-theme=dark] .journey-step[data-state=current]{background:var(--paper-s
     <div class="ov-foot"><div class="bar" role="progressbar" aria-label="待办完成进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="progress"></i></div><button id="tasks-clear-done" class="link-btn" type="button" aria-label="清空已完成、已忽略、已过期的任务">清空已完成</button></div>
   </section>
   <div class="bento" aria-label="概览与快捷面板">
-    <section id="pinned-panel" class="pinned-panel" aria-labelledby="pinned-title">
-      <div class="panel-heading"><h2 id="pinned-title">置顶日程</h2><span class="panel-index" id="pinned-count" hidden></span></div>
-      <p id="pinned-empty" class="pinned-empty" role="status" aria-live="polite">还没有置顶日程。在待办卡片里点「置顶」，就会固定到这里。</p>
-      <ul id="pinned-list" class="pinned-list" aria-label="置顶日程列表"></ul>
-      <button id="pinned-resize" class="pinned-resize" type="button" role="separator" aria-orientation="horizontal" aria-label="拖动调整置顶日程高度；上下方向键微调，双击恢复默认" aria-valuemin="120" aria-valuemax="720" aria-valuenow="280" title="拖动调整高度；双击恢复默认">拖动调整高度</button>
-    </section>
-    <section id="rail-summary" class="rail-panel" aria-labelledby="rail-summary-title">
-      <div class="panel-heading"><h2 id="rail-summary-title">本周小结</h2></div>
-      <div class="rail-stats">
-        <div class="rail-stat"><strong id="rail-stat-open">–</strong><span>待办</span></div>
-        <div class="rail-stat"><strong id="rail-stat-done">–</strong><span>已完成</span></div>
-        <div class="rail-stat"><strong id="rail-stat-overdue">–</strong><span>逾期</span></div>
-      </div>
-      <div id="rail-bars" class="rail-bars" role="img" aria-label="本周每天到期的待办条数"></div>
-      <p id="rail-summary-note" class="connect-hint">今日到期 <span id="rail-bars-today">0</span> 条</p>
-    </section>
-    <section id="rail-actions" class="rail-panel" aria-labelledby="rail-actions-title">
-      <div class="panel-heading"><h2 id="rail-actions-title">快捷操作</h2></div>
+    <section id="rail-actions" class="rail-panel" aria-label="待办操作">
       <div class="rail-actions">
         <button id="rail-new-task" class="btn primary" type="button" aria-expanded="false" aria-controls="rail-new-form">新建待办</button>
-        <button id="rail-copy-today" class="btn" type="button">复制今日清单</button>
-        <button id="rail-export-ics" class="btn" type="button">导出日历 .ics</button>
-        <button id="rail-show-qr" class="btn" type="button">跳到二维码</button>
-        <button id="rail-top" class="btn" type="button">回到顶部</button>
+        <details class="rail-more">
+          <summary class="btn">更多操作</summary>
+          <div class="rail-actions">
+            <button id="rail-copy-today" class="btn" type="button">复制今日清单</button>
+            <button id="rail-export-ics" class="btn" type="button">导出日历 .ics</button>
+            <button id="rail-show-qr" class="btn" type="button">跳到日历订阅</button>
+            <button id="rail-top" class="btn" type="button">回到顶部</button>
+          </div>
+        </details>
       </div>
       <form id="rail-new-form" class="rail-new-form" hidden>
         <label class="rail-new-label" for="rail-new-summary">待办内容</label>
@@ -1873,43 +1856,56 @@ html[data-theme=dark] .journey-step[data-state=current]{background:var(--paper-s
       </form>
       <p id="rail-actions-note" class="connect-hint" role="status" aria-live="polite"></p>
     </section>
+    <section id="pinned-panel" class="pinned-panel" aria-labelledby="pinned-title">
+      <div class="panel-heading"><h2 id="pinned-title">置顶日程</h2><span class="panel-index" id="pinned-count" hidden></span></div>
+      <p id="pinned-empty" class="pinned-empty" role="status" aria-live="polite">还没有置顶日程。在待办卡片里点「置顶」，就会固定到这里。</p>
+      <ul id="pinned-list" class="pinned-list" aria-label="置顶日程列表"></ul>
+      <button id="pinned-resize" class="pinned-resize" type="button" role="separator" aria-orientation="horizontal" aria-label="拖动调整置顶日程高度；上下方向键微调，双击恢复默认" aria-valuemin="120" aria-valuemax="720" aria-valuenow="280" title="拖动调整高度；双击恢复默认">拖动调整高度</button>
+    </section>
+    <details id="rail-summary" class="rail-panel" aria-labelledby="rail-summary-title">
+      <summary id="rail-summary-title">本周小结</summary>
+      <div class="rail-stats">
+        <div class="rail-stat"><strong id="rail-stat-open">–</strong><span>待办</span></div>
+        <div class="rail-stat"><strong id="rail-stat-done">–</strong><span>已完成</span></div>
+        <div class="rail-stat"><strong id="rail-stat-overdue">–</strong><span>逾期</span></div>
+      </div>
+      <div id="rail-bars" class="rail-bars" role="img" aria-label="本周每天到期的待办条数"></div>
+      <p id="rail-summary-note" class="connect-hint">今日到期 <span id="rail-bars-today">0</span> 条</p>
+    </details>
   </div>
   <div class="workspace">
     <div class="primary-view">
       <section id="tab-tasks" class="view-screen" role="tabpanel" aria-label="待办清单" aria-labelledby="tab-tasks-button"></section>
       <section id="tab-notices" class="view-screen" role="tabpanel" aria-label="最近推送" aria-labelledby="tab-notices-button" hidden></section>
       <section id="tab-inbox" class="view-screen" role="tabpanel" aria-label="回溯收件箱" aria-labelledby="tab-inbox-button" hidden>
-        <header class="masthead"><h1>消息都在这儿<br>等你过目</h1></header>
-        <section class="surface" aria-labelledby="history-title">
-          <div class="panel-heading"><div><span class="eyebrow">LOCAL HISTORY</span><h2 id="history-title">回溯聊天记录</h2></div></div>
-          <p class="history-note" role="note">只能回溯到 NapCat 本地缓存最早的时间，不代表完整聊天历史；本机实测活跃群的缓存最早到 2026-08-27。按群逐个探测可查看实际边界。</p>
+        <header class="masthead"><h1>收件箱</h1></header>
+        <section class="surface" aria-labelledby="inbox-title">
+          <div class="panel-heading"><h2 id="inbox-title">通知收件箱</h2><span class="panel-index" id="inbox-total" hidden></span></div>
+          <div class="inbox-counts" role="group" aria-label="按判定筛选" hidden><button type="button" data-inbox-verdict="all" aria-pressed="true" hidden>全部 <span id="count-all"></span></button><button type="button" data-inbox-verdict="notice" aria-pressed="false" hidden>确定通知 <span id="count-notice"></span></button><button type="button" data-inbox-verdict="suspect" aria-pressed="false" hidden>疑似通知 <span id="count-suspect"></span></button><button type="button" data-inbox-verdict="promoted" aria-pressed="false" hidden>已转待办 <span id="count-promoted"></span></button></div>
+          <div class="inbox-kinds" role="group" aria-label="按消息类型筛选"><button type="button" data-inbox-kind="all" aria-pressed="true">全部</button><button type="button" data-inbox-kind="text" aria-pressed="false">文字</button><button type="button" data-inbox-kind="image" aria-pressed="false">图片</button><button type="button" data-inbox-kind="link" aria-pressed="false">链接</button><button type="button" data-inbox-kind="file" aria-pressed="false">文件</button><button type="button" data-inbox-noise="1" aria-pressed="false">含占位符</button></div>
+          <div class="inbox-filter"><label>群筛选<select id="inbox-group"><option value="">全部群</option></select></label><label class="search">正文关键词<input id="inbox-search" type="search" maxlength="200" placeholder="搜索消息正文"></label><div class="inbox-filter-tools"><button id="inbox-search-button" class="btn" type="button">筛选</button><button id="inbox-refresh" class="btn" type="button">刷新</button></div></div>
+          <button id="inbox-history-jump" class="btn" type="button" aria-expanded="false" aria-controls="inbox-history">回溯聊天记录</button>
+          <section id="inbox-history" class="inbox-history" aria-labelledby="inbox-history-jump" hidden>
+          <p class="history-note" role="note">只能回溯引擎本地仍有缓存的消息，不代表完整聊天记录。可按群探测最早时间。</p>
           <div class="history-grid">
             <div><div class="history-controls"><button id="history-all-groups" class="btn" type="button">全选</button><button id="history-clear-groups" class="btn" type="button">清空</button><button id="history-probe" class="btn" type="button">探测最早时间</button></div><p id="history-group-note" class="history-status" role="status" aria-live="polite">正在读取可选群…</p><div id="history-groups" class="history-groups"></div></div>
             <div><div class="history-controls"><label>开始日期<input id="history-since" type="date"></label><label>结束日期<input id="history-until" type="date"></label><label>最多判定条数<input id="history-limit" type="number" min="1" max="20000" step="1" value="1000"></label></div><div class="history-controls" style="margin-top:8px"><button id="history-7" class="btn" type="button">最近 7 天</button><button id="history-30" class="btn" type="button">最近 30 天</button><button id="history-all-dates" class="btn" type="button">全部可用</button></div><p id="history-floor-note" class="history-status" role="status" aria-live="polite">尚未探测缓存底线。</p></div>
           </div>
-          <div class="history-actions"><button id="history-fetch" class="btn primary" type="button">① 回溯聊天记录</button><button id="history-classify" class="btn" type="button">② 提取通知</button></div>
+          <div class="history-actions"><button id="history-fetch" class="btn primary" type="button">① 开始回溯</button><button id="history-classify" class="btn" type="button">② 提取通知</button></div>
           <div id="history-job" class="history-job" role="status" aria-live="polite" hidden><strong id="history-job-title"></strong><progress id="history-progress" max="1" value="0"></progress><p id="history-job-note"></p><button id="history-cancel" class="btn" type="button" hidden>取消回溯</button></div>
-        </section>
-        <section class="surface" aria-labelledby="inbox-title">
-          <div class="panel-heading"><div><span class="eyebrow">CLASSIFIED MESSAGES</span><h2 id="inbox-title">通知收件箱</h2></div><span class="panel-index" id="inbox-total" hidden></span></div>
-          <div class="inbox-counts" role="group" aria-label="按判定筛选" hidden><button type="button" data-inbox-verdict="all" aria-pressed="true" hidden>全部 <span id="count-all"></span></button><button type="button" data-inbox-verdict="notice" aria-pressed="false" hidden>确定通知 <span id="count-notice"></span></button><button type="button" data-inbox-verdict="suspect" aria-pressed="false" hidden>疑似通知 <span id="count-suspect"></span></button><button type="button" data-inbox-verdict="promoted" aria-pressed="false" hidden>已转待办 <span id="count-promoted"></span></button></div>
-          <div class="inbox-kinds" role="group" aria-label="按消息类型筛选"><button type="button" data-inbox-kind="all" aria-pressed="true">全部</button><button type="button" data-inbox-kind="text" aria-pressed="false">文字</button><button type="button" data-inbox-kind="image" aria-pressed="false">图片</button><button type="button" data-inbox-kind="link" aria-pressed="false">链接</button><button type="button" data-inbox-kind="file" aria-pressed="false">文件</button><button type="button" data-inbox-noise="1" aria-pressed="false">含占位符</button></div>
-          <div class="inbox-filter"><label>群筛选<select id="inbox-group"><option value="">全部群</option></select></label><label class="search">正文关键词<input id="inbox-search" type="search" maxlength="200" placeholder="搜索消息正文"></label><div class="inbox-filter-tools"><button id="inbox-search-button" class="btn" type="button">筛选</button><button id="inbox-refresh" class="btn" type="button">刷新</button></div></div>
+          </section>
           <p id="inbox-message" class="inbox-empty" role="status" aria-live="polite">正在读取通知…</p><ul id="inbox-items" class="inbox-items"></ul><div class="inbox-pagination"><button id="inbox-more" class="btn" type="button" hidden>加载更多</button></div>
         </section>
       </section>
       <section id="tab-settings" class="view-screen" role="tabpanel" aria-label="服务设置" aria-labelledby="tab-settings-button" hidden>
         <span id="channel-badge-slot" hidden><!--CHANNEL_BADGE--></span>
-        <header class="masthead"><h1>按三处归置</h1></header>
+        <header class="masthead"><h1>设置</h1></header>
         <section id="quick-settings" class="quick-settings" aria-label="常用设置">
           <h2 class="section-title">常用设置</h2>
           <div class="quick-settings-grid">
-            <button type="button" class="quick-setting" data-quick-goto="appearance"><strong>主题与外观</strong><small>深浅色、强调色、动效</small></button>
-            <button type="button" class="quick-setting" data-quick-goto="hosting"><strong>托管设置</strong><small>开始/结束托管、自动化</small></button>
-            <button type="button" class="quick-setting" data-quick-goto="push"><strong>推送通道</strong><small>手机怎么收到提醒</small></button>
-            <button type="button" class="quick-setting" data-quick-goto="calendar"><strong>iPhone 日历</strong><small>订阅地址、二维码</small></button>
-            <button type="button" class="quick-setting" data-quick-goto="groups"><strong>QQ 订阅群</strong><small>监听哪些 QQ 群的公告</small></button>
-            <button type="button" class="quick-setting" data-quick-goto="health"><strong>服务自检</strong><small>引擎、登录、通道状态</small></button>
+            <button type="button" class="quick-setting" data-quick-goto="qq"><strong>QQ 接入</strong><small>登录与连接引擎</small></button>
+            <button type="button" class="quick-setting" data-quick-goto="llm"><strong>AI 摘要</strong><small>配置模型、测试连接</small></button>
+            <button type="button" class="quick-setting" data-quick-goto="health"><strong>服务自检</strong><small>查看引擎和通道状态</small></button>
           </div>
         </section>
         <aside class="settings-subnav" aria-label="设置分组">
@@ -1920,50 +1916,55 @@ html[data-theme=dark] .journey-step[data-state=current]{background:var(--paper-s
           </div>
           <label class="sr-only" for="settings-jump">跳到某个设置项</label>
           <select id="settings-jump" class="settings-jump" aria-label="跳到某个设置项"></select>
-          <div><div class="grp">接入与通道</div><nav>
+          <div data-settings-group="access" data-default-open data-description="接入聊天平台，选择要关注的群"><div class="grp">消息来源</div><nav aria-label="消息来源">
+            <button type="button" data-goto="setup">首次配置</button>
             <button type="button" data-goto="qq">QQ 接入</button>
             <button type="button" data-goto="groups">QQ 订阅群</button>
             <button type="button" data-goto="dingtalk">钉钉</button>
             <button type="button" data-goto="wechat">微信</button>
             <button type="button" data-goto="chaoxing">学习通</button>
-            <button type="button" data-goto="push">推送通道</button>
           </nav></div>
-          <div><div class="grp">提醒与订阅</div><nav>
+          <div data-settings-group="notify" data-description="消息怎么整理，提醒怎么送达"><div class="grp">整理与提醒</div><nav aria-label="整理与提醒">
+            <button type="button" data-goto="llm">AI 摘要</button>
+            <button type="button" data-goto="rules">自动整理规则</button>
+            <button type="button" data-goto="push">推送通道</button>
             <button type="button" data-goto="calendar">iPhone 日历</button>
             <button type="button" data-goto="mobile">手机 App</button>
-            <button type="button" data-goto="hosting">托管设置</button>
-            <button type="button" data-goto="rules">自动整理规则</button>
-            <button type="button" data-goto="appearance">外观</button>
           </nav></div>
-          <div><div class="grp">系统与维护</div><nav>
+          <div data-settings-group="system" data-description="管理托管、排查服务问题、更新和备份"><div class="grp">运行与维护</div><nav aria-label="运行与维护">
+            <button type="button" data-goto="hosting">托管设置</button>
+            <button type="button" data-goto="health">服务自检</button>
+            <button type="button" data-goto="runtime">运行信息</button>
+            <button type="button" data-goto="insights" hidden>纠错提示</button>
             <button type="button" data-goto="update">版本更新</button>
             <button type="button" data-goto="backup">数据备份</button>
-            <button type="button" data-goto="runtime">运行信息</button>
-            <button type="button" data-goto="health">服务自检</button>
           </nav></div>
-          <div><div class="grp">关于</div><nav>
+          <div data-settings-group="about" data-description="调整界面，查看公告或反馈问题"><div class="grp">偏好与帮助</div><nav aria-label="偏好与帮助">
+            <button type="button" data-goto="appearance">主题与外观</button>
+            <button type="button" data-goto="announcements">服务公告</button>
             <button type="button" data-goto="about">关于与支持</button>
+            <button type="button" data-goto="support">支持开发者</button>
           </nav></div>
         </aside>
           <section id="hosting-quick-card" class="hosting-quick-card" data-setting-anchor="hosting-status" data-setting-static="1" aria-labelledby="hosting-quick-title">
-            <div class="panel-heading"><h2 id="hosting-quick-title" class="section-title">托管状态</h2><span class="local-badge"><i aria-hidden="true"></i>本地运行</span></div>
             <div class="hosting-quick-row">
+              <h2 id="hosting-quick-title" class="section-title">托管状态</h2>
               <button id="host-state" class="host-state" type="button" data-state="unknown" title="点击查看「开始使用」引导"><i aria-hidden="true"></i><span id="host-state-label">正在读取托管状态</span></button>
               <button id="host-quick" class="btn primary" type="button" data-desired="start">开始托管</button>
             </div>
           </section>
+        <p id="settings-search-empty" class="empty settings-search-empty" role="status" hidden></p>
         <div class="settings-body"></div>
           <section id="connect" class="connect-panel" data-setting-anchor="qq" data-setting-static="1" aria-labelledby="connect-title">
             <div class="panel-heading"><h2 id="connect-title">QQ 接入</h2></div>
-            <div class="status-slot"><div id="status" role="status" aria-live="polite">正在检查 QQ 登录状态…</div><p class="status-slot-fit" aria-hidden="true">NapCat 的接口端口（127.0.0.1:3001）在监听，但接口调用失败：这是配置问题，不是没登录，继续扫码解决不了。请核对连接密码是否和 NapCat 里填的一致，以及 3001 端口是否被别的程序占用（换端口或关掉占用它的程序），改完点「重启引擎」。</p></div>
-            <div id="install-box"><p id="napcat-engine" role="status">正在检查 NapCat 引擎…</p><p>NapCat 会安装到独立数据目录，不会动你平时使用的电脑版 QQ；移除该目录即可卸载。</p><div class="agent-hint" role="note"><p class="agent-hint-lead">建议让 agent 来装</p><p class="agent-hint-note">把这一段发给它，或者让它直接接手这台电脑 · <a href="https://github.com/uaftkmao/notice-hub" target="_blank" rel="noopener noreferrer">项目地址</a> · <button class="agent-hint-open" type="button" aria-haspopup="dialog">什么是 agent？</button></p></div><details id="napcat-dir-details"><summary>已经自己装过 NapCat？</summary><label class="field"><input id="napcat-dir" type="text" autocomplete="off" placeholder="NapCat 安装目录"></label><button id="napcat-dir-save" class="btn" type="button">保存并重载</button><p id="napcat-dir-result" role="status"></p><p class="connect-hint">目录保存后要重启群务台生效；高级方式：在 .env 写 QQ_DIGEST_NAPCAT_DIR=&lt;目录&gt; 后重启。</p></details><p id="install-result" role="status"></p></div>
-            <div class="connect-actions"><div class="connect-actions-primary"><button id="auto-setup" class="btn ghost" type="button" hidden title="第一次用点这个：下载安装 NapCat、启动引擎并显示登录二维码">一键接入</button><button id="go" class="btn primary" type="button" hidden aria-label="启动 NapCat 并登录" title="只启动引擎并确认登录状态；不会退出电脑版 QQ">启动并登录</button><button id="napcat-connect" class="btn primary" type="button" hidden title="手动起的 NapCat 在跑、群务台连不上它的接口时点这个：按 3001 → 3000 → NapCat 自己配置里的端口逐个试，连上就把地址记下来">帮我连上它</button></div><div class="connect-actions-secondary"><button id="refresh-qr" class="btn" type="button" hidden title="二维码过期或看不清时重新获取一张">刷新二维码</button><button id="restart-napcat" class="btn" type="button" hidden title="引擎卡住、二维码一直不变时点这个：停掉本安装的 NapCat 再启动一次，需要用手机重新扫码">重启引擎</button></div></div>
+            <div class="status-slot"><div id="status" role="status" aria-live="polite">正在检查 QQ 登录状态…</div><p class="status-slot-fit" aria-hidden="true">引擎状态异常：先看设置页里的引擎日志，再点「重启引擎」。常见的两个原因：引擎端口被占用，或 QQ 版本与引擎不匹配。</p></div>
+            <div id="install-box"><p id="engine-status" role="status">正在检查 QQ 引擎…</p><p>引擎会安装到独立数据目录，不会动你平时使用的电脑版 QQ；移除该目录即可卸载。</p><div class="agent-hint" role="note"><p class="agent-hint-lead">建议让 agent 来装</p><p class="agent-hint-note">把这一段发给它，或者让它直接接手这台电脑 · <a href="https://github.com/uaftkmao/notice-hub" target="_blank" rel="noopener noreferrer">项目地址</a> · <button class="agent-hint-open" type="button" aria-haspopup="dialog">什么是 agent？</button></p></div><p id="install-result" role="status"></p></div>
+            <div class="connect-actions"><div class="connect-actions-primary"><button id="auto-setup" class="btn ghost" type="button" hidden title="第一次用点这个：安装引擎并启动">安装引擎</button><button id="go" class="btn primary" type="button" hidden title="启动 QQ 接入引擎；不会退出你正在用的 QQ">启动引擎</button><button id="open-qq" class="btn primary" type="button" hidden title="打开你电脑上的 QQ；登录后群务台会自动接入">打开 QQ</button></div><div class="connect-actions-secondary"><button id="restart-engine" class="btn" type="button" hidden title="引擎卡住时点这个：停掉本安装的引擎再启动一次">重启引擎</button></div></div>
             <p id="qq-next-step" class="setting-note" role="status" hidden></p>
-            <div id="napcat-connect-help" class="setting-note" role="status" hidden></div>
-            <p class="login-warn" role="note"><strong>扫码前先完全退出电脑版 QQ。</strong>同一个 QQ 号不能同时登录两台电脑：电脑 QQ 还挂着时用手机扫码，NapCat 会一直停在「等待确认」，内核永远起不来。要么先退出电脑 QQ（托盘右键退出，不是关窗口），要么换一个 QQ 小号登录 NapCat。</p>
-            <details id="qq-qr-details" open><summary>登录二维码</summary><div id="qrbox"><p id="qr-note">启动 NapCat 后，这里会显示登录二维码。</p><img id="qr" alt="QQ 登录二维码" hidden></div></details>
-            <fieldset class="login-choice"><legend>登录方式</legend><label><input type="radio" name="login-method" value="qr" checked> 页面提示登录（推荐）</label><label><input type="radio" name="login-method" value="uin"> 用指定 QQ 号快速登录</label><input id="uin" inputmode="numeric" pattern="[0-9]*" placeholder="输入 QQ 号" aria-label="QQ 号" disabled></fieldset>
-            <p class="login-note"><strong>独立资料目录。</strong>不会改动日常电脑版 QQ；同一 QQ 号不能同时登录两台电脑。建议使用 QQ 小号接收通知。</p>
+            <p class="login-warn" role="note"><strong>保持 QQ 登录。</strong>引擎注入的是你电脑上正在登录的 QQ；QQ 退出登录后，群消息也会停。建议用小号接收通知。</p>
+            <details id="qq-login-guide" open><summary>怎么登录</summary><div id="qrbox" hidden><p id="qr-note">登录在 QQ 客户端里完成。</p></div><p class="setting-note">引擎启动后，点「打开 QQ」，在 QQ 窗口里登录要接入的账号。群务台会在后台自动接入，不用在这里扫码。</p></details>
+            
+            <p class="login-note"><strong>一个 QQ 一份登录。</strong>引擎跟随你电脑上已登录的 QQ，不会另开一套资料目录。建议使用 QQ 小号接收通知。</p>
             <div id="steps" role="status" aria-live="polite"></div>
           </section>
           <section id="groupbox" class="subscription-panel" data-setting-anchor="groups" data-setting-static="1" aria-labelledby="groups-title" hidden>
@@ -1994,6 +1995,7 @@ html[data-theme=dark] .journey-step[data-state=current]{background:var(--paper-s
             <div class="rail-actions">
               <button id="rail-recheck" class="btn" type="button">重新检测</button>
             </div>
+            <p class="setting-note">AI 连接可单独测试。<button class="about-link" type="button" data-quick-goto="llm" data-focus-setting="llm-test">去 AI 摘要测试</button></p>
           </section>
       </section>
     </div>
@@ -2013,433 +2015,232 @@ html[data-theme=dark] .journey-step[data-state=current]{background:var(--paper-s
 // 顶边对齐时给 scroll-margin-top=页头底边+8，正好落在页头正下方。
 function scrollTargetIntoView(target, behavior) {
   var header = document.querySelector('.masthead-row');
-  // 页面已经滚下去时页头早就不在视口里，bottom 会是负数；clamp 到 0 才不会把
-  // scroll-margin-top 设成负值。
-  var headerBottom = Math.max(0, header ? header.getBoundingClientRect().bottom : 0);
-  var opts = {block: target.getBoundingClientRect().height >= window.innerHeight ? 'start' : 'center'};
+  var fixed = header && window.getComputedStyle(header).position === 'fixed';
+  var rect = fixed && header.getBoundingClientRect();
+  var bottomNav = rect && rect.top > window.innerHeight / 2;
+  var top = rect && !bottomNav ? rect.bottom + 8 : 8;
+  var bottom = bottomNav ? window.innerHeight - rect.top + 8 : 8;
+  var opts = {block: target.getBoundingClientRect().height >= window.innerHeight - top - bottom ? 'start' : 'center'};
   if (behavior) opts.behavior = behavior;
-  if (opts.block === 'start') target.style.scrollMarginTop = Math.round(headerBottom + 8) + 'px';
+  target.style.scrollMarginTop = Math.round(top) + 'px';
+  target.style.scrollMarginBottom = Math.round(bottom) + 'px';
   target.scrollIntoView(opts);
   return opts.block;
 }
 </script>
 <script>
-// 设置页左子导航：按锚点跳转 + 滚动高亮 + 设置项搜索。
-// 锚点走 data-setting-anchor（静态面板写在 HTML 里，settings.js 生成的 10 个面板在生成时打上），
-// 不再靠中文标题前缀匹配——那样一改文案就断，也不可能命中 <div> 容器的面板。
+// 设置导航、右侧分组、窄屏跳转共用 HTML 里的目录。
 (function () {
   var settings = document.getElementById('tab-settings');
-  if (!settings) return;
   var nav = settings.querySelector('.settings-subnav');
-  if (!nav) return;
-  var items = Array.prototype.slice.call(nav.querySelectorAll('button[data-goto]'));
-
-  // ---- 窄屏的「跳到某个设置项」下拉 ----
-  // 手机上十几枚胶囊只能横向滚，看不出右边还有东西；下拉一眼看全，点一下走同一条跳转逻辑。
-  (function setupSettingsJump() {
-    var jump = document.getElementById('settings-jump');
-    if (!jump) return;
-    var placeholder = document.createElement('option');
-    placeholder.value = '';
-    placeholder.textContent = '跳到某个设置项…';
-    jump.appendChild(placeholder);
-    Array.prototype.slice.call(nav.children).forEach(function (group) {
-      if (group.tagName !== 'DIV' || group.classList.contains('settings-search')) return;
-      var label = group.querySelector('.grp');
-      var bucket = document.createElement('optgroup');
-      bucket.label = label ? label.textContent.trim() : '设置项';
-      Array.prototype.slice.call(group.querySelectorAll('button[data-goto]')).forEach(function (button) {
-        var option = document.createElement('option');
-        option.value = button.getAttribute('data-goto');
-        option.textContent = button.textContent.trim();
-        bucket.appendChild(option);
-      });
-      if (bucket.children.length) jump.appendChild(bucket);
-    });
-    jump.value = '';
-    jump.addEventListener('change', function () {
-      var anchor = jump.value;
-      if (!anchor) return;
-      var target = nav.querySelector('button[data-goto="' + anchor + '"]');
-      if (target) target.click();
-      jump.value = '';
-    });
-  })();
-
-  // ---- 设置卡分组 ----
-  // 十九张卡平铺一列要滚很久。按用途收成四组，默认只展开第一组。
-  // 「托管状态」是实时摘要而不是设置项，它没有导航项也不进组，留在最上面。
-  var SETTINGS_GROUPS = [
-    {key: 'access', title: '接入与通道', open: true,
-     anchors: ['setup', 'qq', 'groups', 'dingtalk', 'wechat', 'chaoxing', 'push']},
-    {key: 'notify', title: '提醒与订阅',
-     anchors: ['calendar', 'mobile', 'hosting', 'rules', 'appearance']},
-    {key: 'system', title: '系统与维护',
-     anchors: ['update', 'backup', 'runtime', 'insights', 'health']},
-    {key: 'about', title: '关于', anchors: ['about', 'support']}
-  ];
-  // 用户手动展开/收起过就记住，重渲染之后别又弹回默认。
-  var groupOpen = {};
-  // settings.js 每次重建面板都会给 .settings-body 打一个新 render 号（它先 textContent='' 再重挂），
-  // 号一变，组里留下的就是整批作废的旧卡片，直接扔掉重建。
-  var lastRender = null;
-
-  function groupKeyFor(anchor) {
-    for (var i = 0; i < SETTINGS_GROUPS.length; i++) {
-      if (SETTINGS_GROUPS[i].anchors.indexOf(anchor) !== -1) return SETTINGS_GROUPS[i].key;
-    }
-    return '';
-  }
-  function groupEls() {
-    return Array.prototype.slice.call(settings.querySelectorAll('.settings-group'));
-  }
-  // 每张卡是否已经躺在它该在的组里：同时兜住「同一锚点出现两份」。
-  function groupedCorrectly() {
-    var cards = Array.prototype.slice.call(settings.querySelectorAll('[data-setting-anchor]'));
-    var seen = {};
-    for (var i = 0; i < cards.length; i++) {
-      var anchor = cards[i].getAttribute('data-setting-anchor');
-      if (seen[anchor]) return false;
-      seen[anchor] = 1;
-      var key = groupKeyFor(anchor);
-      var group = cards[i].closest('.settings-group');
-      if (key) {
-        if (!group || group.getAttribute('data-group') !== key) return false;
-      } else if (group) {
-        return false;
-      }
-    }
-    return true;
-  }
-  function applyGroups() {
-    var body = settings.querySelector('.settings-body');
-    if (!body) return;
-    var render = body.getAttribute('data-render') || '';
-    if (render !== lastRender) {
-      lastRender = render;
-      groupEls().forEach(function (group) {
-        Array.prototype.forEach.call(group.querySelectorAll('[data-setting-anchor]'), function (card) {
-          // #connect / #groupbox 是 page.html 里的静态节点，settings.js 重渲染不会重建它们。
-          // 必须搬回顶层再删组，否则跟着旧组一起被删掉，右栏就少了「QQ 接入」和「QQ 订阅群」。
-          if (card.hasAttribute('data-setting-static')) { settings.appendChild(card); return; }
-          card.remove();
-        });
-        group.remove();
-      });
-    }
-    if (groupedCorrectly()) return;
-    if (!body.querySelector('[data-setting-anchor]')) return;  // 面板还没挂出来
-    var byAnchor = {};
-    Array.prototype.slice.call(settings.querySelectorAll('[data-setting-anchor]')).forEach(function (card) {
-      byAnchor[card.getAttribute('data-setting-anchor')] = card;
-    });
-    var made = [];
-    SETTINGS_GROUPS.forEach(function (spec) {
-      var present = spec.anchors.filter(function (anchor) { return !!byAnchor[anchor]; });
-      if (!present.length) return;
-      var group = document.createElement('details');
-      group.className = 'settings-group';
-      group.setAttribute('data-group', spec.key);
-      group.open = groupOpen[spec.key] === undefined ? spec.open === true : groupOpen[spec.key];
-      var summary = document.createElement('summary');
-      var label = document.createElement('span');
-      label.textContent = spec.title;
-      var count = document.createElement('span');
-      count.className = 'settings-group-count';
-      count.textContent = present.length + ' 项';
-      summary.appendChild(label);
-      summary.appendChild(count);
-      var box = document.createElement('div');
-      box.className = 'settings-group-body';
-      // appendChild 会把卡片从原位置（或旧组里）搬过来，旧容器随后整个删掉即可。
-      present.forEach(function (anchor) { box.appendChild(byAnchor[anchor]); });
-      group.appendChild(summary);
-      group.appendChild(box);
-      group.addEventListener('toggle', function () { groupOpen[spec.key] = group.open; });
-      settings.appendChild(group);
-      made.push(group);
-    });
-    groupEls().forEach(function (group) {
-      if (made.indexOf(group) === -1) group.remove();
-    });
-  }
-  // 跳转前先把目标所在的组摊开，否则滚到一个收起来的组上什么也看不到。
-  function openGroupFor(el) {
-    var group = el && el.closest ? el.closest('.settings-group') : null;
-    if (!group || group.open) return;
-    group.open = true;
-    groupOpen[group.getAttribute('data-group')] = true;
-  }
-
-  // 「托管状态」那张快捷卡排在「托管设置」前面，但它只是状态摘要、没有导航项；
-  // 跳到 hosting 时要落到真正的托管设置面板，而不是这张卡。
-  var ALIAS = {hosting: 'hosting'};
-  function panelEl(anchor) {
-    if (ALIAS[anchor]) anchor = ALIAS[anchor];
-    var el = settings.querySelector('[data-setting-anchor="' + anchor + '"]');
-    openGroupFor(el);
-    return el;
-  }
-  function buttonFor(anchor) {
-    for (var i = 0; i < items.length; i++) {
-      if (items[i].getAttribute('data-goto') === anchor) return items[i];
-    }
-    return null;
-  }
-  function setActive(button) {
-    items.forEach(function (item) { item.classList.toggle('is-active', item === button); });
-  }
-
-  // ---- 常用设置磁贴：点一下跳到对应面板并高亮导航项 ----
-  settings.addEventListener('click', function (event) {
-    var tile = event.target.closest('[data-quick-goto]');
-    if (!tile) return;
-    var anchor = tile.getAttribute('data-quick-goto');
-    var target = panelEl(anchor);
-    var button = buttonFor(anchor);
-    if (button) setActive(button);
-    if (!target) return;
-    lockSpy(motionIsPaused() ? 400 : 1600);
-    scrollTargetIntoView(target, motionIsPaused() ? 'auto' : 'smooth');
-  });
-
-  // ---- 跳转 ----
-  // 点击后要「锁住」高亮，直到平滑滚动真的停下：设一个超时不够——
-  // 远处的面板要滚一两秒，滚动中的 sync() 会把高亮抢到中途路过的面板上（实测过）。
-  var spyPaused = 0;
-  var spyLocked = false;
-  function lockSpy(duration) {
-    spyLocked = true;
-    spyPaused = Date.now() + duration;
-    window.clearTimeout(lockSpy._timer);
-    lockSpy._timer = window.setTimeout(function () {
-      spyLocked = false;
-      sync();
-    }, duration);
-  }
-  // scrollend 在 Chrome 里可靠；其它浏览器靠 lockSpy 的定时兜底。
-  if ('onscrollend' in window) {
-    window.addEventListener('scrollend', function () {
-      if (!spyLocked) return;
-      spyLocked = false;
-      window.clearTimeout(lockSpy._timer);
-      sync();
-    }, {passive: true});
-  }
-  nav.addEventListener('click', function (event) {
-    var button = event.target.closest('button[data-goto]');
-    if (!button) return;
-    var target = panelEl(button.getAttribute('data-goto'));
-    setActive(button);
-    if (!target) return;
-    lockSpy(motionIsPaused() ? 400 : 1600);
-    scrollTargetIntoView(target, motionIsPaused() ? 'auto' : 'smooth');
-  });
-
-  // ---- 滚动高亮 ----
-  var panels = [];
-  function collectPanels() {
-    // 先归组：settings.js 每次重新挂面板都会产生新节点，这里顺手把组重建一遍（已归好就空转）。
-    applyGroups();
-    panels = Array.prototype.slice.call(settings.querySelectorAll('[data-setting-anchor]'))
-      .filter(function (el) { return el.getAttribute('data-setting-anchor') !== 'hosting-status'; });
-  }
-  function sync() {
-    if (spyLocked || Date.now() < spyPaused) return;
-    var header = document.querySelector('.masthead-row');
-    // 页头随页面滚走，滚动后 bottom 会变负；参考线必须回落成固定值，
-    // 否则「panel.top <= line」永远不成立，高亮会一直卡在第一项。
-    var line = Math.max(96, (header ? header.getBoundingClientRect().bottom : 0) + 24);
-    var current = null;
-    // 视觉顺序由 CSS order 决定，跟 DOM 顺序无关——必须按实际位置排一遍，
-    // 否则「最后一个越过参考线的面板」会算成 DOM 里靠后的那个（实测滚到 3000 高亮停在第 2 项）。
-    var positioned = panels
-      .filter(function (panel) { return !panel.hidden && panel.offsetParent !== null; })
-      .map(function (panel) { return {panel: panel, top: panel.getBoundingClientRect().top}; })
-      .sort(function (a, b) { return a.top - b.top; });
-    positioned.forEach(function (entry) {
-      if (entry.top - line <= 1) current = entry.panel;
-    });
-    if (!current) current = panels[0] || null;
-    if (!current) return;
-    var anchor = current.getAttribute('data-setting-anchor');
-    // 第一个面板常被「托管状态」卡片顶上来，高亮仍归它自己的导航项。
-    setActive(buttonFor(anchor) || items[0]);
-  }
-  var ticking = false;
-  function onScroll() {
-    if (ticking) return;
-    ticking = true;
-    window.requestAnimationFrame(function () { ticking = false; sync(); });
-  }
-  window.addEventListener('scroll', onScroll, {passive: true});
-  window.addEventListener('resize', onScroll, {passive: true});
-
-  // 面板由 settings.js 异步生成：等它挂完再收集，之后一段时间内继续重试（网络慢时）。
-  var tries = 0;
-  (function waitForPanels() {
-    collectPanels();
-    if (panels.length < 12 && tries < 40) {
-      tries += 1;
-      window.setTimeout(waitForPanels, 250);
-      return;
-    }
-    sync();
-  })();
-
-  document.addEventListener('click', function (event) {
-    if (!event.target.closest('#tab-settings-button')) return;
-    collectPanels();
-    sync();
-  });
-
-  // ---- 设置项搜索 ----
+  var body = settings.querySelector('.settings-body');
   var search = document.getElementById('settings-search');
   var countLabel = document.getElementById('settings-search-count');
-  var EMPTY_ID = 'settings-search-empty';
-  var haystacks = new WeakMap();
+  var jump = document.getElementById('settings-jump');
+  var shortcuts = document.getElementById('quick-settings');
+  var statusCard = document.getElementById('hosting-quick-card');
+  var empty = document.getElementById('settings-search-empty');
+  var entries = Object.create(null);
+  var items = [];
+  var groups = Array.from(nav.querySelectorAll('[data-settings-group]')).map(function (section) {
+    var group = document.createElement('details');
+    group.className = 'settings-group';
+    group.dataset.group = section.dataset.settingsGroup;
+    group.open = section.hasAttribute('data-default-open');
+    var summary = document.createElement('summary');
+    var title = section.querySelector('.grp').textContent.trim();
+    var label = document.createElement('span');
+    label.className = 'settings-group-label';
+    label.textContent = title;
+    var description = document.createElement('small');
+    description.className = 'settings-group-description';
+    description.textContent = section.dataset.description;
+    label.appendChild(description);
+    var count = document.createElement('span');
+    count.className = 'settings-group-count';
+    summary.append(label, count);
+    var box = document.createElement('div');
+    box.className = 'settings-group-body';
+    group.append(summary, box);
+    var optionGroup = document.createElement('optgroup');
+    optionGroup.label = title;
+    var children = Array.from(section.querySelectorAll('[data-goto]')).map(function (button) {
+      var anchor = button.dataset.goto;
+      var option = document.createElement('option');
+      option.value = anchor;
+      option.textContent = button.textContent.trim();
+      var item = {anchor: anchor, button: button, option: option};
+      items.push(item);
+      entries[anchor] = item;
+      return item;
+    });
+    return {node: group, box: box, count: count, items: children, optionGroup: optionGroup, directory: section};
+  });
+  var filtering = false;
+  var spyPaused = 0;
 
-  function panelText(panel) {
-    if (haystacks.has(panel)) return haystacks.get(panel);
-    // 只取「用户能看到的设置项文案」：标题、字段名、说明、选项、按钮、小节标题。
-    // 不抓帮助正文（.setting-note 里也有长段落，抓进来会把不相干的面板全命中）。
-    var picked = panel.querySelectorAll(
-      '.section-title,.panel-heading h2,.field>span,.field>strong,.field .name,.field .desc,' +
-      'legend,label>span>strong,label>span>small,summary,.theme-option-body strong,' +
-      '.theme-option-body small,.settings-subnav button,button[id],h3,h4,.kv span:first-child'
-    );
-    var parts = [];
-    picked.forEach(function (node) { parts.push(node.textContent || ''); });
-    var title = panel.querySelector('.section-title,.panel-heading h2');
-    if (title) parts.push(title.textContent || '');
-    var text = parts.join(' ').toLowerCase();
-    haystacks.set(panel, text);
-    return text;
+  function panelEl(anchor) {
+    return settings.querySelector('[data-setting-anchor="' + anchor + '"]');
   }
-
-  function emptyNode() {
-    var node = document.getElementById(EMPTY_ID);
-    if (node) return node;
-    node = document.createElement('p');
-    node.id = EMPTY_ID;
-    node.className = 'empty settings-search-empty';
-    node.setAttribute('role', 'status');
-    node.hidden = true;
-    var body = settings.querySelector('.settings-body');
-    if (body && body.parentNode) body.parentNode.insertBefore(node, body.nextSibling);
-    else settings.appendChild(node);
-    return node;
-  }
-
-  // 「托管状态」是状态摘要卡，没有导航项，也不参与过滤——搜索时一起收起来，
-  // 免得结果列表里夹着一张跟查询无关的卡。
-  function statusCardEl() { return settings.querySelector('[data-setting-anchor="hosting-status"]'); }
-
-  // 搜索时把收起来的组全部摊开（否则命中的卡片藏在一个关着的组里，看起来像没搜到），
-  // 组里一张都没命中就把整个组藏掉；清空查询再还原成用户原来的折叠状态。
-  function setGroupsFiltered(filtering) {
-    groupEls().forEach(function (group) {
-      var key = group.getAttribute('data-group');
-      if (filtering) {
-        if (group.dataset.wasOpen === undefined) group.dataset.wasOpen = group.open ? '1' : '0';
-        if (!group.open) group.open = true;
-        group.hidden = !Array.prototype.some.call(
-          group.querySelectorAll('[data-setting-anchor]'),
-          function (card) { return !card.hidden; });
-      } else {
-        group.hidden = false;
-        if (group.dataset.wasOpen !== undefined) {
-          group.open = group.dataset.wasOpen === '1';
-          groupOpen[key] = group.open;
-          delete group.dataset.wasOpen;
-        }
-      }
+  function setActive(anchor) {
+    items.forEach(function (item) {
+      var active = item.anchor === anchor;
+      item.button.classList.toggle('is-active', active);
+      if (active) item.button.setAttribute('aria-current', 'true');
+      else item.button.removeAttribute('aria-current');
     });
   }
-
-  function applyFilter() {
-    if (!search) return;
-    // 面板可能被 settings.js 重建过（它用 root.textContent='' 清空 .settings-body 再重挂），
-    // 缓存的节点会变成孤儿——每次过滤前重新收集，成本只有 19 次 querySelectorAll。
-    collectPanels();
+  function sync() {
+    if (settings.hidden || filtering || Date.now() < spyPaused) return;
+    var current = null;
+    var header = document.querySelector('.masthead-row');
+    var line = Math.max(96, (header ? header.getBoundingClientRect().bottom : 0) + 24);
+    items.forEach(function (item) {
+      if (!item.panel || item.panel.offsetParent === null) return;
+      if (!current || item.panel.getBoundingClientRect().top <= line) current = item;
+    });
+    setActive(current && current.anchor);
+  }
+  function refreshDirectory() {
     var query = search.value.trim().toLowerCase();
-    var empty = emptyNode();
-    var statusCard = statusCardEl();
-    if (statusCard) statusCard.hidden = !!query;
-    if (!query) {
-      items.forEach(function (item) { item.hidden = false; });
-      panels.forEach(function (panel) { panel.hidden = panel.dataset.wasHidden === '1'; });
-      empty.hidden = true;
-      setGroupsFiltered(false);
-      if (countLabel) countLabel.textContent = '';
-      sync();
-      return;
-    }
+    var searching = !!query;
     var matched = 0;
-    panels.forEach(function (panel) {
-      if (panel.dataset.wasHidden === undefined) panel.dataset.wasHidden = panel.hidden ? '1' : '0';
-      var hit = panelText(panel).indexOf(query) !== -1;
-      if (hit) matched += 1;
-      // 搜索期间忽略「原本就藏着」的状态：命中就显示，未命中就收起。
-      // （之前写成 `!hit && wasHidden !== '1'`，把「原本隐藏」的面板反而强制显示了。）
-      panel.hidden = !hit;
-      var button = buttonFor(panel.getAttribute('data-setting-anchor'));
-      if (button) button.hidden = !hit;
+    var first = null;
+    var cards = Object.create(null);
+    settings.querySelectorAll('[data-setting-anchor]').forEach(function (card) {
+      cards[card.dataset.settingAnchor] = card;
     });
-    empty.hidden = matched !== 0;
-    if (!matched) empty.textContent = '没有匹配「' + search.value.trim() + '」的设置项。可以换一个关键词，例如「主题」「推送」。';
-    setGroupsFiltered(true);
-    if (countLabel) countLabel.textContent = matched ? '匹配 ' + matched + ' 项' : '没有匹配项';
-    var first = panels.filter(function (panel) { return !panel.hidden; })[0];
-    if (first) setActive(buttonFor(first.getAttribute('data-setting-anchor')));
-    // 丢掉自己刚造成的 mutation 记录，避免观察者把自己再拉起来一遍。
-    if (observer) observer.takeRecords();
-  }
-
-  // settings.js 会异步渲染/重建面板（群列表、运行信息、配对卡都是后挂的），
-  // 其中还会主动清掉 #groupbox 的 hidden——搜索期间这会和我们刚设的过滤打架。
-  // 挂一个观察者：面板或 hidden 一变，且当前有查询，就重跑一次过滤（收敛即停）。
-  var observer = null;
-  if (window.MutationObserver) {
-    observer = new MutationObserver(function (records) {
-      if (!search || !search.value.trim()) return;
-      // 只关心「面板出现/消失」和「hidden 被外部改动」。
-      var relevant = records.some(function (record) {
-        return record.type === 'childList' || record.attributeName === 'hidden';
+    groups.forEach(function (group) {
+      // 只搬位置不对的卡片：异步到达的运行信息不会重建其它组，也不会抢走表单焦点。
+      var next = group.box.firstElementChild;
+      var visible = 0;
+      var total = 0;
+      group.items.forEach(function (item) {
+        var panel = cards[item.anchor];
+        item.panel = panel || null;
+        if (panel) {
+          if (panel !== next) group.box.insertBefore(panel, next);
+          next = panel.nextElementSibling;
+          total += 1;
+        }
+        var text = searching && panel ? item.button.textContent + ' ' + Array.from(panel.querySelectorAll(
+          '.section-title,.panel-heading h2,.field>span,.field>strong,.field .name,.field .desc,' +
+          'legend,label>span>strong,label>span>small,summary,.theme-option-body strong,' +
+          '.theme-option-body small,button[id],h3,h4,.kv span:first-child'
+        )).map(function (part) { return part.textContent; }).join(' ') : '';
+        var hit = !!panel && !panel.hidden && (!searching || text.toLowerCase().includes(query));
+        // 过滤只管可见性，不抢后台接入流程对 hidden 的读写。
+        if (panel) panel.classList.toggle('settings-filtered', searching && !hit);
+        item.button.hidden = !hit;
+        item.option.hidden = !hit;
+        item.option.disabled = !hit;
+        if (!hit) return;
+        visible += 1;
+        matched += 1;
+        if (!first) first = item;
       });
-      if (!relevant) return;
-      applyFilter();
+      if (group.count.textContent !== (searching ? visible : total) + ' 项') {
+        group.count.textContent = (searching ? visible : total) + ' 项';
+      }
+      if (searching && !filtering) group.wasOpen = group.node.open;
+      if (!searching && filtering) group.node.open = group.wasOpen;
+      if (searching && visible) group.node.open = true;
+      group.node.hidden = searching ? !visible : !total;
+      group.optionGroup.hidden = !visible;
+      group.directory.hidden = !visible;
     });
+    filtering = searching;
+    statusCard.hidden = searching;
+    shortcuts.hidden = searching;
+    empty.hidden = !searching || !!matched;
+    if (!empty.hidden) empty.textContent = '没有匹配「' + search.value.trim() + '」的设置项。';
+    countLabel.textContent = searching ? (matched ? '匹配 ' + matched + ' 项' : '没有匹配项') : '';
+    if (searching) setActive(first && first.anchor);
+    else sync();
+    return first;
   }
+  function openGroupFor(el) {
+    var group = el && el.closest('.settings-group');
+    if (group) group.open = true;
+  }
+  function go(anchor, targetId, move) {
+    if (!entries[anchor] && anchor !== 'hosting-status') return false;
+    var el = panelEl(anchor);
+    if (!el || el.hidden) return false;
+    if (el.classList.contains('settings-filtered')) {
+      search.value = '';
+      refreshDirectory();
+    }
+    openGroupFor(el);
+    var target = targetId ? document.getElementById(targetId) : el;
+    if (!target || !el.contains(target) || target.hidden) return false;
+    for (var parent = target; parent !== el; parent = parent.parentElement) {
+      if (parent.tagName === 'DETAILS') parent.open = true;
+    }
+    if (target.disabled) target = el;
+    setActive(anchor);
+    spyPaused = Date.now() + 1000;
+    if (move) { move(target.id); return true; }
+    scrollTargetIntoView(target, motionIsPaused() ? 'instant' : 'smooth');
+    if (!target.matches('button,input,select,textarea,a[href],[tabindex]')) target.setAttribute('tabindex', '-1');
+    target.focus({preventScroll: true});
+    return true;
+  }
+  window.nhOpenSetting = function (anchor, targetId, move) {
+    if (settings.hidden) document.getElementById('tab-settings-button').click();
+    refreshDirectory();
+    return go(anchor, targetId, move);
+  };
+  window.nhRefreshSettingsDirectory = refreshDirectory;
 
-  if (search) {
-    search.addEventListener('input', applyFilter);
-    search.addEventListener('keydown', function (event) {
-      if (event.key === 'Escape') {
+  var placeholder = document.createElement('option');
+  placeholder.value = '';
+  placeholder.textContent = '跳到某个设置项…';
+  jump.appendChild(placeholder);
+  groups.forEach(function (group) {
+    group.items.forEach(function (item) { group.optionGroup.appendChild(item.option); });
+    jump.appendChild(group.optionGroup);
+    settings.appendChild(group.node);
+  });
+  jump.addEventListener('change', function () {
+    go(jump.value);
+    jump.value = '';
+  });
+  settings.addEventListener('click', function (event) {
+    var button = event.target.closest('[data-goto],[data-quick-goto]');
+    if (button) go(button.dataset.goto || button.dataset.quickGoto, button.dataset.focusSetting);
+  });
+  search.addEventListener('input', refreshDirectory);
+  search.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      search.value = '';
+      refreshDirectory();
+    } else if (event.key === 'Enter') {
+      var first = refreshDirectory();
+      if (first) {
         event.preventDefault();
-        search.value = '';
-        applyFilter();
-        return;
+        go(first.anchor);
       }
-      if (event.key === 'Enter') {
-        var first = panels.filter(function (panel) { return !panel.hidden; })[0];
-        if (!first) return;
-        event.preventDefault();
-        spyPaused = Date.now() + 700;
-        scrollTargetIntoView(first, motionIsPaused() ? 'auto' : 'smooth');
-      }
-    });
-    if (observer) observer.observe(settings, {subtree: true, childList: true, attributes: true, attributeFilter: ['hidden']});
-
-    // 切走页签时清掉过滤，免得下次进来一片空白。
-    document.addEventListener('click', function (event) {
-      if (!event.target.closest('[data-tab]')) return;
-      if (event.target.closest('#tab-settings-button')) return;
+    }
+  });
+  window.addEventListener('scroll', sync, {passive: true});
+  window.addEventListener('resize', sync, {passive: true});
+  document.addEventListener('click', function (event) {
+    var tab = event.target.closest('.tabs [role="tab"]');
+    if (!tab) return;
+    if (tab.dataset.tab !== 'settings') {
       if (!search.value) return;
       search.value = '';
-      applyFilter();
-    });
-  }
+    }
+    refreshDirectory();
+  });
+  // 只监听面板挂载以及 QQ 订阅群的就绪状态；组内的定时状态更新无需重排目录。
+  var observer = new MutationObserver(refreshDirectory);
+  observer.observe(body, {childList: true});
+  var groupbox = document.getElementById('groupbox');
+  observer.observe(groupbox, {attributes: true, attributeFilter: ['hidden']});
+  refreshDirectory();
 })();
 </script>
 <script src="js/notice.js"></script>
@@ -2620,13 +2421,13 @@ function initFontScalePreference() {
   });
 }
 
-// 传输层错误（QQ 未登录 ⇒ NapCat 的 OneBot 端口拒绝连接）在界面上只应显示一句人话。
+// 传输层错误（QQ 未登录 ⇒ 引擎的 OneBot 端口拒绝连接）在界面上只应显示一句人话。
 // 服务端仍按契约在 JSON 的 error 字段里保留原始 socket 文本（方便排查），这里在展示前统一翻译一次，
 // 避免「读取群列表失败：<urlopen error [WinError 10061] 由于目标计算机积极拒绝，无法连接。>」这类消息漏到各个面板。
 function friendlyError(raw) {
   var text = String(raw == null ? '' : raw).trim();
   if (/10061|积极拒绝|Connection refused|ECONNREFUSED/i.test(text)) return '连接被拒绝：对方服务没有在运行，或没有监听这个地址。';
-  if (/10060|timed out|超时/i.test(text)) return '连接超时：QQ 或 NapCat 没有响应，请稍后重试。';
+  if (/10060|timed out|超时/i.test(text)) return '连接超时：QQ 或引擎没有响应，请稍后重试。';
   if (/Chaoxing login session is invalid or expired/i.test(text)) return '学习通登录状态无效或已过期：优先在浏览器重新登录并自动读取；失败时用托盘「读取学习通登录凭证」；仍失败可展开设置里的「高级：手动粘贴登录凭证」（可能缺少 HttpOnly 项）。';
   if (/^HTTP \d+$/.test(text)) return '请求失败（' + text.slice(5) + '），请重试。';
   if (/Failed to fetch|NetworkError|Load failed|不能连接到远程服务器/i.test(text)) return '本机服务没有响应，先看看群务台是不是还在运行。';
@@ -2709,12 +2510,11 @@ function setupApi(path, options) {
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wireTabs, {once: true});
 else wireTabs();
 // 引导脚本 guide.js 没加载到时 runAutoSetup 不存在，这个按钮本来也做不了事，别连带炸掉整页。
-if (typeof runAutoSetup === 'function') document.getElementById('auto-setup').onclick=runAutoSetup; document.getElementById('go').onclick=run; document.getElementById('refresh-qr').onclick=refreshQr; document.getElementById('restart-napcat').onclick=runRestart; document.getElementById('napcat-connect').onclick=runConnectNapcat; var coldOpen=document.getElementById('coldstart-guide-open'); if(coldOpen)coldOpen.addEventListener('click',pointToConnect); var coldClose=document.getElementById('coldstart-guide-close'); if(coldClose)coldClose.addEventListener('click',function(){try{localStorage.setItem(COLD_KEY,'1');}catch(error){}updateColdStartGuide();}); document.querySelectorAll('input[name="login-method"]').forEach(function(radio){radio.onchange=function(){document.getElementById('uin').disabled=radio.value!=='uin';};});
+if (typeof runAutoSetup === 'function') document.getElementById('auto-setup').onclick=runAutoSetup; document.getElementById('go').onclick=run; document.getElementById('open-qq').onclick=runOpenQq; document.getElementById('restart-engine').onclick=runRestart; var coldOpen=document.getElementById('coldstart-guide-open'); if(coldOpen)coldOpen.addEventListener('click',pointToConnect); var coldClose=document.getElementById('coldstart-guide-close'); if(coldClose)coldClose.addEventListener('click',function(){try{localStorage.setItem(COLD_KEY,'1');}catch(error){}updateColdStartGuide();});
 document.getElementById('group-search').addEventListener('input',function(event){if(!event.isComposing)renderGroupFilter();});document.getElementById('group-search').addEventListener('compositionend',renderGroupFilter);document.getElementById('retry-groups').onclick=loadGroups;document.getElementById('select-suggested').onclick=function(){document.querySelectorAll('#groups .group-row[data-suggested="true"] input').forEach(function(input){input.checked=true;});};document.getElementById('clear-groups').onclick=function(){document.querySelectorAll('#groups input[type="checkbox"]').forEach(function(input){input.checked=false;});};
 document.getElementById('save').onclick=function(){var save=document.getElementById('save');var groups=[].slice.call(document.querySelectorAll('#groups input:checked')).map(function(i){return i.value;});if(!groups.length&&!window.confirm('未选择任何群，将清空所有订阅。确认继续？'))return;save.disabled=true;document.getElementById('result').textContent='正在保存…';setupApi('/api/subscriptions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({groups:groups})}).then(function(result){if(!result.applied)throw Error(result.error||'服务端未保存订阅');document.getElementById('result').textContent='订阅已保存并生效';}).catch(function(e){document.getElementById('result').textContent='保存失败：'+e.message;}).then(function(){save.disabled=false;});}; refreshQr(); checkSetup();
-// 未连接时每 5 秒复查登录态；二维码只在 NapCat 换了新图（qr_stamp 变了）时才重取。
-// 连上后 #qrbox 会被隐藏，轮询自动停止，避免反复重载群列表覆盖用户已勾选的订阅。
-window.setInterval(function () { if (window.nhInstallInProgress) return; var box = document.getElementById('qrbox'); if (box && !box.hidden) { checkSetup(); } }, 5000);
+// 每 5 秒复查引擎与登录状态；已登录时不再轮询，避免反复重载群列表覆盖用户已勾选的订阅。
+window.setInterval(function () { if (window.nhInstallInProgress) return; checkSetup(); }, 5000);
 // B：清空已完成——两段式确认，文案必须写清范围（已完成/已忽略/已过期），0 条不报成功。
 var clearFinishedButton = document.getElementById('tasks-clear-done');
 var clearFinishedTimer = null;
@@ -2748,48 +2548,6 @@ if (clearFinishedButton) clearFinishedButton.onclick = function () {
     clearFinishedButton.textContent = '清空已完成';
   });
 };
-// NapCat 目录输入：用户从资源管理器「复制为路径」拿到的值常带引号，也会混用正反斜杠。
-// 统一在这里洗干净再交给后端，别让用户为了一个斜杠去改 .env。
-function normalizeNapcatDir(raw) {
-  var value = String(raw === null || raw === undefined ? '' : raw).trim();
-  if (value.length > 1) {
-    var first = value.charAt(0);
-    if ((first === '"' || first === '\u201c' || first === "'") && value.charAt(value.length - 1) === (first === '\u201c' ? '\u201d' : first)) {
-      value = value.slice(1, -1).trim();
-    }
-  }
-  // 像 Windows 绝对路径（D:/x 或 \\\\server\\share）就统一成反斜杠；其它（如 /opt/napcat）原样保留。
-  if (/^[A-Za-z]:[\\/]/.test(value) || value.indexOf('\\\\') === 0) value = value.replace(/\//g, '\\');
-  return value;
-}
-function saveNapcatDir() {
-  var button = document.getElementById('napcat-dir-save');
-  var input = document.getElementById('napcat-dir');
-  var result = document.getElementById('napcat-dir-result');
-  if (!button || !input) return;
-  var value = normalizeNapcatDir(input.value);
-  input.value = value;
-  button.disabled = true;
-  if (result) result.textContent = '正在保存并重载…';
-  setupApi('/api/settings', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({napcat_dir: value})}).then(function (saved) {
-    if (!saved || !saved.ok) throw Error((saved && saved.error) || '保存失败');
-    var written = typeof saved.napcat_dir === 'string' ? saved.napcat_dir : value;
-    input.value = written;
-    return setupApi('/api/napcat/status').then(function (status) {
-      var root = status && status.napcat_root ? status.napcat_root : '';
-      // 没认出来时不要把用户填的路径清空：保存其实已经成功了，清空会让人以为白填了一遍。
-      if (result) {
-        result.textContent = root
-          ? '已保存。当前 NapCat 路径：' + root
-          : '已保存到配置，但在 ' + written + ' 里没找到 NapCat 引擎（NapCatWinBootMain.exe）。把路径指到含该文件的目录，再点一次「保存并重载」。';
-      }
-      if (typeof checkSetup === 'function') checkSetup();
-    });
-  }).catch(function (error) {
-    if (result) result.textContent = '保存失败：' + ((error && error.message) || '未知原因');
-  }).then(function () { button.disabled = false; });
-}
-var napcatSave=document.getElementById('napcat-dir-save');if(napcatSave)napcatSave.onclick=saveNapcatDir;
  // 令牌不再落 localStorage（红队 S1）：换 Cookie 成功时地址栏里已经没有 token；
 // 换失败时它仍可走 X-Token 兼容路径，但只活在这个页面的内存里，关掉就没了。
 var token = nhUrlToken;
@@ -4127,6 +3885,9 @@ function noticeOption(select, value, label) {
 
 function noticeToolbar() {
   var bar = el('div', 'notice-toolbar');
+  var filters = el('div', 'notice-filters');
+  filters.setAttribute('role', 'group');
+  filters.setAttribute('aria-label', '筛选推送');
   var search = el('input', 'notice-search');
   search.type = 'search';
   search.id = 'notice-search';
@@ -4138,7 +3899,7 @@ function noticeToolbar() {
     noticeState.q = search.value;
     renderNoticeInbox();
   });
-  bar.appendChild(search);
+  filters.appendChild(search);
 
   var groupSelect = el('select');
   groupSelect.id = 'notice-group';
@@ -4153,7 +3914,7 @@ function noticeToolbar() {
     noticeState.group = groupSelect.value;
     renderNoticeInbox();
   });
-  bar.appendChild(groupSelect);
+  filters.appendChild(groupSelect);
 
   var kindSelect = el('select');
   kindSelect.id = 'notice-kind';
@@ -4168,9 +3929,9 @@ function noticeToolbar() {
     noticeState.kind = kindSelect.value;
     renderNoticeInbox();
   });
-  bar.appendChild(kindSelect);
+  filters.appendChild(kindSelect);
 
-  bar.appendChild(feedWidthBar());
+  bar.append(filters, feedWidthBar());
   return bar;
 }
 
@@ -4320,13 +4081,13 @@ function renderHistoryGroups(groups) {
     option.value = group.group_id;
     filter.appendChild(option);
   });
-  document.getElementById('history-group-note').textContent = groups.length ? '默认勾选当前订阅白名单群，可调整后单独回溯。' : '当前没有可选群。等 NapCat 登录后再试。';
+  document.getElementById('history-group-note').textContent = groups.length ? '默认勾选当前订阅白名单群，可调整后单独回溯。' : '当前没有可选群。等 QQ 登录后再试。';
 }
 
 function loadHistoryGroups() {
   var note = document.getElementById('history-group-note');
   note.textContent = '正在读取可选群…';
-  api('/api/napcat/groups').then(function (data) {
+  api('/api/engine/groups').then(function (data) {
     if (!data.ok || !Array.isArray(data.groups)) throw new Error(data.error || '群列表暂不可用');
     var groups = data.groups.filter(function (group) { return group && group.group_id !== undefined && group.group_id !== null; }).map(function (group) {
       return {group_id: String(group.group_id), name: String(group.name || group.group_id), selected: group.selected === true};
@@ -4342,6 +4103,16 @@ function historyDates() {
 }
 
 var historyCancelPending = false;
+var activeHistoryJob = null;
+var historyResumePending = false;
+var historyPanel = document.getElementById('inbox-history');
+var historyToggle = document.getElementById('inbox-history-jump');
+
+function showHistoryPanel(open) {
+  historyPanel.hidden = !open;
+  historyToggle.setAttribute('aria-expanded', String(open));
+}
+historyToggle.onclick = function () { showHistoryPanel(historyPanel.hidden); };
 
 function setHistoryButtonsBusy(busy) {
   document.getElementById('history-fetch').disabled = busy;
@@ -4380,16 +4151,21 @@ function showHistoryJob(kind, status) {
   setHistoryButtonsBusy(running);
 }
 
-function pollHistoryJob(kind) {
-  var path = kind === 'history' ? '/api/history/fetch/status' : '/api/inbox/classify/status';
-  api(path).then(function (status) {
+function historyJobStatus(kind) {
+  return api(kind === 'history' ? '/api/history/fetch/status' : '/api/inbox/classify/status');
+}
+
+function pollHistoryJob(kind, status) {
+  Promise.resolve(status || historyJobStatus(kind)).then(function (status) {
     showHistoryJob(kind, status);
     if (status.running) {
       window.setTimeout(function () { pollHistoryJob(kind); }, 1000);
-    } else if (kind === 'classify' && status.result && status.result.ok) {
-      loadInbox(false);
+    } else {
+      activeHistoryJob = null;
+      if (kind === 'classify' && status.result && status.result.ok) loadInbox(false);
     }
   }).catch(function (error) {
+    activeHistoryJob = null;
     document.getElementById('history-job').hidden = false;
     document.getElementById('history-job-note').textContent = '任务状态读取失败：' + error.message;
     setHistoryButtonsBusy(false);
@@ -4415,6 +4191,7 @@ function cancelHistoryJob() {
 document.getElementById('history-cancel').onclick = cancelHistoryJob;
 
 function startHistoryJob(kind) {
+  if (activeHistoryJob) return;
   var groups = selectedHistoryGroups();
   if (!groups.length) {
     document.getElementById('history-group-note').textContent = '请至少选择一个群。';
@@ -4436,6 +4213,7 @@ function startHistoryJob(kind) {
     payload.limit = limit;
     path = '/api/inbox/classify';
   }
+  activeHistoryJob = kind;
   setHistoryButtonsBusy(true);
   var box = document.getElementById('history-job');
   box.hidden = false;
@@ -4447,6 +4225,7 @@ function startHistoryJob(kind) {
     if (!result.ok || !result.started) throw new Error(result.error || '任务没有启动');
     pollHistoryJob(kind);
   }).catch(function (error) {
+    activeHistoryJob = null;
     document.getElementById('history-job-note').textContent = '启动失败：' + error.message;
     setHistoryButtonsBusy(false);
   });
@@ -4748,8 +4527,19 @@ function loadInbox(append) {
 function loadInboxTab() {
   loadHistoryGroups();
   loadInbox(false);
-  api('/api/history/fetch/status').then(function (status) { if (status.running) pollHistoryJob('history'); });
-  api('/api/inbox/classify/status').then(function (status) { if (status.running) pollHistoryJob('classify'); });
+  if (activeHistoryJob) { showHistoryPanel(true); return; }
+  if (historyResumePending) return;
+  historyResumePending = true;
+  var kinds = ['history', 'classify'];
+  Promise.allSettled(kinds.map(historyJobStatus)).then(function (results) {
+    historyResumePending = false;
+    if (activeHistoryJob) return;
+    var index = results.findIndex(function (result) { return result.status === 'fulfilled' && result.value.running; });
+    if (index < 0) return;
+    activeHistoryJob = kinds[index];
+    showHistoryPanel(true);
+    pollHistoryJob(activeHistoryJob, results[index].value);
+  });
 }
 
 document.getElementById('history-all-groups').onclick = function () { document.querySelectorAll('#history-groups input[type="checkbox"]').forEach(function (input) { input.checked = true; }); };
@@ -4852,12 +4642,14 @@ function downloadFirewallScript(port){
 })();
 
 function wireTabs() {
+var settingsScrollY = null;
 document.querySelectorAll('.tabs button[role="tab"]').forEach(function (button) {
   button.onclick = function () {
     var scrollYBefore = window.scrollY;
     var oldButton = document.querySelector('.tabs button.active');
     var oldTab = oldButton ? oldButton.getAttribute('data-tab') : '';
     var tab = button.getAttribute('data-tab');
+    if (oldTab === 'settings' && tab !== 'settings') settingsScrollY = scrollYBefore;
     var order = ['tasks', 'notices', 'inbox', 'settings'];
     document.querySelectorAll('.tabs button[role="tab"]').forEach(function (other) {
       other.classList.remove('active');
@@ -4876,12 +4668,12 @@ document.querySelectorAll('.tabs button[role="tab"]').forEach(function (button) 
     document.body.dataset.tab = tab;
     if (tab === 'notices') loadNotices();
     if (tab === 'inbox') loadInboxTab();
-    if (tab === 'settings' && oldTab !== 'settings') loadSettings();
+    if (tab === 'settings' && oldTab !== 'settings') loadSettings(settingsScrollY);
     // 待办页签藏起来的时候量不到高度（syncUpcomingMinHeight 会跳过），切回来补算一次锁高。
     if (tab === 'tasks') syncUpcomingMinHeight();
     // 切页后内容高度变了：当前位置若已超出新页面高度，明确回到顶部。
     // 不这么做浏览器会把 scrollTop 夹到新的最大值，看起来就像「切页时界面抖一下」。
-    if (window.scrollY !== scrollYBefore && document.documentElement.scrollHeight <= scrollYBefore + window.innerHeight) {
+    if (tab !== 'settings' && window.scrollY !== scrollYBefore && document.documentElement.scrollHeight <= scrollYBefore + window.innerHeight) {
       window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
     }
   };
@@ -5100,21 +4892,9 @@ function railExportIcs() {
 }
 
 function railShowSubscription() {
-  showSettingsTab();
-  if (window.__nhRefreshSyncInfo) window.__nhRefreshSyncInfo();
-  var attempts = 0;
-  function reveal() {
-    var target = document.getElementById('sync-url') || document.getElementById('sync-qr');
-    if (target && target.scrollIntoView) {
-      scrollTargetIntoView(target, motionPreferencePaused ? 'auto' : 'smooth');
-      if (target.focus) target.focus({preventScroll: true});
-      railNote('已跳到设置里的订阅二维码。', 'ok');
-      return;
-    }
-    if (++attempts < 12) window.setTimeout(reveal, 200);
-    else railNote('订阅卡片还没渲染出来，请点上方「设置」查看。', 'warn');
+  if (!window.nhOpenSetting('calendar', 'sync-url')) {
+    showFeedback('没有找到订阅二维码，请在设置里打开「iPhone 日历」。', 'error');
   }
-  window.setTimeout(reveal, 120);
 }
 
 // 动效开关只留在「设置 → 外观」里（#pref-motion-enabled）。
@@ -5126,7 +4906,7 @@ function renderRailHealth() {
   if (!list) return;
   list.innerHTML = '<li class="health-row" data-state="pending"><span class="health-dot"></span><span class="health-label">正在检测…</span></li>';
   if (message) message.textContent = '正在检测…';
-  // 自检要探 NapCat 端口、微信目录、Tailscale 子进程，慢的时候要好几秒；
+  // 自检要探引擎端口、微信目录、Tailscale 子进程，慢的时候要好几秒；
   // 超过 8 秒还没回来就先说「还在等」，别让人对着「正在检测…」猜是不是卡死了。
   var slow = window.setTimeout(function () {
     if (message) message.textContent = '自检较慢，还在等结果…（可以点「重新检测」再试一次）';
@@ -5147,7 +4927,7 @@ function renderRailHealth() {
         var hint = document.createElement('span'); hint.className = 'health-hint'; hint.textContent = row.hint;
         item.appendChild(hint);
       }
-      if (row.label === '消息推送' && row.state !== 'ok') { var settingsButton = document.createElement('button'); settingsButton.type = 'button'; settingsButton.className = 'btn btn-small'; settingsButton.textContent = '去设置'; settingsButton.onclick = showSettingsTab; item.appendChild(settingsButton); }
+      if (row.label === '消息推送' && row.state !== 'ok') { var settingsButton = document.createElement('button'); settingsButton.type = 'button'; settingsButton.className = 'btn btn-small'; settingsButton.textContent = '去设置'; settingsButton.dataset.quickGoto = 'push'; item.appendChild(settingsButton); }
       list.appendChild(item);
     });
     var bad = rows.filter(function (row) { return row.state !== 'ok'; }).length;
@@ -5320,9 +5100,11 @@ function scrollWizardTarget(target){
 }
 function settleScrollWizardTarget(id){
   var watched=0,scrolled=false,corrected=false,changed=false,last=-1,same=0;// watched 上限 240 帧约 4s，防死循环
+  var settingsTab=document.getElementById('tab-settings');
   requestAnimationFrame(function tick(){
     if(watched>240)return;
     watched++;
+    if(settingsTab&&settingsTab.hidden)return;
     var target=document.getElementById(id);
     if(!target||!target.isConnected){requestAnimationFrame(tick);return;}
     var h=target.offsetHeight;
@@ -5336,7 +5118,7 @@ function settleScrollWizardTarget(id){
     requestAnimationFrame(tick);
   });
 }
-function openPlatformSetupTarget(key){var id=setupTargets[key];if(!id)return;closeWizard();var tab=document.getElementById('tab-settings-button');if(tab)tab.click();settleScrollWizardTarget(id);}
+function openPlatformSetupTarget(key){var id=setupTargets[key];if(!id)return;closeWizard();window.nhOpenSetting(key,id,settleScrollWizardTarget);}
 // —— 配置体检：横幅点开就地展开，每行「平台 + 后端给的 headline + 一个动作按钮」。 ——
 // 前端只读 headline / action，不自己从 engine_state 等字段推一遍（那正是这轮要消灭的推导）。
 function platformRows(d){
@@ -5370,7 +5152,7 @@ function postCheckupApi(row,button,action){
       if(x.ok===false)throw Error((x&&x.error)||'没成功');
       button.disabled=false;button.textContent=label;
       // QQ 的「帮我连上它」成功后，QQ 卡的状态交给后端重新给：调 checkSetup() 刷新，前端不自己推。
-      if(action.target.indexOf('/api/napcat/')===0&&typeof checkSetup==='function')checkSetup();
+      if(action.target.indexOf('/api/engine/')===0&&typeof checkSetup==='function')checkSetup();
       refreshBanner();
     })
     .catch(function(e){

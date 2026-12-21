@@ -1,6 +1,6 @@
 """宿主机操作的唯一入口：提权执行、防火墙规则、宿主操作审计。
 
-为什么单独一个模块：防火墙放行、装 Tailscale、往 QQ 目录拷 NapCat 加载器都需要管理员
+为什么单独一个模块：防火墙放行、装 Tailscale、往安装目录写文件都需要管理员
 权限，之前 webapp / packaging.launcher / tunnel 各写一套 ``ShellExecuteW(runas)``，
 netsh 命令也抄了三份。这里只做集中，命令字符串与旧实现逐字一致（先照抄，不改行为）。
 

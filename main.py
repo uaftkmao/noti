@@ -65,7 +65,7 @@ _COMMANDS = (
             ("--reset", {"action": "store_true", "help": "先清空待办库再回填"}),
         ),
     ),
-    ("catchup", "从 NapCat 补采最近的历史群消息", cli_commands.command_catchup, ()),
+    ("catchup", "从引擎补采最近的历史群消息", cli_commands.command_catchup, ()),
     (
         "doctor", "自检", cli_commands.command_doctor,
         (

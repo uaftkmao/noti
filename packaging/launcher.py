@@ -3,7 +3,7 @@
 - 首次运行生成 `.env`（随机 token）并创建桌面快捷方式，之后复用。
 - 拉起 `noticehub.exe --env <env> run` 作为子进程（无控制台窗口）。
 - 托盘菜单：开始托管 / 结束托管 / 打开控制台 / 退出（浮窗启用时才多一项「显示/隐藏浮窗」）。
-- **从托盘退出 = 结束托管（停 NapCat、按设置恢复电脑版 QQ）+ 关服务子进程 + 关程序**。
+- **从托盘退出 = 结束托管（停止引擎）+ 关服务子进程 + 关程序**。
 
 托管本身实现在 `noticehub/hosting.py`（与网页设置共用同一份逻辑，避免两套真相源）。
 """
@@ -62,12 +62,12 @@ SHORTCUT_NAME = "notice-hub.lnk"
 WATCHDOG_POLL_SECONDS = 2.0
 WATCHDOG_BACKOFF_SECONDS = (5.0, 15.0, 45.0)
 APPLYING_FLAG_MAX_AGE_SECONDS = 600
-# 托盘「退出」的硬兜底：托管要动 NapCat 与电脑版 QQ，慢也得有个上限。
+# 托盘「退出」的硬兜底：托管要停引擎与相关子进程，慢也得有个上限。
 QUIT_HARD_DEADLINE_SECONDS = 30.0
-# 退出时「托管收尾」这一步自己的预算：停 NapCat、按设置开回 QQ。超了就放弃，
+# 退出时「托管收尾」这一步自己的预算：停引擎。超了就放弃，
 # 不让它把整个退出拖到硬兜底那 30 秒（用户 2026-10-31 06:19 等了 40 秒还被强杀）。
 QUIT_TEARDOWN_BUDGET_SECONDS = 5.0
-# 托盘「忙」的上限：hosting.start/stop 要等 NapCat 起来，可能长时间不返回；超过这个
+# 托盘「忙」的上限：hosting.start/stop 要等引擎起来，可能长时间不返回；超过这个
 # 时间就自愈复位，否则菜单会一直全灰、用户连「重启并更新」都点不了（2026-10-24 现场）。
 BUSY_TIMEOUT_SECONDS = 90.0
 # `--quit` 与托盘之间的信号文件：托盘没有可投递的窗口消息，看门狗每
@@ -92,10 +92,10 @@ ENV_TEMPLATE = (
     "QQ_DIGEST_WEB_TOKEN={token}\n"
     "QQ_DIGEST_ONEBOT_ENABLED=1\n"
     "QQ_DIGEST_ONEBOT_TOKEN={onebot_token}\n"
-    "QQ_DIGEST_NAPCAT_API_TOKEN=\n"
-    "QQ_DIGEST_NAPCAT_API_URL=http://127.0.0.1:3001\n"
-    "# 二维码路径留空：向导页点「一键接入」会自动找到 NapCat 的 cache\\qrcode.png 并写在这里\n"
-    "QQ_DIGEST_NAPCAT_QR_PATH=\n"
+    "QQ_DIGEST_SNOWLUMA_API_TOKEN=\n"
+    "QQ_DIGEST_SNOWLUMA_API_URL=http://127.0.0.1:3000\n"
+    "# 引擎安装目录留空：默认 <数据目录>\\engine\\snowluma；安装包留空时用内置包或下载地址\n"
+    "QQ_DIGEST_SNOWLUMA_HOME=\n"
     # AI 默认「不接」：首装不许假设本机有 Ollama 或 CodeBuddy CLI。以前这里写死了开发机上的
     # 本地模型名、本机推理端点和一个假钥匙，别人机器上没有 Ollama，摘要就静默失效、用户还
     # 以为开着 —— 这就是「AI 摘要默认落本地模型」那个 bug。现在交给「设置 → AI 摘要」引导
@@ -786,7 +786,7 @@ def _launch_service(root: Path, env_file: Path, port: int | None = None) -> subp
 def _port_probe(port: int) -> str:
     """Return ``qq-tasks``, ``occupied`` or ``free`` for a candidate port."""
     try:
-        with urllib.request.urlopen("http://127.0.0.1:%d/api/health" % port, timeout=0.6) as response:
+        with urllib.request.urlopen("http://127.0.0.1:%d/api/health" % port, timeout=1.5) as response:
             if response.status != 200:
                 return "occupied"
             try:
@@ -842,14 +842,17 @@ def _last_service_error_message(root: Path, limit: int = 60) -> str:
 def _wait_health(port: int, process: subprocess.Popen, timeout: float = 30.0) -> bool:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
+        if process.poll() is not None:
+            return False
         try:
             if _port_probe(port) == "qq-tasks":
-                if process.poll() is not None:
-                    return False
+                # 确认一次，避免刚好读到旧实例；但确认失败只是瞬时抖动（数据库忙、
+                # 请求排队），不能就此把刚起来的服务杀掉，继续等到 deadline。
                 time.sleep(min(0.6, max(0.0, deadline - time.monotonic())))
                 if process.poll() is not None:
                     return False
-                return _port_probe(port) == "qq-tasks" and process.poll() is None
+                if _port_probe(port) == "qq-tasks":
+                    return True
         except Exception:
             if process.poll() is not None:
                 return False
@@ -1243,8 +1246,8 @@ class TrayHost:
     def _status_line(self) -> str:
         status = hosting.hosting_status(self.settings)
         qq = "电脑版 QQ 运行中" if status["user_qq_running"] else "电脑版 QQ 未运行"
-        napcat = "NapCat 在线" if status["napcat_online"] else ("NapCat 已启动" if status["napcat_running"] else "NapCat 未启动")
-        return "%s · %s · %s" % ("托管中" if status["hosting_active"] else "未托管", napcat, qq)
+        engine = "引擎在线" if status.get("engine_online") else ("引擎已启动" if status.get("engine_running") else "引擎未启动")
+        return "%s · %s · %s" % ("托管中" if status["hosting_active"] else "未托管", engine, qq)
 
     def _notify(self, message: str) -> None:
         if self.icon is not None:
@@ -1515,10 +1518,10 @@ class TrayHost:
         """退出流程：每一步都各自兜住异常，任何一步炸了都不许拦住后面的退出。
 
         顺序是「先断服务与图标，再清理外部进程」：服务子进程一停、托盘图标一关，
-        用户立刻看到程序关了；托管收尾（停 NapCat、按设置开回电脑版 QQ）属于清理
+        用户立刻看到程序关了；托管收尾（停止引擎）属于清理
         外部进程，慢一点也不能拖住整个退出——2026-10-31 06:19 就是它吃掉 30 秒，
         用户点了退出等 40 秒还被强杀。托管收尾只在本地做（读 data/hosting.json、
-        调 napcat_admin），不依赖服务子进程，所以提前关服务不会让它拿不到状态。
+        调 snowluma_admin），不依赖服务子进程，所以提前关服务不会让它拿不到状态。
         """
         try:
             self._stop_watchdog()
@@ -1545,13 +1548,6 @@ class TrayHost:
         except Exception:
             # 结束托管失败也得退：留着托盘不让用户走，比「电脑版 QQ 没自动恢复」更糟。
             self._log_watchdog("退出时结束托管出错（继续退出）")
-        # 退出时开回 QQ 是 opt-in：默认只安静退出，不替用户多开一个进程。
-        # 用户 2026-10-12：「托盘右键退出会自动开 qq，我希望是设置项里的选项，默认关闭」。
-        if hosting.restore_qq_on_quit(self.settings):
-            try:
-                hosting.start_user_qq(self.settings, verify=False)
-            except Exception:
-                self._log_watchdog("退出时恢复电脑版 QQ 出错（继续退出）")
 
     def _toggle_floatball(self, icon: object = None, item: object = None) -> None:
         # 浮球模块导入失败（打包缺 floatball_host）时只记一条日志，点一下不该抛异常。

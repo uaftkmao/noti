@@ -36,26 +36,20 @@ class Beta11PageBehaviourTests(unittest.TestCase):
         self.assertIn("'qq-redetect'", PAGE_SOURCE)
         self.assertIn("'下载官方 QQ'", PAGE_SOURCE)
         self.assertIn("'重新检测'", PAGE_SOURCE)
-        # 根因要说人话：NapCat 不含 QQ.exe，要靠官方 QQ 才能跑
-        self.assertIn("NapCat 不含 QQ.exe，要靠官方 QQ 才能跑", PAGE_SOURCE)
-        # 高级路径写的是真正的 QQ 路径变量，不是 NapCat 目录
-        self.assertIn("QQ_DIGEST_QQ_EXE", PAGE_SOURCE)
-        # 触发点跟着主按钮走：一键接入拿到 qq_missing 就画出这张卡（旧的「下载并安装」按钮已收编）。
-        self.assertIn("eStage === 'qq_missing' ? (showQqMissingGuide()", PAGE_SOURCE)
+        # 根因要说人话：引擎不含 QQ.exe，要靠官方 QQ 才能跑
+        self.assertIn("引擎不含 QQ.exe，要靠官方 QQ 才能跑", PAGE_SOURCE)
+        # 高级路径写的是真正的 QQ 路径变量，不是引擎目录
+        self.assertIn("NOTICEHUB_QQ_EXE", PAGE_SOURCE)
         # 文案走 textContent，不拼 innerHTML（内容来自接口错误）
-        self.assertIn("why.textContent=", PAGE_SOURCE)
+        self.assertIn("why.textContent", PAGE_SOURCE)
 
-    def test_qr_waiting_state_uses_stage_and_waited_seconds(self) -> None:
-        """扫码等待要能从接口拿 stage 与已等秒数，别再是一句恒定文案。"""
-        self.assertIn("notReady.stage=x.stage||''", PAGE_SOURCE)
-        self.assertIn("notReady.waitingSeconds=Number(x.waiting_seconds||0)", PAGE_SOURCE)
-        self.assertIn("eStage === 'waiting_qr'", PAGE_SOURCE)
-        self.assertIn("eStage === 'stopped'", PAGE_SOURCE)
-        # 等扫码时接口是 ok:false。成功分支才会取图，这条失败分支以前不取，
-        # 页面就一直空着，上面却写「扫下面的二维码」。
-        self.assertIn("notReady.qrStamp=String(x.qr_stamp||'')", PAGE_SOURCE)
-        self.assertIn("if (eStage === 'waiting_qr') refreshQrIfStale(e.qrStamp);", PAGE_SOURCE)
-        self.assertIn("扫完在手机上点「确认登录」", PAGE_SOURCE)
+    def test_engine_waiting_state_uses_phase_and_buttons(self) -> None:
+        """引擎等待登录时，页面只露「打开 QQ」，不再有二维码等待文案。"""
+        self.assertIn("/api/engine/status", PAGE_SOURCE)
+        self.assertIn("waiting_qq", PAGE_SOURCE)
+        self.assertIn("['open-qq', '打开 QQ']", PAGE_SOURCE)
+        self.assertNotIn("/api/napcat/", PAGE_SOURCE)
+        self.assertNotIn("qr_stamp", PAGE_SOURCE)
 
     def test_cx_step_helper_is_defined_before_use(self) -> None:
         """学习通向导三步徽标：setCxStep 必须真有定义且在首次调用之前，否则点了只抛 ReferenceError。"""
@@ -398,7 +392,7 @@ class SettingsLoadRaceTests(unittest.TestCase):
         self.assertIn("renderGroupPicker('wechat',payload)", self.settings)
         self.assertIn("renderGroupPicker('dingtalk',payload)", self.settings)
         # 前缀填充不能反过来清掉用户正往里粘的内容
-        self.assertIn("if(document.activeElement!==keyInput)keyInput.value='';", self.settings)
+        self.assertIn("if (document.activeElement !== key) key.value = '';", self.settings)
         # 日历订阅地址：用户手改过的地址不能被静默刷新覆盖（要换回自动地址得点「换一个地址」）
         self.assertIn("input.dataset.edited = '1';", self.settings)
         self.assertIn("if (input.dataset.edited !== '1') {", self.settings)

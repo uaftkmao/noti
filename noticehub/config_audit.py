@@ -1,6 +1,6 @@
 """配置体检：把「实际生效的值 + 它从哪来」列成一张表，设置页直接用。
 
-只做事实汇总，不联网、不起子进程、不写文件。慢的探测（微信存储路径、NapCat 引擎
+只做事实汇总，不联网、不起子进程、不写文件。慢的探测（微信存储路径、QQ 引擎
 目录、端口占用）这里一律不碰——设置页随时会调它，宁可少说一句，也不许卡住或弹出
 PowerShell 窗口。
 
@@ -142,25 +142,25 @@ def _port_item(settings: Settings, env_file: _EnvFile, snapshot: Any) -> dict[st
     )
 
 
-def _napcat_item(settings: Settings, env_file: _EnvFile, snapshot: Any) -> dict[str, Any]:
-    probed = _snapshot_text(snapshot, "napcat_api_url")
+def _snowluma_item(settings: Settings, env_file: _EnvFile, snapshot: Any) -> dict[str, Any]:
+    probed = _snapshot_text(snapshot, "snowluma_api_url")
     if probed:
         return _auto(
-            "napcat_api_url",
-            "NapCat 接口地址",
+            "snowluma_api_url",
+            "引擎接口地址",
             probed,
-            "这是按本机 NapCat 的配置探测到的地址；连不上就手填一个。",
+            "这是本机引擎实际使用的接口地址；连不上就手填一个。",
         )
-    value = _text(settings.napcat_api_url).strip()
-    source, shadowed = _source_for("NAPCAT_API_URL", env_file)
+    value = _text(settings.snowluma_api_url).strip()
+    source, shadowed = _source_for("SNOWLUMA_API_URL", env_file)
     note = ""
-    if source == "default" and value and value != "http://127.0.0.1:3001":
-        # 没在配置里写死、也不是代码默认值：那是程序按本机 NapCat 配置探测出来的。
+    if source == "default" and value and value != "http://127.0.0.1:3000":
+        # 没在配置里写死、也不是代码默认值：那是程序按本机引擎写回的地址。
         source = "auto"
-        note = "这是按本机 NapCat 的配置探测到的地址；连不上就手填一个。"
+        note = "这是本机引擎实际使用的地址；连不上就手填一个。"
     elif source == "default":
-        note = "NapCat 换了端口就改这里；连不上先确认 NapCat 正在运行。"
-    return _entry("napcat_api_url", "NapCat 接口地址", value, source, shadowed=shadowed, note=note)
+        note = "引擎换了端口就改这里；连不上先确认引擎正在运行、QQ 已登录。"
+    return _entry("snowluma_api_url", "引擎接口地址", value, source, shadowed=shadowed, note=note)
 
 
 def _wechat_item(settings: Settings, env_file: _EnvFile, snapshot: Any) -> dict[str, Any]:
@@ -264,7 +264,7 @@ def _attachments_item(settings: Settings, env_file: _EnvFile, snapshot: Any) -> 
 
 _BUILDERS: tuple[Callable[[Settings, _EnvFile, Any], dict[str, Any]], ...] = (
     _port_item,
-    _napcat_item,
+    _snowluma_item,
     _wechat_item,
     _chaoxing_item,
     _push_item,
@@ -298,7 +298,7 @@ def audit_config(settings: Settings, snapshot: dict[str, Any] | None = None) -> 
     """列出 10 项配置的实际值与来源；纯读，无副作用。
 
     ``snapshot`` 是调用方**已经算好**的少数探测结果，目前只认
-    ``wechat_storage``（实际定位到的目录）与 ``napcat_api_url``（探测/写回的地址）：
+    ``wechat_storage``（实际定位到的目录）与 ``snowluma_api_url``（探测/写回的地址）：
     有值就按 ``auto`` 报出实际值。函数本身不起子进程、不联网——谁来算这份快照是
     调用方的事，所以它是可选参数，不传时行为与原来一致。
 

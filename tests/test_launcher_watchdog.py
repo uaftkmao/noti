@@ -643,6 +643,14 @@ class LauncherPortSafetyTests(unittest.TestCase):
             server.server_close()
             thread.join(timeout=2)
 
+    def test_wait_health_survives_a_transient_recheck_failure(self):
+        """确认探测瞬时失败（数据库忙/请求排队）不能把刚起来的服务判死。"""
+        process = SimpleNamespace(poll=lambda: None)
+        probes = ["qq-tasks", "occupied", "qq-tasks", "qq-tasks"]
+        with patch.object(launcher, "_port_probe", side_effect=probes), \
+                patch.object(launcher.time, "sleep"):
+            self.assertTrue(launcher._wait_health(8766, process, timeout=5))
+
     def test_wait_health_rechecks_after_delay_when_process_exits(self):
         # 真实子进程的退出时刻不确定：全量跑时解释器启动会被拖慢，0.3 秒睡眠可能落在
         # _wait_health 的 0.6 秒重检窗口之外，返回 True。这里用可控假进程让「健康响应后
@@ -1370,6 +1378,8 @@ class LauncherFirewallTests(unittest.TestCase):
         # netsh 的子进程在 host_actions 里跑（launcher._firewall_allows 只是转发），
         # 所以 patch 的是 host_actions.subprocess；linux/macos job 上没有 netsh，
         # 不 patch 它就会 FileNotFoundError → 规则清单为空 → checked=False。
+        # 同一进程里前面的用例可能已经缓存过 8766 的检测结果；这里要验解析，先清缓存。
+        launcher.host_actions.reset_firewall_cache()
         with patch("noticehub.host_actions.is_windows", return_value=True), \
                 patch.object(launcher.host_actions.subprocess, "run", return_value=completed):
             result = launcher._firewall_allows(8766)

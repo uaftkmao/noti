@@ -5,7 +5,7 @@
 ## 一、运行全景
 
 ```text
-QQ/NapCat ─┐
+QQ/SnowLuma ─┐
 微信/钉钉 ├─> adapters ─> application/domain ─> SQLite + attachments
 学习通    ─┘                                  │
                                                ├─> Web/API + calendar.ics
@@ -19,7 +19,7 @@ QQ/NapCat ─┐
 - `noticehub/webapp.py` 实现 HTTP 处理；`noticehub/routes.py` 是集中路由表；`noticehub/web_static/` 是前端资源。
 - `packaging/`、`android/` 和 `tools/` 分别承载桌面出货、安卓外壳与维护脚本。
 
-默认网页端口是 `8766`。NapCat OneBot HTTP 通常在本机 `3001`，但以 `.env` 或自动探测结果为准。
+默认网页端口是 `8766`。SnowLuma OneBot HTTP 默认在本机 `3000`，引擎 WebUI 在 `5099`；以 `.env` 或状态接口实际结果为准。
 
 ## 二、核心调用链
 
@@ -71,7 +71,7 @@ QQ/NapCat ─┐
 - 数据默认留在本机；配置 LLM、推送或公网隧道后，相应数据会发送到用户选择的第三方。
 - 页面令牌只用于建立会话，交换后使用 HttpOnly Cookie 并从地址栏移除。
 - 数据库启动时检查完整性，异常库会隔离后重建；每日快照默认保留 7 份。
-- NapCat、微信内存取钥和公网隧道都涉及第三方平台风险，必须由用户明确启用。
+- QQ 引擎、微信内存取钥和公网隧道都涉及第三方平台风险，必须由用户明确启用。
 
 ## 五、更新与发布边界
 

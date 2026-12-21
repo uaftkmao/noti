@@ -1,13 +1,14 @@
 """退出流程（`_quit_steps`）的回归：顺序、单步失败要继续、托管收尾有总预算。
 
-2026-10-31 的事故：托管活着时退出，`_quit_steps` 把「停 NapCat + 开回电脑版 QQ」
-放在最前面，30 秒硬兜底被撑爆，用户点了退出等 40 秒还被强杀；而且服务子进程直到
-硬兜底才被带走（服务日志还在写）。所以这里既要锁顺序，也要锁「一步炸了继续退」。
+2026-10-31 的事故：托管活着时退出，`_quit_steps` 把托管收尾放在最前面，30 秒硬兜底
+被撑爆，用户点了退出等 40 秒还被强杀；而且服务子进程直到硬兜底才被带走（服务日志还在写）。
+所以这里既要锁顺序，也要锁「一步炸了继续退」。
 """
 
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 import tempfile
 import unittest
@@ -40,8 +41,7 @@ class QuitStepsOrderTests(unittest.TestCase):
         calls: list[str] = []
         app = self._app(calls)
         with patch.object(hosting, "hosting_status", return_value={"hosting_active": True}), \
-                patch.object(hosting, "stop", side_effect=lambda *a, **k: calls.append("hosting")), \
-                patch.object(hosting, "restore_qq_on_quit", return_value=False):
+                patch.object(hosting, "stop", side_effect=lambda *a, **k: calls.append("hosting")):
             launcher.TrayHost._quit_steps(app)
         self.assertEqual(calls, ["watchdog", "service", "icon", "floatball", "hosting"])
 
@@ -49,8 +49,7 @@ class QuitStepsOrderTests(unittest.TestCase):
         calls: list[str] = []
         app = self._app(calls)
         with patch.object(hosting, "hosting_status", return_value={"hosting_active": False}), \
-                patch.object(hosting, "stop", side_effect=AssertionError("没托管不该停")), \
-                patch.object(hosting, "restore_qq_on_quit", return_value=False):
+                patch.object(hosting, "stop", side_effect=AssertionError("没托管不该停")):
             launcher.TrayHost._quit_steps(app)
         self.assertNotIn("hosting", calls)
         self.assertEqual(calls[:3], ["watchdog", "service", "icon"])
@@ -65,8 +64,7 @@ class QuitStepsOrderTests(unittest.TestCase):
 
         app.icon = SimpleNamespace(stop=boom)
         with patch.object(hosting, "hosting_status", return_value={"hosting_active": True}), \
-                patch.object(hosting, "stop", side_effect=lambda *a, **k: calls.append("hosting")), \
-                patch.object(hosting, "restore_qq_on_quit", return_value=False):
+                patch.object(hosting, "stop", side_effect=lambda *a, **k: calls.append("hosting")):
             launcher.TrayHost._quit_steps(app)
         # 图标炸了，浮窗与托管收尾照样要走到，并且留一条日志
         self.assertIn("floatball", calls)
@@ -83,8 +81,7 @@ class QuitStepsOrderTests(unittest.TestCase):
             return {"ok": True}
 
         with patch.object(hosting, "hosting_status", return_value={"hosting_active": True}), \
-                patch.object(hosting, "stop", side_effect=fake_stop), \
-                patch.object(hosting, "restore_qq_on_quit", return_value=False):
+                patch.object(hosting, "stop", side_effect=fake_stop):
             launcher.TrayHost._quit_steps(app)
         self.assertIs(seen.get("quitting"), True)
         self.assertEqual(seen.get("budget"), launcher.QUIT_TEARDOWN_BUDGET_SECONDS)
@@ -172,41 +169,44 @@ class ManualExitFlagTests(unittest.TestCase):
 
 
 
-class HostingStopBudgetTests(unittest.TestCase):
+class HostingStopTests(unittest.TestCase):
+    """结束托管 = 停止引擎；不再有「退出电脑版 QQ / 开回 QQ」那套。"""
+
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.settings = SimpleNamespace(
-            data_dir=Path(self.tmp.name),
-            hosting_restore_qq=True,
-        )
+        self.settings = SimpleNamespace(data_dir=Path(self.tmp.name))
+        self.calls: list[dict] = []
 
-    def test_quitting_uses_fast_probe_and_skips_cim_verify(self):
-        with patch.object(hosting, "_bridge", return_value={"ok": True}) as bridge, \
-                patch.object(hosting, "start_user_qq", return_value={"ok": True}) as start, \
-                patch.object(hosting, "_write_state"):
+        class Engine:
+            def stop(self, settings, fast=False):
+                self_calls.append({"fast": fast})
+                return {"ok": True, "stopped": [], "already_stopped": True, "error": None}
+
+        self_calls = self.calls
+        self.engine = Engine()
+
+    def test_quitting_uses_the_fast_path(self):
+        with patch.object(hosting, "_snowluma", return_value=self.engine):
             hosting.stop(self.settings, quitting=True, budget=5.0)
-        self.assertIs(bridge.call_args.kwargs.get("fast"), True)
-        self.assertIs(start.call_args.kwargs.get("verify"), False)
+        self.assertEqual(self.calls, [{"fast": True}])
 
-    def test_normal_stop_keeps_accurate_probe(self):
-        with patch.object(hosting, "_bridge", return_value={"ok": True}) as bridge, \
-                patch.object(hosting, "start_user_qq", return_value={"ok": True}) as start, \
-                patch.object(hosting, "_write_state"):
+    def test_normal_stop_uses_the_accurate_path(self):
+        with patch.object(hosting, "_snowluma", return_value=self.engine):
             hosting.stop(self.settings)
-        self.assertEqual(bridge.call_args.kwargs, {})
-        self.assertIs(start.call_args.kwargs.get("verify"), True)
+        self.assertEqual(self.calls, [{"fast": False}])
 
-    def test_budget_exhausted_skips_restore_with_warning(self):
-        with patch.object(hosting, "_bridge", return_value={"ok": True}) as bridge, \
-                patch.object(hosting, "start_user_qq") as start, \
-                patch.object(hosting, "_write_state"), \
-                self.assertLogs("noticehub.hosting", level="WARNING") as logs:
-            result = hosting.stop(self.settings, quitting=True, budget=0.0)
-        self.assertFalse(start.called, "预算用完就不许再开回 QQ")
-        self.assertIs(bridge.call_args.kwargs.get("fast"), True)
-        self.assertEqual(result["steps"][-1]["step"], "stop-napcat")
-        self.assertTrue(any("跳过恢复电脑版 QQ" in line for line in logs.output), logs.output)
+    def test_stop_failure_is_surfaced_and_state_is_cleared(self):
+        class Failing:
+            def stop(self, settings, fast=False):
+                return {"ok": False, "stopped": [11], "already_stopped": False, "error": "没停干净：进程 11 还在"}
+
+        with patch.object(hosting, "_snowluma", return_value=Failing()):
+            result = hosting.stop(self.settings)
+        self.assertFalse(result["ok"])
+        self.assertIn("11", result["error"])
+        state = json.loads((Path(self.tmp.name) / "hosting.json").read_text(encoding="utf-8"))
+        self.assertFalse(state["active"])
 
 
 if __name__ == "__main__":

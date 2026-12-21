@@ -35,9 +35,9 @@ class DoctorBundleCliTest(unittest.TestCase):
         out = self.root / "out"
         # 不碰真实进程/端口：托管探测在测试里打桩。
         patches = (
-            mock.patch("noticehub.hosting.user_qq_pids", return_value=[]),
-            mock.patch("noticehub.hosting.user_qq_path", return_value=None),
-            mock.patch("noticehub.hosting._port_open", return_value=False),
+            mock.patch("noticehub.qq_client.named_pids", return_value=[]),
+            mock.patch("noticehub.qq_client.find_qq_exe", return_value=None),
+            mock.patch("noticehub.snowluma_admin._port_open", return_value=False),
         )
         for patch in patches:
             patch.start()
@@ -53,7 +53,7 @@ class DoctorBundleCliTest(unittest.TestCase):
         self.assertIn(str(bundles[0].resolve()), text)
         with zipfile.ZipFile(bundles[0]) as archive:
             names = archive.namelist()
-            self.assertIn("napcat.txt", names)
+            self.assertIn("engine.txt", names)
             self.assertNotIn("supersecretvalue", archive.read("env.sanitized.txt").decode("utf-8"))
 
 

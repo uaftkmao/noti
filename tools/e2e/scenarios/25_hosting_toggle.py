@@ -1,8 +1,8 @@
-"""25 托管开关：开始托管在冷装（无 NapCat/QQ 登录）环境下必须「快速给出可行动的失败」，
+"""25 托管开关：开始托管在冷装（无引擎/QQ 登录）环境下必须「快速给出可行动的失败」，
 不许卡死；结束托管同样要落到确定状态。
 
-为什么这么写：冷装机器上没有 NapCat、QQ 也没登录，「开始托管」注定要失败，
-但产品必须把原因说清楚（提示去装 NapCat / 登录 QQ），并且按钮要恢复可点。
+为什么这么写：冷装机器上没有引擎、QQ 也没登录，「开始托管」注定要失败，
+但产品必须把原因说清楚（提示去装引擎 / 登录 QQ），并且按钮要恢复可点。
 所以断言是「失败但可行动、不卡死」，不是「必须成功」。
 
 复现：
@@ -15,7 +15,7 @@ import time
 
 from harness import scenario
 
-ACTION_HINTS = ("NapCat", "napcat", "QQ", "未确认", "失败", "无法", "没有", "未启动")
+ACTION_HINTS = ("引擎", "QQ", "未确认", "失败", "无法", "没有", "未启动")
 # 与 settings.js 里传给 changeHosting 的 pending 文案一字不差
 PENDING_START = "正在开始托管，请稍候…"
 PENDING_STOP = "正在结束托管，请稍候…"
@@ -82,7 +82,7 @@ def _status_text(app) -> str:
 
 @scenario("25_hosting_toggle", viewports=("desktop",), tags=("fakes:none", "settings", "hosting"))
 def run(app) -> None:
-    """无 NapCat 环境：开始→可行动失败；结束→落定；两步都不能把页面点死。"""
+    """无引擎环境：开始→可行动失败；结束→落定；两步都不能把页面点死。"""
     app.goto("/")
     _dismiss_wizard(app)
     app.click("#tab-settings-button")
@@ -101,7 +101,7 @@ def run(app) -> None:
         assert _status_text(app), "开始托管成功但状态行为空"
     else:
         assert any(hint in result for hint in ACTION_HINTS), (
-            f"失败提示没有可行动信息（应提到 NapCat/QQ/原因）：{result!r}"
+            f"失败提示没有可行动信息（应提到引擎/QQ/原因）：{result!r}"
         )
     # 按钮必须恢复可点（busy 状态结束），页面不能卡死
     disabled = app.page.evaluate(

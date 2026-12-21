@@ -61,37 +61,37 @@ function check(name, fn) {
 async function settle() { for (let i = 0; i < 80; i += 1) await Promise.resolve(); }
 
 // ---- NapCat 安装进度文案 ----
-const nap = bind(guide, ['formatInstallMegabytes', 'describeNapcatInstall']);
-check('napcat_download_with_total', (failed) => {
-  const text = nap.describeNapcatInstall({stage: 'download', downloaded_bytes: 3 * 1048576, total_bytes: 12 * 1048576});
-  if (text !== '正在下载 NapCat：3.0 MB / 12.0 MB（25%）') failed.push('实际：' + text);
+const nap = bind(guide, ['formatInstallMegabytes', 'describeEngineInstall']);
+check('engine_download_with_total', (failed) => {
+  const text = nap.describeEngineInstall({stage: 'download', downloaded_bytes: 3 * 1048576, total_bytes: 12 * 1048576});
+  if (text !== '正在下载引擎：3.0 MB / 12.0 MB（25%）') failed.push('实际：' + text);
 });
-check('napcat_download_without_total', (failed) => {
-  const text = nap.describeNapcatInstall({stage: 'download', downloaded_bytes: 3145728, total_bytes: null});
-  if (text !== '正在下载 NapCat：已下载 3.0 MB') failed.push('实际：' + text);
+check('engine_download_without_total', (failed) => {
+  const text = nap.describeEngineInstall({stage: 'download', downloaded_bytes: 3145728, total_bytes: null});
+  if (text !== '正在下载引擎：已下载 3.0 MB') failed.push('实际：' + text);
   if (text.indexOf('%') >= 0) failed.push('没有总量却编了百分比：' + text);
 });
-check('napcat_extract_counts', (failed) => {
-  const byDone = nap.describeNapcatInstall({stage: 'extract', done: 3, total: 7});
-  if (byDone !== '正在解压 NapCat：3/7 个文件') failed.push('done/total 实际：' + byDone);
-  const byEntries = nap.describeNapcatInstall({stage: 'extract', extracted: 2, entries: 9});
-  if (byEntries !== '正在解压 NapCat：2/9 个文件') failed.push('extracted/entries 实际：' + byEntries);
-  const empty = nap.describeNapcatInstall({stage: 'extract'});
-  if (empty !== '正在解压 NapCat…') failed.push('缺数据实际：' + empty);
+check('engine_extract_counts', (failed) => {
+  const byDone = nap.describeEngineInstall({stage: 'extract', done: 3, total: 7});
+  if (byDone !== '正在解压：3/7 个文件') failed.push('done/total 实际：' + byDone);
+  const byEntries = nap.describeEngineInstall({stage: 'extract', extracted: 2, entries: 9});
+  if (byEntries !== '正在解压：2/9 个文件') failed.push('extracted/entries 实际：' + byEntries);
+  const empty = nap.describeEngineInstall({stage: 'extract'});
+  if (empty !== '正在解压…') failed.push('缺数据实际：' + empty);
 });
-check('napcat_verify_and_install', (failed) => {
-  if (nap.describeNapcatInstall({stage: 'verify'}) !== '正在校验安装包') failed.push('verify 文案不对');
-  if (nap.describeNapcatInstall({stage: 'install'}) !== '正在安装') failed.push('install 文案不对');
+check('engine_verify_and_install', (failed) => {
+  if (nap.describeEngineInstall({stage: 'verify'}) !== '正在校验安装包') failed.push('verify 文案不对');
+  if (nap.describeEngineInstall({stage: 'install'}) !== '正在安装') failed.push('install 文案不对');
 });
-check('napcat_complete_and_error', (failed) => {
-  if (nap.describeNapcatInstall({stage: 'complete'}) !== '已安装完成') failed.push('complete 文案不对');
-  const err = nap.describeNapcatInstall({stage: 'error', note: '磁盘空间不足'});
+check('engine_complete_and_error', (failed) => {
+  if (nap.describeEngineInstall({stage: 'complete'}) !== '已安装完成') failed.push('complete 文案不对');
+  const err = nap.describeEngineInstall({stage: 'error', note: '磁盘空间不足'});
   if (err !== '安装失败：磁盘空间不足') failed.push('error 文案不对：' + err);
-  const noNote = nap.describeNapcatInstall({stage: 'error'});
+  const noNote = nap.describeEngineInstall({stage: 'error'});
   if (noNote.indexOf('安装失败') !== 0) failed.push('错误没有说明：' + noNote);
 });
-check('napcat_megabytes_have_one_decimal', (failed) => {
-  const text = nap.describeNapcatInstall({stage: 'download', downloaded_bytes: 3145729.9, total_bytes: null});
+check('engine_megabytes_have_one_decimal', (failed) => {
+  const text = nap.describeEngineInstall({stage: 'download', downloaded_bytes: 3145729.9, total_bytes: null});
   if (!/已下载 \d+\.\d MB/.test(text)) failed.push('MB 格式不是一位小数：' + text);
 });
 
@@ -278,23 +278,23 @@ class UxFixBehaviourTest(unittest.TestCase):
         self.assertIsNotNone(row, "没有拿到场景 %s 的结果" % name)
         self.assertTrue(row.get("pass"), "%s: %s" % (name, row.get("detail")))
 
-    def test_napcat_download_with_total(self) -> None:
-        self._check("napcat_download_with_total")
+    def test_engine_download_with_total(self) -> None:
+        self._check("engine_download_with_total")
 
-    def test_napcat_download_without_total_does_not_invent_percent(self) -> None:
-        self._check("napcat_download_without_total")
+    def test_engine_download_without_total_does_not_invent_percent(self) -> None:
+        self._check("engine_download_without_total")
 
-    def test_napcat_extract_counts(self) -> None:
-        self._check("napcat_extract_counts")
+    def test_engine_extract_counts(self) -> None:
+        self._check("engine_extract_counts")
 
-    def test_napcat_verify_and_install(self) -> None:
-        self._check("napcat_verify_and_install")
+    def test_engine_verify_and_install(self) -> None:
+        self._check("engine_verify_and_install")
 
-    def test_napcat_complete_and_error(self) -> None:
-        self._check("napcat_complete_and_error")
+    def test_engine_complete_and_error(self) -> None:
+        self._check("engine_complete_and_error")
 
-    def test_napcat_megabytes_have_one_decimal(self) -> None:
-        self._check("napcat_megabytes_have_one_decimal")
+    def test_engine_megabytes_have_one_decimal(self) -> None:
+        self._check("engine_megabytes_have_one_decimal")
 
     def test_service_time_formatted(self) -> None:
         self._check("service_time_formatted")
@@ -372,7 +372,7 @@ class UxFixWiringTest(unittest.TestCase):
         self.assertIn("'当前：' + label + '（仅保存在此浏览器）'", self.page)
 
     def test_install_progress_wiring(self) -> None:
-        self.assertIn("/api/napcat/install/status", self.guide)
+        self.assertIn("/api/engine/install/status", self.guide)
         self.assertIn("installPollTimer = window.setInterval(pollInstallStatus, 1000)", self.guide)
         self.assertIn("if (document.hidden) return;", self.guide)
         self.assertIn("window.nhInstallInProgress = true", self.guide)
@@ -381,7 +381,7 @@ class UxFixWiringTest(unittest.TestCase):
         self.assertIn("if (window.nhInstallInProgress) return;", self.guide)
 
     def test_copy_fixes(self) -> None:
-        self.assertIn('>跳到二维码</button>', self.page)
+        self.assertIn('>跳到日历订阅</button>', self.page)
         self.assertIn("暂无推送记录。等第一次推送成功后，这里会留下记录。", self.page)
         self.assertIn("暂无判定结果。先去「设置」里看看消息来源和推送通道接上没有。", self.page)
 

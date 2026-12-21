@@ -1,4 +1,4 @@
-"""历史补采编排。NapCat HTTP 仍由调用方传入的客户端完成。"""
+"""历史补采编排。引擎 HTTP 由调用方传入的客户端完成。"""
 
 from __future__ import annotations
 
@@ -18,12 +18,12 @@ def _now() -> dt.datetime:
     return SystemClock().now()
 
 
-def _napcat(settings: Any, client: Any) -> Any:
+def _onebot(settings: Any, client: Any) -> Any:
     if client is not None:
         return client
-    from noticehub.catchup import NapCatClient
+    from noticehub.catchup import OneBotClient
 
-    return NapCatClient(settings.napcat_api_url, settings.napcat_api_token, settings.http_timeout)
+    return OneBotClient(settings.snowluma_api_url, settings.snowluma_api_token, settings.http_timeout)
 
 
 def history_to_record(
@@ -33,7 +33,7 @@ def history_to_record(
     received_at: Any = None,
     allowed_groups: set[str] | None = None,
 ) -> dict[str, Any] | None:
-    """把 NapCat 历史消息转换成和实时上报一致的消息记录。"""
+    """把引擎历史消息转换成和实时上报一致的消息记录。"""
     if str(message.get("post_type") or "message") != "message":
         return None
     if str(message.get("message_type") or "group") != "group":
@@ -100,7 +100,7 @@ def backfill(
         logger.warning("历史补采未执行：群白名单为空。")
         return 0
 
-    api = _napcat(settings, client)
+    api = _onebot(settings, client)
     stamp = now or _now()
     cutoff = stamp - dt.timedelta(hours=max(1, int(settings.catchup_hours)))
 
@@ -204,7 +204,7 @@ def available_floor(
     page: int = 1000,
     max_pages: int = 20,
 ) -> dict[str, Any]:
-    api = _napcat(settings, client)
+    api = _onebot(settings, client)
     sequence = None
     oldest = None
     seen: set[int] = set()
@@ -257,7 +257,7 @@ def backfill_range(
 ) -> dict[str, Any]:
     selected = [str(item) for item in (settings.group_whitelist if groups is None else groups) if str(item or "").strip()]
     start, end = parse_iso(since), parse_iso(until)
-    api = _napcat(settings, client)
+    api = _onebot(settings, client)
     total_inserted = total_scanned = 0
     details: list[dict[str, Any]] = []
     stopped = False

@@ -39,6 +39,7 @@ from noticehub.store import Store  # noqa: E402
 from noticehub.timeutil import iso  # noqa: E402
 from noticehub.webapp import PAGE_HTML, TaskWebServer, group_tasks, overview  # noqa: E402
 from noticehub.version import APP_VERSION  # noqa: E402
+from tests import open_loopback_request  # noqa: E402
 
 
 def _read_normalized(path: Path) -> str:
@@ -228,19 +229,14 @@ class PageStructureTest(unittest.TestCase):
 
     def test_settings_panel_order_matches_the_nav_order(self) -> None:
         """右列面板自上而下的顺序必须与左侧导航一致——这是这页的基本可用性。"""
-        css = PAGE_HTML.rsplit("<style>", 1)[1].split("</style>", 1)[0]
-        order_of = {}
-        for slug, value in re.findall(r'#tab-settings \[data-setting-anchor="([a-z-]+)"\]\{order:(\d+)\}', css):
-            order_of[slug] = int(value)
         nav = re.findall(r'data-goto="([a-z-]+)"', PAGE_HTML)
         self.assertGreaterEqual(len(nav), 15)
-        for prev, nxt in zip(nav, nav[1:]):
-            self.assertLess(order_of[prev], order_of[nxt],
-                            f"导航顺序 {prev} → {nxt} 与面板 order 值不一致")
-        # 未列入导航的杂项面板（公告/首次配置/托管状态摘要）落在最前，纠正提示/实验室/支持开发者落在尾部附近。
-        self.assertLess(order_of.get("insights", 135), order_of["health"])
-        self.assertLess(order_of.get("lab", 140), order_of["health"])
-        self.assertGreater(order_of.get("support", 170), order_of["about"])
+        self.assertEqual(nav[0], "setup")
+        self.assertLess(nav.index("rules"), nav.index("health"))
+        self.assertLess(nav.index("health"), nav.index("insights"))
+        self.assertLess(nav.index("appearance"), nav.index("announcements"))
+        self.assertGreater(nav.index("support"), nav.index("about"))
+        self.assertIn("group.box.insertBefore(panel, next)", PAGE_HTML)
 
     def test_settings_subnav_has_no_inner_vertical_scroll(self) -> None:
         """整页只允许一条垂直滚动轴：左导航不得再自带 max-height + overflow-y 内滚。"""
@@ -289,11 +285,16 @@ class PageStructureTest(unittest.TestCase):
         self.assertLess(hosting.index("hosting-actions-main"), hosting.index("settings-group-title"))
         # 表单控件 id 一个都不能丢（settings.js 全靠它们读写）。
         for element_id in ("hosting-status", "hosting-start", "hosting-stop", "hosting-result",
-                           "pref-quit_qq", "pref-restore_qq", "pref-quit_restore_qq",
                            "pref-auto_on_start", "pref-autostart", "pref-floatball-enabled",
-                           "pref-catchup-enabled", "pref-catchup-days", "pref-catchup-save",
-                           "llm-provider", "llm-key", "llm-model", "llm-save", "llm-off"):
+                           "pref-catchup-enabled", "pref-catchup-days", "pref-catchup-save"):
             self.assertIn('id="%s"' % element_id, hosting, element_id)
+        # 「开始托管前退出 QQ / 结束后恢复 / 退出时打开 QQ」随 NapCat 一起删除，不能又长回来。
+        for stale_id in ("pref-quit_qq", "pref-restore_qq", "pref-quit_restore_qq"):
+            self.assertNotIn('id="%s"' % stale_id, hosting, stale_id)
+        llm = PAGE_SOURCE.split("llmPanel.innerHTML = '", 1)[1].split("';", 1)[0]
+        for element_id in ("llm-provider", "llm-key", "llm-model", "llm-save", "llm-off"):
+            self.assertIn('id="%s"' % element_id, llm, element_id)
+            self.assertNotIn('id="%s"' % element_id, hosting, element_id)
         # 桌面浮球开关：跟其它自动化选项一样用 label.field（不是 preference），勾选即存，
         # 不能有独立的 result 行（会多占一行让下面内容跳位置）。
         floatball_label = hosting.split("<span>桌面浮球", 1)[1].split("</label>", 1)[0]
@@ -429,40 +430,39 @@ class PageStructureTest(unittest.TestCase):
         self.assertIn('id="settings-search-count"', PAGE_HTML)
         self.assertIn("settings-search-empty", PAGE_SOURCE)
         # 过滤时「面板 + 对应导航项」一起收，清空后按原状恢复。
-        self.assertIn("panel.hidden = !hit;", PAGE_HTML)
-        self.assertIn("if (button) button.hidden = !hit;", PAGE_HTML)
-        self.assertIn("panel.hidden = panel.dataset.wasHidden === '1'", PAGE_HTML)
+        self.assertIn("panel.classList.toggle('settings-filtered', searching && !hit)", PAGE_HTML)
+        self.assertIn("item.button.hidden = !hit;", PAGE_HTML)
+        self.assertIn("var hit = !!panel && !panel.hidden", PAGE_HTML)
         # Esc 清空、Enter 跳到第一个命中。
         self.assertIn("if (event.key === 'Escape')", PAGE_HTML)
         self.assertIn("if (event.key === 'Enter')", PAGE_HTML)
 
     def test_settings_cards_are_grouped_into_four_collapsible_sections(self) -> None:
         """19 张卡平铺一列要滚很久：按用途收成四组，默认只展开第一组。"""
-        self.assertIn("var SETTINGS_GROUPS = [", PAGE_HTML)
-        groups_block = PAGE_HTML.split("var SETTINGS_GROUPS = [", 1)[1].split("];", 1)[0]
-        keys = re.findall(r"key: '([a-z]+)'", groups_block)
-        self.assertEqual(keys, ["access", "notify", "system", "about"], "四组：接入与通道/提醒与订阅/系统与维护/关于")
-        anchors = []
-        for chunk in re.findall(r"anchors: \[([^\]]*)\]", groups_block):
-            anchors.extend(re.findall(r"'([a-z-]+)'", chunk))
+        groups = re.findall(r'<div data-settings-group="([a-z]+)"([^>]*)>.*?<nav aria-label="([^"]+)">(.*?)</nav>',
+                            PAGE_HTML, re.S)
+        self.assertEqual([(key, label) for key, _, label, _ in groups], [
+            ("access", "消息来源"), ("notify", "整理与提醒"), ("system", "运行与维护"), ("about", "偏好与帮助")])
+        self.assertEqual([key for key, attrs, _, _ in groups if "data-default-open" in attrs], ["access"])
+        anchors = [anchor for _, _, _, nav in groups for anchor in re.findall(r'data-goto="([a-z-]+)"', nav)]
         self.assertEqual(len(anchors), len(set(anchors)), "同一张卡不许落进两个组")
         # 每个导航项都得有归属，否则点了导航会被滚到一张没分组的卡上。
         gotos = set(re.findall(r'data-goto="([a-z-]+)"', PAGE_HTML))
         ungrouped = sorted(a for a in gotos if a not in anchors)
         self.assertEqual(ungrouped, [], f"这些导航项没进任何组：{ungrouped}")
         # 「托管状态」是实时摘要、没有导航项，不进组。
-        self.assertNotIn("'hosting-status'", groups_block)
+        self.assertNotIn("hosting-status", anchors)
         # 折叠是 details/summary，键盘可开可关；展开状态存内存，重渲染后不回弹。
         self.assertIn("group.className = 'settings-group';", PAGE_HTML)
-        self.assertIn("group.open = groupOpen[spec.key] === undefined ? spec.open === true : groupOpen[spec.key];", PAGE_HTML)
+        self.assertIn("group.open = section.hasAttribute('data-default-open');", PAGE_HTML)
         self.assertIn("#tab-settings .settings-group>summary{", PAGE_HTML)
         # 跳转前先摊开目标所在的组，否则滚到一个收起来的组上什么也看不到。
         self.assertIn("function openGroupFor(el) {", PAGE_HTML)
         self.assertIn("openGroupFor(el);", PAGE_HTML)
-        # settings.js 每次重建面板都换一个 render 号，分组脚本据此丢掉上一轮的旧卡片；
-        # 少了这句，重建后组里留着孤儿卡、页面里同时存在两份同锚点面板。
-        self.assertIn("root.setAttribute('data-render', String(Date.now()) + '-' + String(++settingsRenderSeq));", PAGE_SOURCE)
-        self.assertIn("var render = body.getAttribute('data-render') || '';", PAGE_HTML)
+        # 目录、下拉和内容在同一个顺序上，重建只清掉旧的动态面板。
+        self.assertIn("group.optionGroup.appendChild(item.option)", PAGE_HTML)
+        self.assertIn("group.box.insertBefore(panel, next)", PAGE_HTML)
+        self.assertIn("settingsTab.querySelectorAll('[data-setting-anchor]:not([data-setting-static])')", PAGE_SOURCE)
 
     def test_motion_switch_lives_only_in_appearance(self) -> None:
         # 快捷操作里不再有暂停动效按钮；设置里只有「外观」一处开关。
@@ -512,10 +512,10 @@ class PageStructureTest(unittest.TestCase):
             self.assertIn(lead_tag + lead_text + '</p>', slice_)
             self.assertIn(note_tag + note + '</p>', slice_)
 
-        # 1) 连接页 NapCat 安装块：引擎状态 #napcat-engine 与安装说明同容器，所以只放这一处。
+        # 1) 连接页引擎安装块：引擎状态 #engine-status 与安装说明同容器，所以只放这一处。
         install_box = PAGE_HTML.split('id="install-box"', 1)[1].split('class="connect-actions"', 1)[0]
-        check(install_box, "建议让 agent 来装", "连接页 NapCat 块")
-        self.assertLess(install_box.index('id="napcat-engine"'), install_box.index(block))
+        check(install_box, "建议让 agent 来装", "连接页引擎块")
+        self.assertLess(install_box.index('id="engine-status"'), install_box.index(block))
         # 2) 首次配置向导第 1 步讲的是「一键接入装引擎」，属于 NapCat 接入。
         onboarding = PAGE_HTML.split('id="onboarding-title"', 1)[1].split('id="onboarding-error"', 1)[0]
         check(onboarding, "建议让 agent 来装", "向导第 1 步")
@@ -1016,11 +1016,11 @@ class DashboardThemeTest(unittest.TestCase):
         self.assertIsNotNone(field_rule, "missing .field rule")
         self.assertIn("display:flex", field_rule.group(1))
         self.assertIn("justify-content:space-between", field_rule.group(1))
-        # 行式排版：标签在左、控件在右，虚线底分隔。输入框定宽不铺满整行，但也不许被压成一小截。
+        # 保住宽屏的 180px 下限，容器不足 180px 时让输入框随容器收缩。
         input_rule = re.search(r"(?m)^\.field>input,\.field>select,\.field>textarea,\n[^{]*\{([^}]*)\}", css)
         self.assertIsNotNone(input_rule, "missing .field input rule")
         self.assertIn("min-height:28px", input_rule.group(1))
-        self.assertIn(".field>input,.field>select{width:auto;min-width:180px;flex:0 1 300px}", css)
+        self.assertIn(".field>input,.field>select{width:auto;min-width:min(180px,100%);flex:0 1 300px}", css)
         self.assertIn("border-bottom:1px dashed var(--line)", field_rule.group(1))
 
     def test_backup_settings_button_uses_authenticated_download(self) -> None:
@@ -1052,24 +1052,23 @@ class DashboardThemeTest(unittest.TestCase):
 
         provider='off' 才是真的不用 AI；选了服务商只差钥匙时要指路，别只报「没在用」。
         """
-        self.assertIn("if(state.provider==='off'||!state.enabled)", PAGE_SOURCE)
-        self.assertNotIn("var item=llmProvider(state.provider)||{};if(!state.enabled){", PAGE_SOURCE)
+        self.assertIn("if (savedProvider === 'off' || !llmState.enabled)", PAGE_SOURCE)
+        self.assertIn("else if (item.needs_key && !llmState.key_set)", PAGE_SOURCE)
         self.assertIn("想让它替你读消息、写待办，就在上面选一家", PAGE_SOURCE)
         self.assertIn("还差最后一步——钥匙", PAGE_SOURCE)
         # 不用钥匙的服务商（本机模型）不该显示「已配置：***」的钥匙框。
-        self.assertIn("if(!item.needs_key){keyInput.placeholder='这家不用钥匙';", PAGE_SOURCE)
-        self.assertIn("keyRow.hidden=true", PAGE_SOURCE)
+        self.assertIn("key.placeholder = !item.needs_key ? '这家不用钥匙'", PAGE_SOURCE)
+        self.assertIn("key.closest('label').hidden = !item.needs_key;", PAGE_SOURCE)
 
-    def test_napcat_status_text_does_not_claim_the_api_is_up(self) -> None:
-        """引擎=程序文件已就位，接口可用=能连上 3001；两者混为一谈就是「没运行」旁边躺着「已运行」。"""
-        self.assertIn("连不上 NapCat 的接口（127.0.0.1:3001）", PAGE_SOURCE)
-        self.assertIn("上面「NapCat 引擎」只表示程序文件已就位，不代表接口已经可用", PAGE_SOURCE)
-        self.assertIn("NapCat 进程已经在运行，正在确认接口和登录状态…", PAGE_SOURCE)
-        # 引擎状态文案集中在 applyQQConnectState 的状态表：装好未启动 / 在跑等登录，都不说接口已通。
+    def test_engine_status_text_does_not_claim_the_api_is_up(self) -> None:
+        """「引擎文件就位」「引擎在跑」「QQ 已登录」是三件事，文案不许混成一句「已运行」。"""
         self.assertIn("引擎已安装，还没启动。", PAGE_SOURCE)
-        self.assertIn("引擎已在运行，等你登录。", PAGE_SOURCE)
-        # 旧文案把「进程在跑」当成「登录状态可用」，必须消失。
-        self.assertNotIn("QQ 未登录：NapCat 在运行，但还没有可用的登录状态", PAGE_SOURCE)
+        self.assertIn("引擎已就绪，等待 QQ 登录。", PAGE_SOURCE)
+        self.assertIn("引擎正在启动…", PAGE_SOURCE)
+        self.assertIn("QQ 已接入。", PAGE_SOURCE)
+        # 旧 NapCat 文案与内部术语必须消失。
+        self.assertNotIn("NapCat", PAGE_SOURCE)
+        self.assertNotIn("接口（127.0.0.1:3001）", PAGE_SOURCE)
 
     def test_mobile_calendar_starts_collapsed_with_a_toggle_button(self) -> None:
         css = self._current_stylesheet()
@@ -1433,24 +1432,24 @@ class DashboardThemeTest(unittest.TestCase):
         self.assertNotIn('<span class="brand-mark"', PAGE_SOURCE)
 
     def test_transport_errors_are_translated_before_display(self) -> None:
-        # QQ 未登录时 NapCat 的 OneBot 端口拒绝连接，服务端 JSON 里保留原始 socket 文本；
+        # 引擎没起来时接口拒绝连接，服务端 JSON 里保留原始 socket 文本；
         # 界面必须只显示一句人话，且翻译只写一份（friendlyError），不许各面板各写一套。
         self.assertIn("function friendlyError(raw)", PAGE_SOURCE)
         self.assertIn("10061|积极拒绝|Connection refused|ECONNREFUSED", PAGE_SOURCE)
         self.assertIn("x.error = friendlyError(x.error)", PAGE_SOURCE)  # setupApi
         self.assertIn("body.error = friendlyError(body.error)", PAGE_SOURCE)  # api
         self.assertIn("friendlyError((error && error.message) || error)", PAGE_SOURCE)
-        self.assertIn("连接被拒绝|QQ 未登录", PAGE_SOURCE)  # checkSetup 的兜底判定也要认这句人话
+        self.assertIn("连接被拒绝：对方服务没有在运行", PAGE_SOURCE)  # 翻译表本身要说人话
 
     def test_group_subscription_ui_uses_suggestions_and_truthful_sources(self) -> None:
         self.assertIn("/api/groups/suggest", PAGE_SOURCE)
-        self.assertIn("/api/napcat/groups", PAGE_SOURCE)
+        self.assertIn("/api/engine/groups", PAGE_SOURCE)
         self.assertIn('id="group-search" class="group-search" type="search"', PAGE_SOURCE)
         self.assertIn("其它 ", PAGE_SOURCE)
         self.assertIn("全选建议", PAGE_SOURCE)
         self.assertIn("清空", PAGE_SOURCE)
-        self.assertIn("suggestion.source==='llm'?'AI 识别'", PAGE_SOURCE)
-        self.assertIn("suggestion.source==='heuristic'?'按关键词识别'", PAGE_SOURCE)
+        self.assertIn("suggestion.source === 'llm' ? 'AI 识别'", PAGE_SOURCE)
+        self.assertIn("suggestion.source === 'heuristic' ? '按关键词识别'", PAGE_SOURCE)
         self.assertIn("未选择任何群，将清空所有订阅", PAGE_SOURCE)
         self.assertIn("前往 QQ 接入", PAGE_SOURCE)
 
@@ -1631,9 +1630,10 @@ class DashboardThemeTest(unittest.TestCase):
         # 订阅群是 #connect 的兄弟卡片（自己一整块 surface），不再嵌在 QQ 卡片里：
         # 以前 #connect 少了 </section>，后面 5 张卡全被吞进一张 2700px 的 QQ 卡片。
         self.assertRegex(PAGE_SOURCE, r'<div id="steps" role="status" aria-live="polite"></div>\s*</section>\s*<section id="groupbox" class="subscription-panel"')
-        # 二维码详情块仍在登录方式之前（DOM 顺序，不靠 order 补丁），二维码框自带虚线底。
-        self.assertLess(PAGE_HTML.index('id="qq-qr-details"'), PAGE_HTML.index('class="login-choice"'))
-        self.assertIn("#qrbox{margin-top:var(--space-3);padding:var(--space-3);border:1px dashed var(--line-strong);border-radius:var(--r-2);background:var(--paper);", PAGE_SOURCE)
+        # 登录说明块在动作按钮之后；页面不再有二维码/登录方式单选框。
+        self.assertLess(PAGE_HTML.index('class="connect-actions"'), PAGE_HTML.index('id="qq-login-guide"'))
+        self.assertNotIn('class="login-choice"', PAGE_HTML)
+        self.assertIn('id="qq-login-guide"', PAGE_HTML)
 
     def test_announce_bell_and_panel_are_wired(self) -> None:
         self.assertEqual(PAGE_SOURCE.count('id="announce-bell"'), 1)
@@ -2123,8 +2123,8 @@ class DashboardThemeTest(unittest.TestCase):
         self.assertIn("function fetchHostingStatus()", PAGE_SOURCE)
         self.assertIn("api('/api/hosting/'+desired", PAGE_SOURCE)
         self.assertIn("status.hosting_active", PAGE_SOURCE)
-        self.assertIn("status.napcat_running", PAGE_SOURCE)
-        self.assertIn("status.napcat_online", PAGE_SOURCE)
+        self.assertIn("status.engine_running", PAGE_SOURCE)
+        self.assertIn("status.engine_online", PAGE_SOURCE)
         self.assertIn("Number(status.groups_selected||0)>0", PAGE_SOURCE)
         self.assertIn("Array.isArray(info.calendars)&&info.calendars.length", PAGE_SOURCE)
         self.assertIn("localStorage.getItem('qq_digest_journey_hidden')", PAGE_SOURCE)
@@ -2156,18 +2156,19 @@ class DashboardThemeTest(unittest.TestCase):
         self.assertIn("mark.classList.add('is-spinning')", PAGE_SOURCE)
         self.assertIn("localStorage.removeItem('qq_digest_journey_hidden')", PAGE_SOURCE)
         self.assertIn('class="connect-hint"', PAGE_SOURCE)
-        self.assertIn('title="第一次用点这个：下载安装 NapCat、启动引擎并显示登录二维码"', PAGE_SOURCE)
-        self.assertIn('title="只启动引擎并确认登录状态；不会退出电脑版 QQ"', PAGE_SOURCE)
-        self.assertIn('title="二维码过期或看不清时重新获取一张"', PAGE_SOURCE)
+        self.assertIn('title="第一次用点这个：安装引擎并启动"', PAGE_SOURCE)
+        self.assertIn('title="启动 QQ 接入引擎；不会退出你正在用的 QQ"', PAGE_SOURCE)
+        self.assertIn('title="打开你电脑上的 QQ；登录后群务台会自动接入"', PAGE_SOURCE)
+        self.assertIn('title="引擎卡住时点这个：停掉本安装的引擎再启动一次"', PAGE_SOURCE)
         self.assertIn(".connect-hint,.star-note{margin:var(--space-2) 0 0;color:var(--faint);font-size:var(--fs-2)}", self._current_stylesheet())
 
     def test_right_rail_panels_report_week_actions_and_health(self) -> None:
         css = self._current_stylesheet()
-        # bento 现在只剩三块（服务自检搬进设置页）：置顶 / 本周小结 / 快捷操作，顺序即 DOM 顺序。
+        # 今日概览下先是待办操作，随后是独立的置顶日程和可折叠的小结。
         bento = PAGE_HTML.split('<div class="bento"', 1)[1].split('<div class="workspace">', 1)[0]
-        panels = ('id="pinned-panel"', 'id="rail-summary"', 'id="rail-actions"')
+        panels = ('id="rail-actions"', 'id="pinned-panel"', 'id="rail-summary"')
         positions = [bento.index(panel) for panel in panels]
-        self.assertEqual(positions, sorted(positions), "面板顺序必须是 置顶 → 小结 → 快捷")
+        self.assertEqual(positions, sorted(positions), "面板顺序必须是 待办操作 → 置顶 → 小结")
         self.assertNotIn('id="rail-health"', bento, "服务自检不该留在 bento 里")
         self.assertLess(PAGE_HTML.index('<main>'), PAGE_HTML.index('<div class="bento"'))
         self.assertLess(PAGE_HTML.index('<div class="bento"'), PAGE_HTML.index('<div class="workspace">'))
@@ -2218,7 +2219,7 @@ class DashboardThemeTest(unittest.TestCase):
         self.assertIn("item.dataset.state = row.state;", render_health)
         self.assertIn("if (row.hint)", render_health)
         self.assertIn(".catch(function () {", render_health)
-        self.assertIn("settingsButton.onclick = showSettingsTab", PAGE_SOURCE)
+        self.assertIn("settingsButton.dataset.quickGoto = 'push'", render_health)
         # 接线：渲染时刷新小结，初始化时绑定按钮
         self.assertRegex(PAGE_SOURCE, r"renderPinned\(data\);\s+renderRailSummary\(data\);")
         self.assertIn("initRailPanels();", PAGE_SOURCE)
@@ -2239,8 +2240,8 @@ class DashboardThemeTest(unittest.TestCase):
         """订阅二维码的内容就是订阅地址；刷新必须重新取地址，并把「地址没变」说清楚。"""
         self.assertIn('id="sync-refresh" class="btn" type="button">刷新二维码</button>', PAGE_SOURCE)
         self.assertIn("function refreshSyncInfo(manual)", PAGE_SOURCE)
-        self.assertIn("window.__nhRefreshSyncInfo = function () { refreshSyncInfo(false); };", PAGE_SOURCE)
-        self.assertIn("if (window.__nhRefreshSyncInfo) window.__nhRefreshSyncInfo();", PAGE_SOURCE)
+        self.assertIn("refreshButton.onclick = function () { refreshSyncInfo(true); };", PAGE_SOURCE)
+        self.assertIn("window.nhOpenSetting('calendar', 'sync-url')", PAGE_SOURCE)
         self.assertIn("订阅地址没变，二维码内容与上次相同。", PAGE_SOURCE)
         self.assertIn("地址已更新，二维码已换新。", PAGE_SOURCE)
         # 同一 URL 的图片不会真正重新请求：带时间戳强制重取
@@ -2390,8 +2391,8 @@ class TaskApiTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         # NapCat 端口探测缓存 3 秒：用例之间必须隔离，否则上一条的探测结果会盖住这一条。
-        webapp._clear_napcat_live_cache()
-        self.addCleanup(webapp._clear_napcat_live_cache)
+        webapp._clear_engine_live_cache()
+        self.addCleanup(webapp._clear_engine_live_cache)
         # 快速通道实例是模块级注册表：不隔离的话上一条开的假隧道会漏进下一条的状态断言。
         webapp._clear_quick_tunnels()
         self.addCleanup(webapp._clear_quick_tunnels)
@@ -2418,21 +2419,30 @@ class TaskApiTest(unittest.TestCase):
         assert self.server.server is not None
         self.base = f"http://127.0.0.1:{self.server.server.server_address[1]}"
 
-        # /api/hosting/* 会真的动这台机器：start 先 taskkill 电脑版 QQ 再启 NapCat，
-        # status 每次起一个 powershell 查进程（本机实测单次 2.7-3.8s、整条 start 6.9-7.4s）。
-        # 这个类只验 HTTP 语义（状态码、body 上限、字段形状），所以系统动作与进程查询都打桩；
-        # 真逻辑由 tests/test_hosting.py 覆盖（那边已经 patch 了 _processes/user_qq_pids/_taskkill）。
-        for target, value in (
-            ("noticehub.webapp.hosting.quit_user_qq",
-             {"ok": True, "pids": [], "already_closed": True, "forced": False, "remaining": [], "error": None}),
-            ("noticehub.webapp.hosting.start_user_qq",
-             {"ok": True, "pid": None, "already_running": True, "error": None}),
-            ("noticehub.webapp.hosting._processes", []),
-            ("noticehub.webapp.hosting._bridge", {"ok": True, "error": None}),
-        ):
-            patcher = mock.patch(target, return_value=value)
-            patcher.start()
-            self.addCleanup(patcher.stop)
+        # /api/hosting/* 会真的动这台机器：start 会拉起引擎进程，status 会查进程表。
+        # 这个类只验 HTTP 语义（状态码、body 上限、字段形状），所以引擎换成桩；
+        # 真逻辑由 tests/test_hosting.py 与 tests/test_snowluma_admin.py 覆盖。
+        class _StubEngine:
+            def installed(self, settings):
+                return True
+
+            def is_running(self, settings):
+                return False
+
+            def launch(self, settings):
+                return {"ok": True, "pid": 1, "waiting_for_login": True, "error": None}
+
+            def stop(self, settings, fast=False):
+                return {"ok": True, "stopped": [], "already_stopped": True, "error": None}
+
+            def status(self, settings):
+                return {"phase": "stopped", "installed": True, "running": False, "online": False,
+                        "uin": "", "qq_exe": "", "qq_running": False, "engine_up": False,
+                        "version": "", "engine_dir": "", "webui_port": 5099}
+
+        patcher = mock.patch("noticehub.hosting._snowluma", return_value=_StubEngine())
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def test_split_frontend_script_is_served_without_token(self) -> None:
         # 页面用 <script src="js/announce.js"> 取脚本，浏览器不会带 X-Token，所以这条路必须免鉴权；
@@ -2578,7 +2588,7 @@ class TaskApiTest(unittest.TestCase):
 
     def test_hosting_status_exposes_the_fields_the_dashboard_reads(self) -> None:
         status = self._get("/api/hosting/status", "secret")
-        for field in ("ok", "hosting_active", "napcat_running", "napcat_online", "groups_selected"):
+        for field in ("ok", "hosting_active", "engine_phase", "engine_running", "engine_online", "groups_selected"):
             self.assertIn(field, status)
         self.assertIsInstance(status["groups_selected"], int)
         self.assertTrue(status["ok"])
@@ -2627,8 +2637,8 @@ class TaskApiTest(unittest.TestCase):
                     "push": {"state": "ready", "detail": "已配置 飞书", "action": ""},
                 }},
             ),
-            mock.patch.object(webapp._Handler, "_napcat_doctor_payload", return_value={"ok": True}),
-            mock.patch.object(webapp._Handler, "_napcat_status_payload", return_value={"ok": True, "nickname": "Bot"}),
+            mock.patch.object(webapp._Handler, "_engine_doctor_payload", return_value={"ok": True}),
+            mock.patch.object(webapp._Handler, "_engine_status_payload", return_value={"ok": True, "nickname": "Bot"}),
             mock.patch.object(webapp._Handler, "_hosting_status_payload", return_value={"hosting_active": True, "groups_selected": 2}),
             mock.patch.object(webapp._Handler, "_dingtalk_status_payload", return_value={"running": True, "groups": 1, "scan_state": "running"}),
             mock.patch.object(webapp._Handler, "_wechat_status_payload", return_value={"available": True, "running": True, "groups": 1}),
@@ -2656,8 +2666,8 @@ class TaskApiTest(unittest.TestCase):
         expected_keys = ["qq", "hosting", "dingtalk", "wechat", "chaoxing", "attachments", "calendar", "push"]
         patches = (
             mock.patch.object(webapp._Handler, "_overview_payload", return_value={"ok": True, "sources": {}}),
-            mock.patch.object(webapp._Handler, "_napcat_doctor_payload", slow_payload({"ok": True})),
-            mock.patch.object(webapp._Handler, "_napcat_status_payload", slow_payload({"ok": True, "nickname": "Bot"})),
+            mock.patch.object(webapp._Handler, "_engine_doctor_payload", slow_payload({"ok": True})),
+            mock.patch.object(webapp._Handler, "_engine_status_payload", slow_payload({"ok": True, "nickname": "Bot"})),
             mock.patch.object(webapp._Handler, "_hosting_status_payload", slow_payload({"hosting_active": True, "groups_selected": 2})),
             mock.patch.object(webapp._Handler, "_dingtalk_status_payload", slow_payload({"running": True, "groups": 1})),
             mock.patch.object(webapp._Handler, "_wechat_status_payload", slow_payload({"available": True, "running": True, "groups": 1})),
@@ -2685,8 +2695,8 @@ class TaskApiTest(unittest.TestCase):
             return {"available": True, "running": True, "groups": 1}
 
         with mock.patch.object(webapp._Handler, "_overview_payload", return_value={"ok": True, "sources": {}}), \
-             mock.patch.object(webapp._Handler, "_napcat_doctor_payload", return_value={"ok": True}), \
-             mock.patch.object(webapp._Handler, "_napcat_status_payload", return_value={"ok": True, "nickname": "Bot"}), \
+             mock.patch.object(webapp._Handler, "_engine_doctor_payload", return_value={"ok": True}), \
+             mock.patch.object(webapp._Handler, "_engine_status_payload", return_value={"ok": True, "nickname": "Bot"}), \
              mock.patch.object(webapp._Handler, "_hosting_status_payload", return_value={"hosting_active": True, "groups_selected": 2}), \
              mock.patch.object(webapp._Handler, "_dingtalk_status_payload", return_value={"running": True, "groups": 1}), \
              mock.patch.object(webapp._Handler, "_wechat_status_payload", hang), \
@@ -2729,8 +2739,8 @@ class TaskApiTest(unittest.TestCase):
                 return payload_of(key)
             return probe
 
-        with mock.patch.object(webapp._Handler, "_napcat_doctor_payload", make("doctor")), \
-             mock.patch.object(webapp._Handler, "_napcat_status_payload", make("napcat")), \
+        with mock.patch.object(webapp._Handler, "_engine_doctor_payload", make("doctor")), \
+             mock.patch.object(webapp._Handler, "_engine_status_payload", make("napcat")), \
              mock.patch.object(webapp._Handler, "_hosting_status_payload", make("hosting")), \
              mock.patch.object(webapp._Handler, "_sync_info_response", make("sync")), \
              mock.patch.object(webapp._Handler, "_dingtalk_status_payload", make("dingtalk")), \
@@ -2757,8 +2767,8 @@ class TaskApiTest(unittest.TestCase):
             }
 
         with mock.patch.object(webapp._Handler, "_overview_payload", fake_overview), \
-                mock.patch.object(webapp._Handler, "_napcat_doctor_payload", return_value={"ok": True}), \
-                mock.patch.object(webapp._Handler, "_napcat_status_payload", return_value={"ok": True}), \
+                mock.patch.object(webapp._Handler, "_engine_doctor_payload", return_value={"ok": True}), \
+                mock.patch.object(webapp._Handler, "_engine_status_payload", return_value={"ok": True}), \
                 mock.patch.object(webapp._Handler, "_sync_info_response", return_value=(200, {})), \
                 mock.patch.object(self.settings, "push_channels", return_value=[]):
             data = self._get("/api/selfcheck", "secret")
@@ -2775,8 +2785,8 @@ class TaskApiTest(unittest.TestCase):
                     "wechat": {"state": "needs_setup", "detail": "没找到微信数据目录", "action": "确认本机微信已登录过一次"},
                 }},
             ),
-            mock.patch.object(webapp._Handler, "_napcat_doctor_payload", return_value={"ok": True}),
-            mock.patch.object(webapp._Handler, "_napcat_status_payload", return_value={"ok": True}),
+            mock.patch.object(webapp._Handler, "_engine_doctor_payload", return_value={"ok": True}),
+            mock.patch.object(webapp._Handler, "_engine_status_payload", return_value={"ok": True}),
             mock.patch.object(webapp._Handler, "_hosting_status_payload", return_value={"hosting_active": True, "groups_selected": 1}),
             mock.patch.object(webapp._Handler, "_dingtalk_status_payload", return_value={"running": True, "groups": 0, "scan_state": "idle"}),
             mock.patch.object(webapp._Handler, "_wechat_status_payload", return_value={"available": False, "running": False, "groups": 0, "scan_state": "idle"}),
@@ -3397,7 +3407,7 @@ class TaskApiTest(unittest.TestCase):
 
     def _overview(self):
         """固定住四个通道的 status payload，避免真实机器状态影响总览断言。"""
-        with mock.patch.object(webapp._Handler, "_napcat_status_payload", return_value={"ok": True, "online": True, "stage": "online", "error": ""}), \
+        with mock.patch.object(webapp._Handler, "_engine_status_payload", return_value={"ok": True, "online": True, "stage": "online", "error": ""}), \
                 mock.patch.object(webapp._Handler, "_wechat_status_payload", return_value={"ok": True, "enabled": False}), \
                 mock.patch.object(webapp._Handler, "_dingtalk_status_payload", return_value={"ok": True, "enabled": False}), \
                 mock.patch.object(webapp._Handler, "_chaoxing_status_payload", return_value={"ok": False, "has_cookie": False, "expired": False, "last_error": "", "last_sync_at": ""}), \
@@ -3410,7 +3420,7 @@ class TaskApiTest(unittest.TestCase):
         self.assertTrue(body["ok"])
         self.assertEqual(
             set(body["sources"]),
-            {"qq", "napcat", "wechat", "dingtalk", "chaoxing", "funnel", "push"},
+            {"qq", "engine", "wechat", "dingtalk", "chaoxing", "funnel", "push"},
         )
         allowed = {"off", "needs_setup", "ready", "error"}
         for key, source in body["sources"].items():
@@ -3427,16 +3437,16 @@ class TaskApiTest(unittest.TestCase):
         for key in ("wechat", "dingtalk", "chaoxing"):
             self.assertNotEqual(sources[key]["state"], "error", f"{key} 没配不该报 error")
 
-    def test_overview_maps_napcat_error_stage_to_error(self) -> None:
-        with mock.patch.object(webapp._Handler, "_napcat_status_payload", return_value={"ok": False, "online": False, "stage": "error", "error": "token 无效"}), \
+    def test_overview_maps_engine_error_phase_to_error(self) -> None:
+        with mock.patch.object(webapp._Handler, "_engine_status_payload", return_value={"ok": False, "online": False, "phase": "error", "error": "token 无效"}), \
                 mock.patch.object(webapp._Handler, "_wechat_status_payload", return_value={"ok": True, "enabled": False}), \
                 mock.patch.object(webapp._Handler, "_dingtalk_status_payload", return_value={"ok": True, "enabled": False}), \
                 mock.patch.object(webapp._Handler, "_chaoxing_status_payload", return_value={"ok": False, "has_cookie": False, "expired": False}), \
                 mock.patch.object(webapp, "_tailscale_public_app_url", return_value=""), \
                 mock.patch.object(webapp.tunnel, "tailscale_executable", return_value=""):
             body = self._get("/api/overview", token="secret")
-        self.assertEqual(body["sources"]["napcat"]["state"], "error")
-        self.assertIn("token", body["sources"]["napcat"]["detail"])
+        self.assertEqual(body["sources"]["engine"]["state"], "error")
+        self.assertIn("token", body["sources"]["engine"]["detail"])
         self.assertEqual(body["sources"]["qq"]["state"], "off")
 
     def _onboarding_next(self, sources: dict, *, firewall_allowed: bool = False) -> dict:
@@ -3453,35 +3463,35 @@ class TaskApiTest(unittest.TestCase):
             return self._get("/api/onboarding/next", token="secret")
 
     def test_onboarding_next_starts_with_qq_when_nothing_configured(self) -> None:
-        body = self._onboarding_next({key: {"state": "off"} for key in ("qq", "napcat", "funnel", "push")})
+        body = self._onboarding_next({key: {"state": "off"} for key in ("qq", "engine", "funnel", "push")})
         self.assertTrue(body["ok"])
         self.assertEqual(body["step"], "qq")
         self.assertEqual(body["action"], "connect_qq")
         self.assertTrue(body["blocked"])
         self.assertEqual(body["done"], [])
 
-    def test_onboarding_next_moves_to_napcat_after_qq_ready(self) -> None:
+    def test_onboarding_next_moves_to_engine_after_qq_ready(self) -> None:
         body = self._onboarding_next(
             {
                 "qq": {"state": "ready", "detail": "监控 2 个群"},
-                "napcat": {"state": "off", "detail": "还没安装 NapCat 引擎"},
+                "engine": {"state": "off", "detail": "还没安装 QQ 引擎"},
                 "funnel": {"state": "off"},
                 "push": {"state": "off"},
             }
         )
-        self.assertEqual(body["step"], "napcat")
-        self.assertEqual(body["action"], "install_napcat")
+        self.assertEqual(body["step"], "engine")
+        self.assertEqual(body["action"], "install_engine")
         self.assertFalse(body["blocked"])
         self.assertEqual(body["done"], ["qq"])
-        self.assertIn("NapCat", body["detail"])
+        self.assertIn("引擎", body["detail"])
 
     def test_onboarding_next_reports_done_when_all_gates_ready(self) -> None:
         body = self._onboarding_next(
-            {key: {"state": "ready"} for key in ("qq", "napcat", "funnel", "push")},
+            {key: {"state": "ready"} for key in ("qq", "engine", "funnel", "push")},
             firewall_allowed=True,
         )
         self.assertEqual(body["step"], "done")
-        self.assertEqual(body["done"], ["qq", "napcat", "tailscale", "firewall", "push"])
+        self.assertEqual(body["done"], ["qq", "engine", "tailscale", "firewall", "push"])
 
     def test_onboarding_run_requires_confirm(self) -> None:
         status, body = self._lab_request("POST", "/api/onboarding/run", payload={"action": "connect_qq"})
@@ -3620,23 +3630,23 @@ class TaskApiTest(unittest.TestCase):
         self.assertEqual(platforms["dingtalk"]["status"], "off")
 
     def test_setup_status_separates_engine_running_from_logged_in(self) -> None:
-        """引擎在跑但还没扫码时：未配置，但要能看出缺的是「登录」这一半。"""
-        napcat = {
-            "ok": True, "online": False, "good": False,
-            "napcat_installed": True, "napcat_running": True, "stage": "waiting_login",
+        """引擎在跑但还没登录时：未配置，但要能看出缺的是「登录」这一半。"""
+        engine = {
+            "ok": True, "online": False, "installed": True, "running": True,
+            "phase": "waiting_qq", "stage": "waiting_qq",
         }
-        with mock.patch.object(webapp._Handler, "_napcat_status_payload", return_value=napcat):
+        with mock.patch.object(webapp._Handler, "_engine_status_payload", return_value=engine):
             qq = self._get("/api/setup/status", "secret")["platforms"]["qq"]
         self.assertFalse(qq["configured"], "没登录就不算可用")
         self.assertEqual(qq["engine_state"], "running")
         self.assertEqual(qq["login_state"], "waiting_scan")
 
     def test_setup_status_reports_installed_engine_not_running(self) -> None:
-        napcat = {
-            "ok": False, "online": False, "good": False,
-            "napcat_installed": True, "napcat_running": False, "stage": "stopped",
+        engine = {
+            "ok": True, "online": False, "installed": True, "running": False,
+            "phase": "stopped", "stage": "stopped",
         }
-        with mock.patch.object(webapp._Handler, "_napcat_status_payload", return_value=napcat):
+        with mock.patch.object(webapp._Handler, "_engine_status_payload", return_value=engine):
             qq = self._get("/api/setup/status", "secret")["platforms"]["qq"]
         self.assertFalse(qq["configured"])
         self.assertEqual(qq["engine_state"], "installed_not_running")
@@ -3672,21 +3682,20 @@ class TaskApiTest(unittest.TestCase):
                 else:
                     self.assertTrue(action.get("target"))
 
-    def test_setup_status_qq_running_no_api_offers_one_click_connect(self) -> None:
-        """引擎在跑但接口没通：唯一该做的事就是「帮我连上它」，且指向后端3 已跑绿的接口。"""
-        napcat = {
-            "ok": False, "online": False, "good": False, "stage": "running_no_api",
-            "napcat_installed": True, "napcat_running": True,
+    def test_setup_status_waiting_qq_points_at_opening_qq(self) -> None:
+        """引擎就绪但没登录：下一步只有「打开 QQ 登录」，不再有二维码/接口探测那一套。"""
+        engine = {
+            "ok": True, "online": False, "installed": True, "running": True,
+            "phase": "waiting_qq", "stage": "waiting_qq",
         }
-        with mock.patch.object(webapp._Handler, "_napcat_status_payload", return_value=napcat):
+        with mock.patch.object(webapp._Handler, "_engine_status_payload", return_value=engine):
             qq = self._get("/api/setup/status", "secret")["platforms"]["qq"]
-        self.assertFalse(qq["configured"], "接口没通就不算配好")
+        self.assertFalse(qq["configured"])
         self.assertEqual(qq["engine_state"], "running")
-        self.assertEqual(
-            qq["action"],
-            {"kind": "api", "label": "帮我连上它", "target": "/api/napcat/connect", "hint": ""},
-        )
-        self.assertIn("连不上", qq["headline"], "要告诉用户卡在『连不上』，不是只报个状态词")
+        self.assertEqual(qq["action"]["kind"], "manual")
+        self.assertEqual(qq["action"]["label"], "去登录 QQ")
+        self.assertIn("打开 QQ", qq["action"]["hint"])
+        self.assertIn("等你登录", qq["headline"])
 
     def test_setup_status_headline_avoids_platform_names_and_jargon(self) -> None:
         """行左边已经有平台名：headline 不许再重复；也不许把 NapCat/OneBot/token 这类内部词漏给用户。"""
@@ -3712,12 +3721,14 @@ class TaskApiTest(unittest.TestCase):
                     for word in jargon:
                         self.assertNotIn(word, action["label"], "动作按钮上也不许出现内部术语")
 
-    def test_setup_status_never_runs_the_connect_discovery(self) -> None:
-        """首屏接口只许读已有状态：它一旦跑 discover_api_url，就是 3 秒的阻塞探测。"""
+    def test_setup_status_never_runs_a_blocking_api_probe(self) -> None:
+        """首屏接口只许读已有状态：它一旦跑 OneBot 请求，就是几秒的阻塞探测。"""
         def boom(*_args, **_kwargs):
-            raise AssertionError("/api/setup/status 不该跑 discover_api_url")
+            raise AssertionError("/api/setup/status 不该跑引擎 API 探测")
 
-        with mock.patch.object(webapp.napcat_admin, "discover_api_url", side_effect=boom):
+        with mock.patch.object(webapp.snowluma_admin, "api_call", side_effect=boom),              mock.patch.object(webapp._Handler, "_engine_status_payload",
+                               return_value={"ok": True, "online": False, "installed": True,
+                                             "running": False, "phase": "stopped"}):
             platforms = self._get("/api/setup/status", "secret")["platforms"]
         self.assertEqual(len(platforms), 6)
 
@@ -3761,14 +3772,7 @@ class TaskApiTest(unittest.TestCase):
         超时给到 20 秒：/api/setup/status 与 /api/selfcheck 要探测本机平台，单次约
         4.9 秒，原来 5 秒只剩 100 毫秒余量，全量跑必红——这是余量不足，不是负载抖动。
         """
-        error: Exception | None = None
-        for _ in range(attempts):
-            try:
-                return urllib.request.urlopen(request, timeout=20)
-            except (ConnectionAbortedError, ConnectionResetError) as caught:
-                error = caught
-                time.sleep(0.2)
-        raise error  # type: ignore[misc]
+        return open_loopback_request(request, attempts=attempts)
 
     def _get(self, path: str, token: str = "") -> dict:
         headers = {"X-Token": token} if token else {}
@@ -4101,57 +4105,41 @@ class TaskApiTest(unittest.TestCase):
         )
         self.assertEqual(status, 401)
 
-    def test_napcat_restart_route_restarts_this_install_only(self) -> None:
-        """用户报「二维码不刷新、点了也没反应」：卡住时唯一的出路是显式重启。
-
-        重启必须走 napcat_admin.restart（先停本安装的实例再拉一个干净的），
-        并和别的写接口一样要求令牌。
-        """
-        status, _, _ = self._raw_request("/api/napcat/restart", method="POST", payload={}, token="")
+    def test_engine_restart_route_restarts_this_install_only(self) -> None:
+        """引擎卡住时唯一的出路是显式重启；必须走本安装的进程，并与其他写接口一样要令牌。"""
+        status, _, _ = self._raw_request("/api/engine/restart", method="POST", payload={}, token="")
         self.assertEqual(status, 401)
-        with mock.patch(
-            "noticehub.napcat_admin.restart",
-            return_value={
-                "ok": True, "stopped": [7], "already_stopped": False, "pid": 9,
-                "api_up": False, "waiting_for_login": True, "error": None,
-            },
+        with mock.patch.object(
+            webapp.snowluma_admin, "restart",
+            return_value={"ok": True, "stopped": [7], "already_stopped": False, "pid": 9,
+                          "waiting_for_login": True, "error": None},
         ) as restarted:
-            result = self._post("/api/napcat/restart", {})
+            result = self._post("/api/engine/restart", {})
         restarted.assert_called_once()
         self.assertTrue(result["ok"])
         self.assertTrue(result["waiting_for_login"])
         self.assertEqual(result["stopped"], [7])
-        # 页面要给出这个入口，并且重启后作废缓存的二维码标记 —— 否则 refreshQrIfStale
-        # 认为「图没变」会继续跳过重取，用户看到的还是旧二维码。
-        self.assertIn('id="restart-napcat"', PAGE_SOURCE)
+        # 页面必须给出入口，否则状态卡死时用户没有可点的下一步。
+        self.assertIn('id="restart-engine"', PAGE_SOURCE)
         self.assertIn("function runRestart()", PAGE_SOURCE)
-        self.assertIn("/api/napcat/restart", PAGE_SOURCE)
-        self.assertIn("lastQrStamp=null;", PAGE_SOURCE)
+        self.assertIn("/api/engine/restart", PAGE_SOURCE)
 
-    def test_napcat_doctor_route_reports_the_first_broken_link(self) -> None:
-        """自检必须能说出「卡在哪一格」。
-
-        这正是过去查不出「扫码登录后无事发生」的原因：旧自检只看 /api/napcat/status，
-        而那个接口本身依赖 OneBot API，API 起不来的根因（配置里没有 httpServers）
-        它永远看不见。
-        """
-        status, _, _ = self._raw_request("/api/napcat/doctor", method="GET", token="")
+    def test_engine_doctor_route_reports_the_first_broken_link(self) -> None:
+        """自检要说清「卡在哪一格」：安装 → 进程 → 端口 → QQ → 登录，第一个不通过的就是断点。"""
+        status, _, _ = self._raw_request("/api/engine/doctor", method="GET", token="")
         self.assertEqual(status, 401)
-        report = {
-            "ok": False,
-            "steps": [{"name": "OneBot 配置里有 3001 端口的 httpServer", "ok": False, "detail": "network.httpServers 是空的", "hint": "点「重启引擎」"}],
-            "broken": "OneBot 配置里有 3001 端口的 httpServer",
-            "hint": "点「重启引擎」会自动补齐配置再启动；这之前无论怎么扫码登录都不会有反应",
+        engine_status = {
+            "phase": "waiting_qq", "installed": True, "running": True, "engine_up": True,
+            "online": False, "uin": "", "engine_dir": "E:/engine", "webui_port": 5099,
+            "qq_exe": "C:/QQ/QQ.exe", "pids": [1],
         }
-        with mock.patch("noticehub.napcat_admin.diagnose", return_value=report) as doctor:
-            data = self._get("/api/napcat/doctor", token="secret")
-        doctor.assert_called_once()
+        with mock.patch.object(webapp.snowluma_admin, "status", return_value=engine_status) as probe:
+            data = self._get("/api/engine/doctor", token="secret")
+        probe.assert_called_once()
         self.assertFalse(data["ok"])
-        self.assertIn("httpServer", data["broken"])
-        self.assertIn("重启引擎", data["hint"])
-        # 页面要在卡住时把断点显示出来，否则用户还是只看到「什么都没发生」
-        self.assertIn("/api/napcat/doctor", PAGE_SOURCE)
-        self.assertIn("当前卡在", PAGE_SOURCE)
+        self.assertEqual(data["broken"], "QQ 登录")
+        names = [step["name"] for step in data["steps"]]
+        self.assertEqual(names, ["引擎安装", "引擎进程", "网页端口", "QQ 客户端", "QQ 登录"])
 
     def test_manual_scan_routes_require_token_and_return_status_contract(self) -> None:
         for source in ("dingtalk", "wechat"):
@@ -6225,304 +6213,146 @@ class TaskApiTest(unittest.TestCase):
         self.assertEqual(copy["duplicate_of"], self.task_id)
         self.assertEqual(copy["duplicate_summary"], "提交实验报告")
 
-    def test_napcat_status_unreachable_returns_error_json(self) -> None:
-        # running_pids 未打桩时会真去列进程（本机一次 ≈4.4 s），客户端 5 s 超时就会偶发变红。
-        # 端口探测也打桩：不打桩时结果取决于本机有没有真的 NapCat 在跑，测试会跟机器走。
-        with mock.patch("noticehub.webapp._Handler._napcat", return_value={"ok": False, "error": "connection refused"}), \
-             mock.patch("noticehub.webapp.napcat_admin.running_pids", return_value=[]), \
-             mock.patch("noticehub.webapp._napcat_port_accepts", return_value=False):
-            data = self._get("/api/napcat/status", token="secret")
-        self.assertFalse(data["ok"])
-        self.assertIn("connection refused", data["error"])
-        self.assertIn("qr_stamp", data)
-
-    def test_napcat_port_probe_is_false_when_nothing_listens(self) -> None:
-        listener = socket.socket()
-        listener.bind(("127.0.0.1", 0))
-        listener.listen(1)
-        port = listener.getsockname()[1]
-        try:
-            self.assertTrue(webapp._napcat_port_accepts("http://127.0.0.1:%d" % port))
-        finally:
-            listener.close()
-        # 探测结果缓存 3 秒（状态栏一次请求会问两遍）。端口刚关掉属于「状态变了」，
-        # 真实路径由启动/重启/安装动作调 _clear_napcat_live_cache() 失效，这里显式清一次。
-        webapp._clear_napcat_live_cache()
-        self.assertFalse(webapp._napcat_port_accepts("http://127.0.0.1:%d" % port))
-        self.assertTrue(webapp._napcat_port_accepts("http://127.0.0.1"))  # 没端口可探就别拦
-
-    def test_napcat_status_marks_running_no_api_when_other_engine_runs(self) -> None:
-        """引擎在跑、接口没通：不能再给「未安装」那条路，要给出「帮我连上它」。"""
-        boot = {"boot_exe": r"E:\NapCat\NapCatWinBootMain.exe", "data_dir": "E:\\NapCat"}
-        with mock.patch("noticehub.webapp._Handler._napcat", return_value={"ok": False, "error": "连不上"}), \
-             mock.patch("noticehub.webapp.napcat_admin.detect_boot", return_value=boot), \
-             mock.patch("noticehub.webapp.napcat_admin.running_pids", return_value=[]), \
-             mock.patch("noticehub.webapp.napcat_admin.all_napcat_pids", return_value=[4242]), \
-             mock.patch("noticehub.webapp.napcat_admin.api_candidates",
-                        return_value=["http://127.0.0.1:4001", "http://127.0.0.1:3001"]), \
-             mock.patch("noticehub.webapp._napcat_port_accepts", return_value=False):
-            data = self._get("/api/napcat/status", token="secret")
-        self.assertFalse(data["ok"])
-        self.assertEqual(data["stage"], "running_no_api")
-        self.assertIs(data["can_connect"], True)
-        self.assertEqual(data["connect_url"], "/api/napcat/connect")
-        self.assertEqual(data["napcat_api_candidates"], ["http://127.0.0.1:4001", "http://127.0.0.1:3001"])
-        self.assertIn("帮我连上它", data["error"])
-
-    def test_napcat_connect_persists_discovered_url(self) -> None:
-        env_path = Path(self.tmp.name) / ".env"
-        env_path.write_text("QQ_DIGEST_TOKEN=abc\n", encoding="utf-8")
-        self.settings.env_file = str(env_path)
-        found = {
-            "ok": True,
-            "api_url": "http://127.0.0.1:4001",
-            "tried": [{"url": "http://127.0.0.1:3001", "ok": False},
-                      {"url": "http://127.0.0.1:4001", "ok": True}],
-            "error": None,
+    # —— 引擎状态/动作路由：NapCat 的 QR、connect、端口探测随引擎一起删除 ——
+    def _engine_status(self, **overrides) -> dict:
+        payload = {
+            "phase": "stopped", "installed": True, "running": False, "online": False,
+            "engine_up": False, "uin": "", "nickname": "", "qq_exe": "", "qq_running": False,
+            "engine_dir": "E:/engine", "webui_port": 5099, "version": "2.4.2",
         }
-        with mock.patch("noticehub.webapp.napcat_admin.discover_api_url", return_value=found), \
-             mock.patch("noticehub.webapp._Handler._napcat", return_value={"ok": False, "error": "连不上"}), \
-             mock.patch("noticehub.webapp.napcat_admin.detect_boot", return_value=None):
-            result = self._post("/api/napcat/connect", {})
-        self.assertTrue(result["ok"])
-        self.assertEqual(result["api_url"], "http://127.0.0.1:4001")
-        self.assertTrue(result["persisted"])
-        self.assertEqual(self.settings.napcat_api_url, "http://127.0.0.1:4001")
-        self.assertIn("NOTICEHUB_NAPCAT_API_URL=http://127.0.0.1:4001", env_path.read_text(encoding="utf-8"))
-        self.assertEqual(len(result["tried"]), 2, "试过哪些地址要如实带回来")
+        payload.update(overrides)
+        return payload
 
-    def test_napcat_connect_clears_the_port_probe_cache(self) -> None:
-        """连上之后必须让端口探测缓存失效：否则下一次状态还是旧端口。"""
-        url = "http://127.0.0.1:4001"
-        found = {"ok": True, "api_url": url, "tried": [{"url": url, "ok": True}], "error": None}
-        env_path = Path(self.tmp.name) / ".env"
-        env_path.write_text("QQ_DIGEST_TOKEN=abc\n", encoding="utf-8")
-        self.settings.env_file = str(env_path)
-        with mock.patch("noticehub.webapp._napcat_port_accepts_uncached", return_value=True) as probe:
-            self.assertTrue(webapp._napcat_port_accepts(url))
-            self.assertTrue(webapp._napcat_port_accepts(url))
-            self.assertEqual(probe.call_count, 1, "3 秒内第二次应命中缓存")
-            with mock.patch("noticehub.webapp.napcat_admin.discover_api_url", return_value=found), \
-                 mock.patch("noticehub.webapp._Handler._napcat", return_value={"ok": False}), \
-                 mock.patch("noticehub.webapp.napcat_admin.detect_boot", return_value=None):
-                self.assertTrue(self._post("/api/napcat/connect", {})["ok"])
-            webapp._napcat_port_accepts(url)
-        self.assertEqual(probe.call_count, 2, "connect 之后缓存必须已失效，要重新探一次")
-
-    def test_napcat_connect_warns_when_env_cannot_be_written(self) -> None:
-        """.env 不存在时地址只在本次运行有效：必须让前端看到 persist_error，并留一条 warning。"""
-        self.settings.env_file = str(Path(self.tmp.name) / "missing" / ".env")
-        found = {"ok": True, "api_url": "http://127.0.0.1:4001",
-                 "tried": [{"url": "http://127.0.0.1:4001", "ok": True}], "error": None}
-        with mock.patch("noticehub.webapp.napcat_admin.discover_api_url", return_value=found), \
-             mock.patch("noticehub.webapp._Handler._napcat", return_value={"ok": False}), \
-             mock.patch("noticehub.webapp.napcat_admin.detect_boot", return_value=None), \
-             self.assertLogs("noticehub.webapp", level="WARNING") as logs:
-            result = self._post("/api/napcat/connect", {})
-        self.assertTrue(result["ok"])
-        self.assertIs(result["persisted"], False)
-        self.assertTrue(result["persist_error"], "写不进去必须把原因给前端")
-        self.assertTrue(any("写不回" in line for line in logs.output))
-
-    def test_napcat_connect_failure_keeps_settings_and_offers_webui(self) -> None:
-        env_path = Path(self.tmp.name) / ".env"
-        env_path.write_text("NOTICEHUB_NAPCAT_API_URL=http://127.0.0.1:3001\n", encoding="utf-8")
-        self.settings.env_file = str(env_path)
-        found = {"ok": False, "api_url": "", "tried": [{"url": "http://127.0.0.1:3001", "ok": False}],
-                 "error": "NapCat 的 OneBot HTTP 服务没在监听"}
-        with mock.patch("noticehub.webapp.napcat_admin.discover_api_url", return_value=found), \
-             mock.patch("noticehub.webapp.napcat_admin.webui_url",
-                        return_value="http://127.0.0.1:6099"):
-            result = self._post("/api/napcat/connect", {})
-        self.assertFalse(result["ok"])
-        self.assertEqual(result["stage"], "running_no_api")
-        self.assertEqual(result["webui_url"], "http://127.0.0.1:6099")
-        self.assertEqual(self.settings.napcat_api_url, "http://127.0.0.1:3001")
-        self.assertIn("NOTICEHUB_NAPCAT_API_URL=http://127.0.0.1:3001", env_path.read_text(encoding="utf-8"))
-
-    def test_napcat_status_carries_qr_stamp(self) -> None:
-        status = {"ok": True, "data": {"online": True, "good": True, "user_id": 7}}
-        login = {"ok": True, "data": {"user_id": 7, "nickname": "me"}}
-
-        def fake(action):
-            return status if action == "get_status" else login
-
-        with mock.patch("noticehub.webapp._Handler._napcat", side_effect=fake), mock.patch("noticehub.webapp.napcat_admin.qr_stamp", return_value="111-222"), mock.patch("noticehub.webapp.napcat_admin.detect_boot", return_value=None):
-            data = self._get("/api/napcat/status", token="secret")
-        self.assertTrue(data["ok"])
-        self.assertTrue(data["online"])
-        self.assertEqual(data["qr_stamp"], "111-222")
-
-    def _napcat_status_with_qr_file(self, qr_path: Path) -> dict:
-        status = {"ok": True, "data": {"online": True, "good": True, "user_id": 7}}
-        login = {"ok": True, "data": {"user_id": 7, "nickname": "me"}}
-
-        def fake(action):
-            return status if action == "get_status" else login
-
-        with mock.patch("noticehub.webapp._Handler._napcat", side_effect=fake), \
-             mock.patch("noticehub.webapp.napcat_admin._qr_file", return_value=qr_path), \
-             mock.patch("noticehub.webapp.napcat_admin.detect_boot", return_value=None):
-            return self._get("/api/napcat/status", token="secret")
-
-    def test_napcat_status_qr_is_not_stale_right_after_a_new_code(self) -> None:
-        """刚换的码（mtime 在 120 秒内）：qr_stale=False，qr_age_seconds 是正常小数。"""
-        with tempfile.TemporaryDirectory() as tmp:
-            qr = Path(tmp) / "qrcode.png"
-            qr.write_bytes(b"png")
-            data = self._napcat_status_with_qr_file(qr)
-        self.assertFalse(data["qr_stale"])
-        self.assertIsNotNone(data["qr_age_seconds"])
-        self.assertLess(data["qr_age_seconds"], webapp.napcat_admin.QR_STALE_SECONDS)
-
-    def test_napcat_status_qr_is_stale_when_the_file_stops_changing(self) -> None:
-        """同一张图超过换码周期没被重写：页面必须能看出它已经过期。"""
-        with tempfile.TemporaryDirectory() as tmp:
-            qr = Path(tmp) / "qrcode.png"
-            qr.write_bytes(b"png")
-            old = time.time() - (webapp.napcat_admin.QR_STALE_SECONDS + 60)
-            os.utime(qr, (old, old))
-            data = self._napcat_status_with_qr_file(qr)
-        self.assertTrue(data["qr_stale"])
-        self.assertGreater(data["qr_age_seconds"], webapp.napcat_admin.QR_STALE_SECONDS)
-
-    def test_napcat_status_qr_without_file_is_not_stale(self) -> None:
-        """还没有二维码：不算过期（没码不等于旧码），age 为 None。"""
-        with tempfile.TemporaryDirectory() as tmp:
-            data = self._napcat_status_with_qr_file(Path(tmp) / "missing.png")
-        self.assertFalse(data["qr_stale"])
-        self.assertIsNone(data["qr_age_seconds"])
-
-    def test_napcat_status_reports_a_running_engine_while_waiting_for_login(self) -> None:
-        """端口要等扫码登录成功才监听，所以「连不上」未必是故障。
-
-        引擎进程还在时，状态里要带 napcat_running，页面才能说「正在等你扫码」，
-        而不是让用户以为坏了、去反复点「启动并登录」（那正是二维码风暴的起因）。
-        """
-        with mock.patch("noticehub.webapp._Handler._napcat", return_value={"ok": False, "error": "NapCat 没在运行（连不上 http://127.0.0.1:3001）"}), \
-             mock.patch("noticehub.webapp.napcat_admin.qr_stamp", return_value="111-222"), \
-             mock.patch("noticehub.webapp.napcat_admin.detect_boot", return_value=None), \
-             mock.patch("noticehub.webapp.napcat_admin.running_pids", return_value=[4242]) as pids, \
-             mock.patch("noticehub.webapp._napcat_port_accepts", return_value=False):
-            data = self._get("/api/napcat/status", token="secret")
-        pids.assert_called_once()
-        self.assertFalse(data["ok"])
-        self.assertTrue(data["napcat_running"])
-        self.assertEqual(data["qr_stamp"], "111-222")
-        self.assertEqual(data["stage"], "waiting_qr")
-        self.assertIn("var waiting = !!(e && e.napcatRunning);", PAGE_SOURCE)
-        self.assertIn("NapCat 正在等你用手机扫码登录", PAGE_SOURCE)
-        self.assertIn("先扫码登录 QQ，登录成功后会自动读取群列表。", PAGE_SOURCE)
-
-    def test_napcat_status_reports_no_engine_when_none_is_running(self) -> None:
-        with mock.patch("noticehub.webapp._Handler._napcat", return_value={"ok": False, "error": "NapCat 没在运行"}), \
-             mock.patch("noticehub.webapp.napcat_admin.qr_stamp", return_value=""), \
-             mock.patch("noticehub.webapp.napcat_admin.detect_boot", return_value=None), \
-             mock.patch("noticehub.webapp.napcat_admin.running_pids", return_value=[]), \
-             mock.patch("noticehub.webapp._napcat_port_accepts", return_value=False):
-            data = self._get("/api/napcat/status", token="secret")
-        self.assertFalse(data["ok"])
-        self.assertFalse(data["napcat_running"])
+    def test_engine_status_reports_no_engine_when_not_installed(self) -> None:
+        with mock.patch.object(webapp.snowluma_admin, "status",
+                               return_value=self._engine_status(phase="not_installed", installed=False)):
+            data = self._get("/api/engine/status", token="secret")
+        self.assertFalse(data["installed"])
+        self.assertFalse(data["running"])
+        self.assertEqual(data["phase"], "not_installed")
         self.assertEqual(data["stage"], "not_installed")
+        self.assertIn("安装引擎", data["error"])
 
-    def test_napcat_status_reports_stopped_when_engine_installed_but_not_running(self) -> None:
-        with mock.patch("noticehub.webapp._Handler._napcat", return_value={"ok": False, "error": "连不上"}), \
-             mock.patch("noticehub.webapp.napcat_admin.qr_stamp", return_value=""), \
-             mock.patch("noticehub.webapp.napcat_admin.detect_boot", return_value={"data_dir": "C:/napcat", "boot_exe": "C:/napcat/boot.exe"}), \
-             mock.patch("noticehub.webapp.napcat_admin.running_pids", return_value=[]), \
-             mock.patch("noticehub.webapp.napcat_admin.all_napcat_pids", return_value=[]), \
-             mock.patch("noticehub.webapp._napcat_port_accepts", return_value=False):
-            data = self._get("/api/napcat/status", token="secret")
-        self.assertEqual(data["stage"], "stopped")
-        self.assertIn("刚点过启动就等十几秒再刷新", data["error"])
+    def test_engine_status_reports_installed_but_not_running(self) -> None:
+        with mock.patch.object(webapp.snowluma_admin, "status",
+                               return_value=self._engine_status(phase="stopped")):
+            data = self._get("/api/engine/status", token="secret")
+        self.assertTrue(data["installed"])
+        self.assertFalse(data["running"])
+        self.assertIn("启动引擎", data["error"])
 
-    def test_napcat_status_explains_a_hand_started_instance(self) -> None:
-        """issue #4 / beta.16：用户自己在 CMD 起 NapCat 并登录成功，本程序连不上 3001。
+    def test_engine_status_reports_running_engine_while_waiting_for_qq(self) -> None:
+        """引擎在跑、QQ 没登录：页面要引导「打开 QQ」，不许让用户反复点启动。"""
+        with mock.patch.object(webapp.snowluma_admin, "status",
+                               return_value=self._engine_status(phase="waiting_qq", running=True, engine_up=True)):
+            data = self._get("/api/engine/status", token="secret")
+        self.assertTrue(data["running"])
+        self.assertFalse(data["online"])
+        self.assertEqual(data["phase"], "waiting_qq")
+        self.assertIn("打开 QQ", data["error"])
 
-        以前这里报 ``stopped``，卡片就给出「自动下载并安装 NapCat」——引擎明明在跑，
-        等于指导用户再装一遍。语义上也不对：引擎没停，只是 OneBot 接口没通。
-        现在报 ``running_no_api``：主按钮换成「帮我连上它」，程序自己去读配置找端口；
-        也不再让用户改 .env（beta.14 就是那句提示，普通用户看不懂）。
-        """
-        with mock.patch("noticehub.webapp._Handler._napcat", return_value={"ok": False, "error": "连不上"}), \
-             mock.patch("noticehub.webapp.napcat_admin.qr_stamp", return_value=""), \
-             mock.patch("noticehub.webapp.napcat_admin.detect_boot", return_value={"data_dir": "C:/napcat", "boot_exe": "C:/napcat/boot.exe"}), \
-             mock.patch("noticehub.webapp.napcat_admin.running_pids", return_value=[]), \
-             mock.patch("noticehub.webapp.napcat_admin.all_napcat_pids", return_value=[9090]), \
-             mock.patch("noticehub.webapp._napcat_port_accepts", return_value=False):
-            data = self._get("/api/napcat/status", token="secret")
-        self.assertEqual(data["stage"], "running_no_api")
-        self.assertIs(data["can_connect"], True)
-        self.assertEqual(data["connect_url"], "/api/napcat/connect")
-        self.assertIn("手动启动", data["error"])
-        self.assertIn("帮我连上它", data["error"])
-        self.assertNotIn("QQ_DIGEST_NAPCAT_API_URL", data["error"], "不许再让普通用户去改 .env")
+    def test_engine_status_online_carries_account_identity(self) -> None:
+        with mock.patch.object(webapp.snowluma_admin, "status",
+                               return_value=self._engine_status(phase="online", running=True, online=True,
+                                                                engine_up=True, uin="10001", nickname="me")):
+            data = self._get("/api/engine/status", token="secret")
+        self.assertTrue(data["online"])
+        self.assertEqual(data["user_id"], "10001")
+        self.assertEqual(data["nickname"], "me")
+        self.assertEqual(data["error"], "")
 
-    def test_napcat_status_trusts_the_port_over_running_pids(self) -> None:
-        """running_pids 有假阴性；端口有监听就说明引擎活着、接口还不通＝配置问题，不能判 stopped/waiting_qr。"""
-        with mock.patch("noticehub.webapp._Handler._napcat", return_value={"ok": False, "error": "连不上"}), \
-             mock.patch("noticehub.webapp.napcat_admin.qr_stamp", return_value=""), \
-             mock.patch("noticehub.webapp.napcat_admin.detect_boot", return_value={"data_dir": "C:/napcat", "boot_exe": "C:/napcat/boot.exe"}), \
-             mock.patch("noticehub.webapp.napcat_admin.running_pids", return_value=[]), \
-             mock.patch("noticehub.webapp._napcat_port_accepts", return_value=True):
-            data = self._get("/api/napcat/status", token="secret")
-        self.assertEqual(data["stage"], "error")
-        self.assertFalse(data["napcat_running"])
+    def test_engine_status_unreachable_returns_error_json(self) -> None:
+        with mock.patch.object(webapp.snowluma_admin, "status",
+                               side_effect=RuntimeError("connection refused")):
+            data = self._get("/api/engine/status", token="secret")
+        self.assertFalse(data["ok"])
+        self.assertEqual(data["phase"], "error")
+        self.assertIn("connection refused", data["error"])
 
-    def test_napcat_status_reports_error_when_api_fails_despite_open_port(self) -> None:
-        with mock.patch("noticehub.webapp._Handler._napcat", return_value={"ok": False, "error": "token 无效"}), \
-             mock.patch("noticehub.webapp.napcat_admin.qr_stamp", return_value=""), \
-             mock.patch("noticehub.webapp.napcat_admin.detect_boot", return_value=None), \
-             mock.patch("noticehub.webapp.napcat_admin.running_pids", return_value=[4242]), \
-             mock.patch("noticehub.webapp._napcat_port_accepts", return_value=True):
-            data = self._get("/api/napcat/status", token="secret")
-        self.assertEqual(data["stage"], "error")
-        self.assertIn("token 无效", data["error"])
+    def test_engine_install_passes_through_result_and_records_progress(self) -> None:
+        def fake_install(settings, on_progress=None):
+            if on_progress:
+                on_progress({"phase": "download", "downloaded_bytes": 10, "total_bytes": 100})
+                on_progress({"phase": "extract", "extracted": 2, "entries": 4})
+            return {"ok": True, "version": "2.4.2", "engine_dir": "E:/engine"}
 
-    def test_napcat_status_online_stage_ignores_waiting_seconds(self) -> None:
-        status = {"ok": True, "data": {"online": True, "good": True, "user_id": 7}}
-        login = {"ok": True, "data": {"user_id": 7, "nickname": "me"}}
+        with mock.patch.object(webapp.snowluma_admin, "install", side_effect=fake_install):
+            result = self._post("/api/engine/install", {})
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["version"], "2.4.2")
+        status = self._get("/api/engine/install/status", token="secret")
+        self.assertFalse(status["running"])
+        self.assertEqual(status["stage"], "complete")
+        self.assertEqual(status["extracted"], 2)
+        self.assertEqual(status["entries"], 4)
 
-        def fake(action):
-            return status if action == "get_status" else login
+    def test_engine_install_error_keeps_the_reason_in_install_status(self) -> None:
+        with mock.patch.object(webapp.snowluma_admin, "install",
+                               return_value={"ok": False, "error": "安装包不存在"}):
+            result = self._post("/api/engine/install", {})
+        self.assertFalse(result["ok"])
+        status = self._get("/api/engine/install/status", token="secret")
+        self.assertEqual(status["stage"], "error")
+        self.assertIn("安装包不存在", status["note"])
 
-        with mock.patch("noticehub.webapp._Handler._napcat", side_effect=fake), \
-             mock.patch("noticehub.webapp.napcat_admin.qr_stamp", return_value=""), \
-             mock.patch("noticehub.webapp.napcat_admin.detect_boot", return_value=None):
-            data = self._get("/api/napcat/status", token="secret")
-        self.assertEqual(data["stage"], "online")
-        self.assertEqual(data["waiting_seconds"], 0.0)
+    def test_engine_launch_passes_through_result(self) -> None:
+        with mock.patch.object(webapp.snowluma_admin, "launch",
+                               return_value={"ok": True, "pid": 7, "waiting_for_login": True}):
+            result = self._post("/api/engine/launch", {})
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["pid"], 7)
+        self.assertTrue(result["waiting_for_login"])
 
-    def test_napcat_wait_error_wording_distinguishes_qr_seen_from_not_yet(self) -> None:
-        """端口没通时的提示要分清「刚扫过码、等手机确认」和「码还没出来」。
+    def test_engine_launch_exception_returns_json(self) -> None:
+        with mock.patch.object(webapp.snowluma_admin, "launch", side_effect=RuntimeError("端口被占用")):
+            result = self._post("/api/engine/launch", {})
+        self.assertFalse(result["ok"])
+        self.assertIn("端口被占用", result["error"])
 
-        两句都不能再说「用手机扫下面的二维码」：码可能根本不是这个原因不出来。
-        """
-        base = {"ok": False, "error": "NapCat 没在运行"}
-        cases = (
-            ("111-222", "已经收到二维码"),
-            ("", "还没生成二维码"),
-        )
-        for stamp, expected in cases:
-            with mock.patch("noticehub.webapp._Handler._napcat", return_value=base), \
-                 mock.patch("noticehub.webapp.napcat_admin.qr_stamp", return_value=stamp), \
-                 mock.patch("noticehub.webapp.napcat_admin.detect_boot", return_value=None), \
-                 mock.patch("noticehub.webapp.napcat_admin.running_pids", return_value=[4242]), \
-                 mock.patch("noticehub.webapp._napcat_port_accepts", return_value=False):
-                data = self._get("/api/napcat/status", token="secret")
-            self.assertEqual(data["stage"], "waiting_qr")
-            self.assertIn(expected, data["error"])
-            self.assertNotIn("用手机扫下面的二维码", data["error"])
+    def test_engine_restart_restarts_this_install_only(self) -> None:
+        with mock.patch.object(webapp.snowluma_admin, "restart",
+                               return_value={"ok": True, "pid": 9, "restarted": True}) as restart:
+            result = self._post("/api/engine/restart", {})
+        restart.assert_called_once()
+        self.assertTrue(result["ok"])
+        self.assertTrue(result["restarted"])
 
-    def test_napcat_waiting_seconds_grows_until_the_stage_changes(self) -> None:
-        """「已等待 N 秒」的起点存在 server 上：每请求重算成 0 的话页面就永远是 0 秒。"""
-        fake_server = type("S", (), {})()
-        with mock.patch("noticehub.webapp.time.monotonic", side_effect=[100.0, 103.5]):
-            self.assertEqual(webapp._napcat_wait_seconds(fake_server, "waiting_qr", "111-222"), 0.0)
-            self.assertEqual(webapp._napcat_wait_seconds(fake_server, "waiting_qr", "111-222"), 3.5)
-        # 二维码换了一张：重新起算
-        with mock.patch("noticehub.webapp.time.monotonic", side_effect=[200.0]):
-            self.assertEqual(webapp._napcat_wait_seconds(fake_server, "waiting_qr", "333-444"), 0.0)
+    def test_engine_stop_stops_engine(self) -> None:
+        with mock.patch.object(webapp.snowluma_admin, "stop",
+                               return_value={"ok": True, "stopped": [9], "already_stopped": False}):
+            result = self._post("/api/engine/stop", {})
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["stopped"], [9])
+
+    def test_engine_open_qq_confirms_the_process_appeared(self) -> None:
+        with mock.patch.object(webapp.snowluma_admin, "launch_qq",
+                               return_value={"ok": True, "pid": 1, "already_running": False}), \
+             mock.patch("noticehub.qq_client.named_pids", return_value=[1]):
+            result = self._post("/api/engine/open-qq", {})
+        self.assertTrue(result["ok"], result)
+
+    def test_engine_open_qq_fails_when_process_never_appears(self) -> None:
+        with mock.patch.object(webapp.snowluma_admin, "launch_qq",
+                               return_value={"ok": True, "pid": 1, "already_running": False}), \
+             mock.patch("noticehub.qq_client.named_pids", return_value=[]):
+            result = self._post("/api/engine/open-qq", {})
+        self.assertFalse(result["ok"])
+        self.assertIn("手动打开 QQ", result["error"])
+
+    def test_engine_groups_maps_group_name_and_selection(self) -> None:
+        response = {"data": [{"group_id": 123, "group_name": "学院通知群", "member_count": 40}]}
+        with mock.patch.object(webapp.snowluma_admin, "api_call", return_value=response):
+            data = self._get("/api/engine/groups", token="secret")
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["groups"], [{"group_id": "123", "name": "学院通知群",
+                                           "member_count": 40, "selected": False}])
+
+    def test_engine_actions_clear_the_live_cache(self) -> None:
+        with mock.patch.object(webapp, "_clear_engine_live_cache") as clear, \
+             mock.patch.object(webapp.snowluma_admin, "launch",
+                               return_value={"ok": True, "pid": 7, "waiting_for_login": True}):
+            self._post("/api/engine/launch", {})
+        clear.assert_called()
 
     def test_reply_swallows_a_client_that_went_away(self) -> None:
         """客户端中途刷新/关页面时 write 抛 10053，不能再让它冒出去。
@@ -6578,234 +6408,54 @@ class TaskApiTest(unittest.TestCase):
         webapp._Handler._reply(exploded, 200, b"{}", "application/json; charset=utf-8", "no-store")
         self.assertTrue(exploded.close_connection)
 
-    def test_napcat_groups_maps_group_name(self) -> None:
-        result = {"ok": True, "data": [{"group_id": 123, "group_name": "通知群", "member_count": 8}]}
-        with mock.patch("noticehub.webapp._Handler._napcat", return_value=result):
-            data = self._get("/api/napcat/groups", token="secret")
-        self.assertTrue(data["ok"])
-        self.assertEqual(data["groups"][0]["group_id"], "123")
-        self.assertEqual(data["groups"][0]["name"], "通知群")
-
-    def test_subscriptions_only_rewrite_target_env_lines(self) -> None:
-        env_path = Path(self.tmp.name) / ".env"
-        original = b"OTHER=keep\r\nQQ_DIGEST_GROUPS=old\nQQ_DIGEST_GROUP_ALIASES=old-name\r\nTAIL=\xe4\xb8\xad\n"
-        env_path.write_bytes(original)
-        self.server.settings.env_file = env_path
-        payload = json.dumps({"groups": ["123"], "aliases": {"123": "通知群"}}).encode("utf-8")
-        request = urllib.request.Request(f"{self.base}/api/subscriptions", data=payload, headers={"X-Token": "secret", "Content-Type": "application/json"}, method="POST")
-        with urllib.request.urlopen(request, timeout=5) as response:
-            data = json.loads(response.read().decode("utf-8"))
-        self.assertTrue(data["applied"])
-        expected = b"OTHER=keep\r\nNOTICEHUB_GROUPS=123\nNOTICEHUB_GROUP_ALIASES=123=" + "通知群".encode("utf-8") + b"\r\nTAIL=\xe4\xb8\xad\n"
-        self.assertEqual(env_path.read_bytes(), expected)
-        self.assertEqual(self.server.settings.group_whitelist, ("123",))
-        self.assertEqual(self.server.settings.group_aliases, {"123": "通知群"})
-
-    def test_subscriptions_append_missing_env_keys_instead_of_failing(self) -> None:
-        """测试者报的「保存失败：required .env keys missing」。
-
-        全新安装的 .env 由 launcher.ENV_TEMPLATE 生成，里面根本没有 QQ_DIGEST_GROUPS /
-        QQ_DIGEST_GROUP_ALIASES。老代码是手写的一份 env 改写逻辑，缺键就回 400，于是
-        任何人第一次装完保存订阅都必定失败。缺键必须追加到文件末尾。
-        """
-        env_path = Path(self.tmp.name) / ".env"
-        env_path.write_bytes(b"QQ_DIGEST_WEB=1\nQQ_DIGEST_WEB_PORT=8766\n")
-        self.server.settings.env_file = env_path
-        payload = json.dumps({"groups": ["111", "222"], "aliases": {"111": "通知群"}}).encode("utf-8")
-        request = urllib.request.Request(f"{self.base}/api/subscriptions", data=payload, headers={"X-Token": "secret", "Content-Type": "application/json"}, method="POST")
-        with urllib.request.urlopen(request, timeout=5) as response:
-            data = json.loads(response.read().decode("utf-8"))
-        self.assertTrue(data["applied"])
-        written = env_path.read_bytes()
-        # 原来那两行必须逐字节保留，缺的两行追加在末尾
-        self.assertTrue(written.startswith(b"QQ_DIGEST_WEB=1\nQQ_DIGEST_WEB_PORT=8766\n"))
-        self.assertIn(b"NOTICEHUB_GROUPS=111,222", written)
-        self.assertIn("NOTICEHUB_GROUP_ALIASES=111=通知群".encode("utf-8"), written)
-        self.assertNotIn(b"required .env keys missing", written)
-        self.assertEqual(self.server.settings.group_whitelist, ("111", "222"))
-        self.assertEqual(self.server.settings.group_aliases, {"111": "通知群"})
-
-    def test_env_template_predefines_the_subscription_keys(self) -> None:
-        """模板里预置这两行，新装实例就不会再走到「缺键」那条路上。"""
-        template = (PROJECT_ROOT / "packaging" / "launcher.py").read_text(encoding="utf-8")
-        self.assertIn('"QQ_DIGEST_GROUPS=\\n"', template)
-        self.assertIn('"QQ_DIGEST_GROUP_ALIASES=\\n"', template)
-
-    def test_env_template_does_not_default_ai_to_a_local_model(self) -> None:
-        """首装不能假装本机有 Ollama：AI 默认关，由设置页引导用户自己选一家。
-
-        模板以前写死 QQ_DIGEST_LLM_MODEL=qwen3.6:35b-a3b-q4_k_m-gpu20（开发机上的本地模型名）、
-        QQ_DIGEST_LLM_ENDPOINT=http://127.0.0.1:11434/...、DASHSCOPE_API_KEY=ollama-local。
-        别人机器上没有 Ollama，于是 AI 摘要静默失效，用户还以为开着 —— 这就是
-        「AI 摘要默认落本地模型」。默认必须是「不接」+ 留空，等用户在设置页选。
-        """
-        template = (PROJECT_ROOT / "packaging" / "launcher.py").read_text(encoding="utf-8")
-        self.assertIn('"QQ_DIGEST_LLM=0\\n"', template)
-        self.assertIn('"QQ_DIGEST_LLM_API_KEY=\\n"', template)
-        self.assertNotIn("11434", template)
-        self.assertNotIn("ollama-local", template)
-        self.assertNotIn("qwen3.6:35b-a3b", template)
-
-    def test_qrcode_image_request_carries_auth_token_and_handles_failure(self) -> None:
-        request = urllib.request.Request(f"{self.base}/setup?token=secret")
-        with urllib.request.urlopen(request, timeout=5) as response:
-            page = response.read().decode("utf-8")
-        self.assertIn('id="qr"', page)
-        # 二维码必须带 token：不带 → 401；带了 → 必须过鉴权闸
-        # （NapCat 没跑时 404 是合法回答，不锁 200）。
-        # 旧断言逐字符比对 js 源码，前端挪个空格就全红。
-        status, _, _ = self._raw_request("/api/napcat/qrcode", method="GET", token="")
-        self.assertEqual(status, 401)
-        status, _, _ = self._raw_request("/api/napcat/qrcode?token=secret", method="GET", token="")
-        self.assertNotEqual(status, 401)
-        # 页面侧：拼二维码地址时必须带 token 参数（只锁拼接，不锁函数体写法）
-        self.assertRegex(PAGE_SOURCE, r"image\.src\s*=\s*[^;]{0,200}?/api/napcat/qrcode\?token=")
-        self.assertRegex(PAGE_SOURCE, r"image\.onload\s*=\s*function")
-        self.assertRegex(PAGE_SOURCE, r"image\.onerror\s*=\s*function")
-        # 失败时藏图 + 展开「登录二维码」折叠区：锁顺序与关键词，不锁整行
-        self.assertRegex(PAGE_SOURCE, r"image\.onerror\s*=\s*function[\s\S]{0,300}?image\.hidden\s*=\s*true")
-        self.assertRegex(PAGE_SOURCE, r"image\.onerror\s*=\s*function[\s\S]{0,400}?qq-qr-details")
-        self.assertIn("二维码暂时取不到", PAGE_SOURCE)
-        self.assertIn("点上面的「重启引擎」再来一次", PAGE_SOURCE)
-        self.assertNotIn("二维码暂不可用", PAGE_SOURCE)
-        # 旧的单点「启动 NapCat 并获取二维码」按钮删掉了：七个按钮收成状态驱动的单主按钮。
-        self.assertNotIn('id="qr-start"', page)
-        self.assertNotIn('id="qr-start-note"', page)
-        qr_start = page.index('<details id="qq-qr-details"')
-        qr_end = page.index("</details>", qr_start)
-        connect_actions = page.index('class="connect-actions"')
-        next_step = page.index('id="qq-next-step"')
-        self.assertIn('<details id="qq-qr-details" open><summary>登录二维码</summary>', page[qr_start:qr_end])
-        self.assertLess(connect_actions, next_step)
-        self.assertLess(next_step, qr_start)
-        setup_start = PAGE_SCRIPT.index("function checkSetup()")
-        setup_script = PAGE_SCRIPT[setup_start:PAGE_SCRIPT.index("function groupCategoryName", setup_start)]
-        self.assertIn("qrDetails.open=!ok;", setup_script)
-        self.assertIn("if(qrDetails)qrDetails.open=true;", setup_script)
-        self.assertIn("catch(function(e){var qrDetails=document.getElementById('qq-qr-details');if(qrDetails)qrDetails.open=true;", setup_script)
-        # 三条触发路径（一键接入 / 启动 / 重启）都必须接同一个「动作后显示二维码」入口
-        self.assertRegex(PAGE_SOURCE, r"function\s+showQrAfterAction\s*\(")
-        for start_marker, end_marker in (
-            ("function runAutoSetup", "function run("),
-            ("function run(", "function runRestart"),
-            ("function runRestart", "function initOnboarding"),
-        ):
-            start = PAGE_SOURCE.index(start_marker)
-            end = PAGE_SOURCE.index(end_marker, start + len(start_marker))
-            self.assertIn("showQrAfterAction", PAGE_SOURCE[start:end], start_marker)
-        # 入口内部：展开 → 置状态 → 刷新 → 滚到可见（block 判据锁在共用 helper 的 harness 用例里）
-        qr_start = PAGE_SOURCE.index("function showQrAfterAction")
-        qr_body = PAGE_SOURCE[qr_start:PAGE_SOURCE.index("function ", qr_start + 10)]
-        self.assertIn("applyNapcatQrState(true)", qr_body)
-        self.assertIn("refreshQr()", qr_body)
-        self.assertRegex(qr_body, r"scrollTargetIntoView\s*\(")
+    def test_setup_page_has_no_napcat_surface(self) -> None:
+        """NapCat 已整个替换成 SnowLuma：页面里不许再留下二维码/ NapCat 路由的痕迹。"""
+        self.assertNotIn("napcat", PAGE_SOURCE.lower())
+        self.assertNotIn("/api/napcat/", PAGE_SOURCE)
+        for element_id in ("auto-setup", "go", "open-qq", "restart-engine", "engine-status"):
+            self.assertIn('id="%s"' % element_id, PAGE_SOURCE)
+        for route in ("/api/engine/status", "/api/engine/install", "/api/engine/launch",
+                      "/api/engine/restart", "/api/engine/open-qq", "/api/engine/groups"):
+            self.assertIn(route, PAGE_SOURCE)
 
     def test_group_list_loading_is_connection_gated_and_reports_failure(self) -> None:
         request = urllib.request.Request(f"{self.base}/setup?token=secret")
         with urllib.request.urlopen(request, timeout=5) as response:
             page = response.read().decode("utf-8")
-        check_start = PAGE_SCRIPT.index("function checkSetup()")
-        check_setup = PAGE_SCRIPT[check_start:PAGE_SCRIPT.index("function groupCategoryName", check_start)]
-        groups_start = PAGE_SCRIPT.index("function loadGroups()")
-        group_loader = PAGE_SCRIPT[groups_start:PAGE_SCRIPT.index("function run()", groups_start)]
-        # 拒绝响应时要把 napcat_running 带在错误上抛出去：catch 靠它区分「引擎没跑」
-        # 和「引擎在跑、只是还在等扫码」——后者不该报成故障。beta.11 起还要带上
-        # stage 与 waiting_seconds，页面才能显示「已等 N 秒」而不是一句恒定文案。
-        # 不锁整行拼接：只要四件事都在（筛选不会因前端调格式而红）
-        self.assertRegex(check_setup, r"notReady\.napcatRunning\s*=\s*!!x\.napcat_running")
-        self.assertRegex(check_setup, r"notReady\.stage\s*=\s*x\.stage\s*\|\|\s*''")
-        self.assertRegex(check_setup, r"notReady\.waitingSeconds\s*=\s*Number\(x\.waiting_seconds\s*\|\|\s*0\)")
-        self.assertIn("throw notReady;", check_setup)
-        self.assertIn("连接检查失败：", check_setup)
-        self.assertIn("群列表暂不可用：", check_setup)
-        self.assertIn("loadGroups();", check_setup)
-        self.assertIn("qrWasVisible = true;", check_setup)
-        engine_note = check_setup.index("typeof x.napcat_installed!=='undefined'")
-        rejected_response = check_setup.index("if(!x.ok){var notReady=Error(")
-        self.assertLess(engine_note, rejected_response)
-        # 引擎检查行 + 状态按钮矩阵都归 applyQQConnectState：checkSetup 只负责分发状态。
-        self.assertIn("applyQQConnectState(engineState", check_setup)
-        self.assertNotIn('document.getElementById(\'napcat-engine\')', check_setup)
-        # 第五态必须是显式派发：incoming stage 是 running_no_api 时不许落到 running_need_login / installed_not_running，
-        # 否则页面上没有「帮我连上它」这个唯一能点的动作（死界面）。
-        self.assertIn("applyQQConnectState(eStage === 'running_no_api' ? 'running_no_api'", check_setup)
-        # 原有四态的兜底分支不能被第五态吃掉。
-        self.assertIn("(waiting ? 'running_need_login' : ((eStage === 'not_installed'", check_setup)
-        # 失败态不许再去拉 doctor 覆盖现场（那条 hint 是讲登录的，这个状态下不对）。
-        self.assertIn("if(waiting && eStage !== 'running_no_api'){fetch('/api/napcat/doctor'", check_setup)
-        self.assertNotIn("这只是「文件装好了」", check_setup)
-        self.assertIn("QQ_DIGEST_NAPCAT_DIR", PAGE_SOURCE)
-        self.assertIn("if(!r.ok)throw Error", check_setup)
-        self.assertNotIn("install-box').hidden", check_setup)
-        self.assertRegex(group_loader, r"if\s*\(\s*!\w+\.ok\s*\)\s*throw\s+Error\(")
-        self.assertRegex(group_loader, r"\.catch\(function\(e\)\{[^}]*message\.textContent='群列表读取失败：'\+e\.message")
+        check_start = PAGE_SOURCE.index("function checkSetup()")
+        check_setup = PAGE_SOURCE[check_start:PAGE_SOURCE.index("function showQqMissingGuide()", check_start)]
+        groups_start = PAGE_SOURCE.index("function loadGroups()")
+        group_loader = PAGE_SOURCE[groups_start:PAGE_SOURCE.index("function runAutoSetup()", groups_start)]
+        # 只有 online 才去读群列表；没登录时明确告诉用户先登录。
+        self.assertIn("if (ok) loadGroups();", check_setup)
+        self.assertIn("先登录 QQ 才能读取群列表。", check_setup)
+        # 状态分发统一走 applyQQConnectState，checkSetup 不再自己拼按钮。
+        self.assertIn("applyQQConnectState(state", check_setup)
+        self.assertNotIn("document.getElementById('engine-status').textContent =", check_setup)
+        # 群列表失败要报出来并给出连接入口，而不是静默留空。
+        self.assertRegex(group_loader, r"throw Error\(")
+        self.assertIn("群列表读取失败：", group_loader)
         self.assertIn("groups-connect-link", group_loader)
         self.assertNotRegex(PAGE_SOURCE, r"setInterval\( *loadGroups")
 
-    def test_setup_redirects_home_preserving_token(self) -> None:
-        class NoRedirect(urllib.request.HTTPRedirectHandler):
-            def redirect_request(self, req, fp, code, msg, headers, newurl):
-                return None
-
-        request = urllib.request.Request(f"{self.base}/setup?token=secret")
-        opener = urllib.request.build_opener(NoRedirect)
-        with self.assertRaises(urllib.error.HTTPError) as context:
-            opener.open(request, timeout=5)
-        self.assertEqual(context.exception.code, 302)
-        self.assertEqual(context.exception.headers.get("Location"), "/?token=secret")
-        context.exception.close()
-
-    def test_subscription_save_reports_server_failure(self) -> None:
+    def test_login_action_is_bound_and_calls_engine_open_qq(self) -> None:
         request = urllib.request.Request(f"{self.base}/setup?token=secret")
         with urllib.request.urlopen(request, timeout=5) as response:
             page = response.read().decode("utf-8")
-        save_start = page.index("document.getElementById('save').onclick")
-        save_path = page[save_start:page.index("var KEY", save_start)]
-        self.assertIn("setupApi('/api/subscriptions'", save_path)
-        self.assertIn("!result.applied", save_path)
-        self.assertIn(".catch(function(e)", save_path)
-        self.assertIn("保存失败：", save_path)
+        self.assertRegex(page, r'<button id="open-qq"[^>]*title="打开你电脑上的 QQ')
+        run_start = PAGE_SOURCE.index("function runOpenQq()")
+        run_end = PAGE_SOURCE.index("function initOnboarding()", run_start)
+        run_path = PAGE_SOURCE[run_start:run_end]
+        self.assertIn("setupApi('/api/engine/open-qq'", run_path)
+        self.assertIn("正在打开 QQ", run_path)
+        self.assertIn("打开 QQ 失败：", run_path)
+        self.assertIn("document.getElementById('open-qq').onclick=runOpenQq", page)
 
-    def test_login_action_is_bound_and_calls_launch_with_progress(self) -> None:
-        request = urllib.request.Request(f"{self.base}/setup?token=secret")
-        with urllib.request.urlopen(request, timeout=5) as response:
-            page = response.read().decode("utf-8")
-        self.assertRegex(page, r'<button id="go"[^>]*aria-label="启动 NapCat 并登录"')
-        run_start = PAGE_SCRIPT.index("function run()")
-        run_end = PAGE_SCRIPT.index("function runRestart()", run_start)
-        run_path = PAGE_SCRIPT[run_start:run_end]
-        self.assertIn("setupApi('/api/napcat/launch'", run_path)
-        self.assertIn("正在启动 NapCat", run_path)
-        self.assertIn("启动失败：", run_path)
-        self.assertIn("document.getElementById('go').onclick=run", page)
-
-    def test_napcat_launch_passes_uin_and_empty_as_none(self) -> None:
-        expected = {"ok": True, "already_running": False, "pid": 12, "command": [], "profile_dir": "x", "boot": {}, "error": None}
-        fake = mock.Mock()
-        fake.launch.return_value = expected
-        with mock.patch("noticehub.webapp.napcat_admin", fake):
-            for value, expected_uin in (("123456", "123456"), ("", None)):
-                payload = json.dumps({"uin": value}).encode("utf-8")
-                request = urllib.request.Request(f"{self.base}/api/napcat/launch", data=payload, headers={"X-Token": "secret", "Content-Type": "application/json"}, method="POST")
-                with urllib.request.urlopen(request, timeout=5) as response:
-                    self.assertEqual(json.loads(response.read().decode("utf-8")), expected)
-                self.assertEqual(fake.launch.call_args.kwargs["uin"], expected_uin)
-
-    def test_napcat_launch_requires_token(self) -> None:
-        request = urllib.request.Request(f"{self.base}/api/napcat/launch", data=b'{"uin":"1"}', method="POST")
+    def test_engine_launch_requires_token(self) -> None:
+        request = urllib.request.Request(f"{self.base}/api/engine/launch", data=b"{}", method="POST")
         with self.assertRaises(urllib.error.HTTPError) as context:
-            urllib.request.urlopen(request, timeout=5)
+            open_loopback_request(request, timeout=5)
         self.assertEqual(context.exception.code, 401)
-
-    def test_napcat_launch_exception_returns_json(self) -> None:
-        fake = mock.Mock()
-        fake.launch.side_effect = RuntimeError("not found")
-        with mock.patch("noticehub.webapp.napcat_admin", fake):
-            request = urllib.request.Request(f"{self.base}/api/napcat/launch", data=b'{"uin":"1"}', headers={"X-Token": "secret", "Content-Type": "application/json"}, method="POST")
-            with urllib.request.urlopen(request, timeout=5) as response:
-                data = json.loads(response.read().decode("utf-8"))
-        self.assertFalse(data["ok"])
-        self.assertEqual(data["error"], "not found")
 
     def _post_raw(self, path: str, data: bytes) -> int:
         """用真实 HTTP 发一个指定原始 body 的 POST，返回状态码（4xx/5xx 也正常返回）。"""
@@ -6926,17 +6576,22 @@ class TaskApiTest(unittest.TestCase):
         self.assertEqual(context.exception.code, 401)
 
     def test_hosting_settings_round_trip(self) -> None:
+        """托管开关只往返引擎/开机启动/浮球；「退出用户 QQ」这套随 NapCat 一起删除。"""
         env_path = Path(self.tmp.name) / ".env"
-        env_path.write_text("QQ_DIGEST_HOSTING_QUIT_QQ=1\nQQ_DIGEST_HOSTING_RESTORE_QQ=1\nQQ_DIGEST_HOSTING_AUTO_ON_START=0\nQQ_DIGEST_AUTOSTART=0\nKEEP=yes\n", encoding="utf-8")
+        env_path.write_text("NOTICEHUB_HOSTING_AUTO_ON_START=0\nNOTICEHUB_AUTOSTART=0\nKEEP=yes\n", encoding="utf-8")
         self.server.settings.env_file = env_path
-        payload = json.dumps({"quit_qq": False, "restore_qq": True, "auto_on_start": True, "autostart": False}).encode()
+        payload = json.dumps({"auto_on_start": True, "autostart": False, "quit_qq": False, "restore_qq": True}).encode()
         request = urllib.request.Request(f"{self.base}/api/settings", data=payload, headers={"X-Token":"secret", "Content-Type":"application/json"}, method="POST")
         with urllib.request.urlopen(request, timeout=5) as response:
             self.assertTrue(json.loads(response.read().decode())["ok"])
         data = self._get("/api/settings", "secret")
-        self.assertFalse(data["quit_qq"]); self.assertTrue(data["auto_on_start"])
+        self.assertTrue(data["auto_on_start"])
+        self.assertNotIn("quit_qq", data)
+        self.assertNotIn("restore_qq", data)
         raw = env_path.read_text(encoding="utf-8")
-        self.assertIn("NOTICEHUB_HOSTING_QUIT_QQ=0", raw); self.assertIn("KEEP=yes", raw)
+        self.assertIn("NOTICEHUB_HOSTING_AUTO_ON_START=1", raw)
+        self.assertIn("KEEP=yes", raw)
+        self.assertNotIn("QUIT_QQ", raw)
 
     def test_floatball_setting_defaults_off_and_round_trips(self) -> None:
         """浮球默认关闭：GET 回 false；POST true 写进 .env 且立刻能读回，false 亦然。"""
@@ -7781,7 +7436,8 @@ class TaskApiTest(unittest.TestCase):
 
     def test_llm_settings_form_is_present_and_plain_language(self) -> None:
         for marker in (
-            'id="llm-settings"',
+            "llmPanel.id = 'llm-settings'",
+            'id="llm-test"',
             'id="llm-provider"',
             'id="llm-key"',
             'id="llm-model"',
@@ -7793,13 +7449,13 @@ class TaskApiTest(unittest.TestCase):
             'id="llm-help-link"',
             'id="push-test"',
             'class="push-help"',
-            "function applyLlmState(state)",
+            "function applyLlmState(state, drafts)",
             "function saveLlm(thenTest)",
             "function testLlm()",
             "function testPush()",
             "function applyPushHelp(map)",
             "llmProviders = data.providers || [];",
-            "applyLlmState(data.llm);",
+            "applyLlmState(llmState || data.llm, llmDrafts);",
             "applyPushHelp(data.push_help);",
         ):
             self.assertIn(marker, PAGE_SOURCE)
@@ -7930,166 +7586,81 @@ class TaskApiTest(unittest.TestCase):
             data = self._get("/api/hosting/status", "secret")
         self.assertFalse(data["ok"])
 
-    def test_dashboard_contains_login_choices_and_explanation(self) -> None:
+    def test_dashboard_contains_engine_card_and_explanation(self) -> None:
         request = urllib.request.Request(f"{self.base}/?token=secret")
         with urllib.request.urlopen(request, timeout=5) as response:
             page = response.read().decode("utf-8")
-        for text in ("扫码登录", "用指定 QQ 号快速登录", "独立资料目录", "同一 QQ 号不能同时登录两台电脑", "QQ 小号接收通知"):
+        for text in ("不会动你平时使用的电脑版 QQ", "移除该目录即可卸载",
+                     "引擎注入的是你电脑上正在登录的 QQ", "不用在这里扫码", "一个 QQ 一份登录"):
             self.assertIn(text, PAGE_SOURCE)
-        self.assertIn('id="auto-setup"', page)
-        self.assertNotIn('id="install-napcat"', page)
-        self.assertIn("下载安装并启动", PAGE_SOURCE)
-        # 旧的三处重复说明（connect-hint 长段 / qr-start-note / napcat-engine 长句）删除，只留 #qq-next-step。
-        self.assertIn('id="qq-next-step"', page)
-        self.assertIn("已经自己装过 NapCat？", page)
-        self.assertNotIn("第一次使用且还没安装 NapCat：先点", PAGE_SOURCE)
-        self.assertNotIn("已有 NapCat 引擎时点「一键接入」完成接入", PAGE_SOURCE)
-        self.assertNotIn("点这个按钮会自动下载并启动引擎", PAGE_SOURCE)
-        self.assertNotIn("这只是「文件装好了」", PAGE_SOURCE)
-        self.assertNotIn("第一次用：点「一键接入」——它会装好引擎", PAGE_SOURCE)
-        for text in ("不会动你平时使用的电脑版 QQ", "移除该目录即可卸载"):
-            self.assertIn(text, PAGE_SOURCE)
+        for element_id in ("auto-setup", "go", "open-qq", "restart-engine", "engine-status", "qq-next-step"):
+            self.assertIn('id="%s"' % element_id, page)
+        self.assertIn("QQ 接入由第三方运行时 SnowLuma 完成", PAGE_SOURCE)
 
-    def test_auto_setup_preserves_steps_restart_and_error_feedback(self) -> None:
+    def test_auto_setup_installs_then_launches_and_reports_failure(self) -> None:
         request = urllib.request.Request(f"{self.base}/?token=secret")
         with urllib.request.urlopen(request, timeout=5) as response:
             page = response.read().decode("utf-8")
-        start = PAGE_SCRIPT.index("function runAutoSetup()")
-        auto_setup = PAGE_SCRIPT[start:PAGE_SCRIPT.index("function run()", start)]
-        self.assertIn("setupApi('/api/napcat/autosetup'", auto_setup)
-        self.assertIn("method:'POST'", auto_setup)
-        self.assertIn("result.steps", auto_setup)
-        self.assertIn("result.waiting_for_login", auto_setup)
-        self.assertIn("用手机 QQ 扫描下面的二维码登录", auto_setup)
-        self.assertIn("result.restart_required", auto_setup)
-        self.assertIn("NapCat 的接入端口没有起来", auto_setup)
-        self.assertIn("result.restarted", auto_setup)
-        self.assertIn("NapCat 已重启", auto_setup)
-        self.assertIn("一键接入失败：", auto_setup)
+        start = PAGE_SOURCE.index("function runAutoSetup()")
+        auto_setup = PAGE_SOURCE[start:PAGE_SOURCE.index("function run()", start)]
+        self.assertIn("setupApi('/api/engine/install'", auto_setup)
+        self.assertIn("setupApi('/api/engine/launch'", auto_setup)
+        self.assertIn("method: 'POST'", auto_setup)
+        self.assertIn("引擎已装好，正在启动…", auto_setup)
+        self.assertIn("引擎启动未完成：", auto_setup)
+        self.assertIn("安装失败：", auto_setup)
         self.assertIn("document.getElementById('auto-setup').onclick=runAutoSetup", page)
 
-    def test_qrcode_refresh_is_gated_by_stamp_and_login_reloads_once(self) -> None:
-        request = urllib.request.Request(f"{self.base}/?token=secret")
-        with urllib.request.urlopen(request, timeout=5) as response:
-            page = response.read().decode("utf-8")
-        self.assertIn("var lastQrStamp = null;", PAGE_SOURCE)
-        self.assertIn("function refreshQrIfStale(stamp)", PAGE_SOURCE)
-        # 状态里带回二维码标记，页面只在标记变化时才重取图片，不再每 5 秒闪一次
-        self.assertIn("refreshQrIfStale(x.qr_stamp);", PAGE_SOURCE)
-        self.assertIn("if (box && !box.hidden) { checkSetup(); } }, 5000);", PAGE_SOURCE)
-        self.assertNotIn("if (box && !box.hidden) { refreshQr(); checkSetup(); }", PAGE_SOURCE)
-        # 扫码成功后自动刷新一次整页，并用 sessionStorage 标记防止刷新循环
-        self.assertIn("sessionStorage.setItem('qq_login_reloaded','1'); window.location.reload();", PAGE_SOURCE)
-        self.assertIn("sessionStorage.removeItem('qq_login_reloaded');", PAGE_SOURCE)
-
-    def test_napcat_install_requires_token(self) -> None:
-        request = urllib.request.Request(f"{self.base}/api/napcat/install", data=b"{}", method="POST")
+    def test_engine_install_requires_token(self) -> None:
+        request = urllib.request.Request(f"{self.base}/api/engine/install", data=b"{}", method="POST")
         with self.assertRaises(urllib.error.HTTPError) as context:
             urllib.request.urlopen(request, timeout=5)
         self.assertEqual(context.exception.code, 401)
 
-    def test_napcat_install_passes_through_result(self) -> None:
-        expected = {"ok": True, "installed": True, "already_installed": False, "root": "x", "version": "v4.18.33", "bytes": 12, "error": None}
-        fake = mock.Mock(); fake.install.return_value = expected
-        with mock.patch("noticehub.webapp.napcat_admin", fake):
-            request = urllib.request.Request(f"{self.base}/api/napcat/install", data=b"{}", headers={"X-Token":"secret", "Content-Type":"application/json"}, method="POST")
+    def test_engine_install_passes_settings_and_progress_callback(self) -> None:
+        expected = {"ok": True, "installed": True, "version": "2.4.2", "error": None}
+        fake = mock.Mock()
+        fake.install.return_value = expected
+        with mock.patch.object(webapp, "snowluma_admin", fake):
+            request = urllib.request.Request(
+                f"{self.base}/api/engine/install", data=b"{}",
+                headers={"X-Token": "secret", "Content-Type": "application/json"}, method="POST")
             with urllib.request.urlopen(request, timeout=5) as response:
                 self.assertEqual(json.loads(response.read()), expected)
-        # 安装接口带「确认安装包哈希」（accept_sha256）与 on_progress（进度写 job 快照，UX P1）。
         fake.install.assert_called_once()
         args, kwargs = fake.install.call_args
         self.assertIs(args[0], self.server.settings)
-        self.assertEqual(kwargs.get("accept_sha256"), "")
         self.assertTrue(callable(kwargs.get("on_progress")))
 
-    def test_napcat_install_job_records_progress_and_status_route_exposes_it(self) -> None:
-        """安装进行中的阶段/字节数要能从 /api/napcat/install/status 读出来。"""
-        expected = {"ok": True, "installed": True, "already_installed": False, "root": "x", "version": "v4.18.33", "bytes": 4096, "error": None}
+    def test_engine_install_reports_download_progress(self) -> None:
+        """引擎下载回调用的是 downloaded/total；状态接口必须把它翻成界面认识的字节数。"""
+        def fake_install(settings, on_progress=None):
+            on_progress({"phase": "download", "source": "local-package"})
+            on_progress({"downloaded": 1024, "total": 4096})
+            on_progress({"phase": "extract", "source": "local-package"})
+            return {"ok": True, "installed": True, "version": "2.4.2", "error": None}
 
-        def fake_install(settings, *, accept_sha256="", on_progress=None):
-            on_progress({"stage": "download", "downloaded_bytes": 1024, "total_bytes": 4096, "extracted": None, "entries": None})
-            on_progress({"stage": "extract", "downloaded_bytes": 4096, "total_bytes": 4096, "extracted": 3, "entries": 7})
-            return expected
-
-        fake = mock.Mock()
-        fake.install.side_effect = fake_install
-        with mock.patch("noticehub.webapp.napcat_admin", fake):
-            request = urllib.request.Request(f"{self.base}/api/napcat/install", data=b"{}", headers={"X-Token": "secret", "Content-Type": "application/json"}, method="POST")
-            with urllib.request.urlopen(request, timeout=5) as response:
-                self.assertEqual(json.loads(response.read()), expected)
-            status = self._get("/api/napcat/install/status", token="secret")
-        self.assertTrue(status["ok"])
+        with mock.patch.object(webapp, "snowluma_admin") as fake:
+            fake.install.side_effect = fake_install
+            result = self._post("/api/engine/install", {})
+            status = self._get("/api/engine/install/status", token="secret")
+        self.assertTrue(result["ok"])
         self.assertFalse(status["running"])
         self.assertEqual(status["stage"], "complete")
-        self.assertEqual(status["downloaded_bytes"], 4096)
+        self.assertEqual(status["downloaded_bytes"], 1024)
         self.assertEqual(status["total_bytes"], 4096)
-        self.assertEqual(status["extracted"], 3)
-        self.assertEqual(status["entries"], 7)
-        self.assertEqual(status["result"]["version"], "v4.18.33")
+        self.assertEqual(status["result"]["version"], "2.4.2")
 
-    def test_napcat_install_status_reports_nulls_before_any_install(self) -> None:
+    def test_engine_install_status_reports_nulls_before_any_install(self) -> None:
         """没装过时字段全给 null，别编 0 让前端显示「已下载 0 MB」。"""
-        webapp._JOB_STATE["napcat_install"].update(running=False, stage="idle", done=0, total=0, note="", result=None, detail={})
-        status = self._get("/api/napcat/install/status", token="secret")
+        webapp._JOB_STATE["engine_install"].update(
+            running=False, stage="idle", done=0, total=0, note="", result=None, detail={})
+        status = self._get("/api/engine/install/status", token="secret")
         self.assertTrue(status["ok"])
         self.assertFalse(status["running"])
         self.assertEqual(status["stage"], "idle")
         for key in ("downloaded_bytes", "total_bytes", "extracted", "entries"):
             self.assertIsNone(status[key], f"{key} 没数据时必须是 null")
-
-    def test_napcat_autosetup_passes_through_admin_result(self) -> None:
-        expected = {
-            "ok": True,
-            "steps": [{"name": "找到 NapCat", "ok": True, "detail": "F:\\NapCat"}],
-            "qrcode_path": "C:\\tmp\\qrcode.png",
-            "uin": "10001",
-            "applied_via": "webui",
-            "restart_required": False,
-            "stage": "waiting_for_login",
-            "error": None,
-        }
-        fake = mock.Mock()
-        fake.auto_setup.return_value = expected
-        with mock.patch("noticehub.webapp.napcat_admin", fake):
-            request = urllib.request.Request(f"{self.base}/api/napcat/autosetup", data=b"{}", headers={"X-Token": "secret", "Content-Type": "application/json"}, method="POST")
-            with urllib.request.urlopen(request, timeout=5) as response:
-                data = json.loads(response.read().decode("utf-8"))
-        self.assertEqual(data, expected)
-        fake.auto_setup.assert_called_once()
-        self.assertEqual(fake.auto_setup.call_args.args[0], self.server.settings)
-        # 安装进度要能透到 job 快照：路由必须把 on_progress 传下去
-        self.assertTrue(callable(fake.auto_setup.call_args.kwargs.get("on_progress")))
-
-    def test_napcat_autosetup_exception_is_reported_in_chinese(self) -> None:
-        fake = mock.Mock()
-        fake.auto_setup.side_effect = RuntimeError("boom")
-        with mock.patch("noticehub.webapp.napcat_admin", fake):
-            request = urllib.request.Request(f"{self.base}/api/napcat/autosetup", data=b"{}", headers={"X-Token": "secret", "Content-Type": "application/json"}, method="POST")
-            with urllib.request.urlopen(request, timeout=5) as response:
-                data = json.loads(response.read().decode("utf-8"))
-        self.assertFalse(data["ok"])
-        self.assertTrue(data["error"].startswith("一键接入失败"), data["error"])
-        # 异常也必须有 stage，前端才能分支
-        self.assertEqual(data["stage"], "launch_failed")
-
-    def test_napcat_autosetup_without_module_reports_error(self) -> None:
-        with mock.patch("noticehub.webapp.napcat_admin", None):
-            request = urllib.request.Request(f"{self.base}/api/napcat/autosetup", data=b"{}", headers={"X-Token": "secret", "Content-Type": "application/json"}, method="POST")
-            with urllib.request.urlopen(request, timeout=5) as response:
-                data = json.loads(response.read().decode("utf-8"))
-        self.assertFalse(data["ok"])
-        self.assertIn("不可用", data["error"])
-
-    def test_napcat_qrcode_prefers_admin_bytes(self) -> None:
-        png = b"\x89PNG\r\n\x1a\nnot-a-real-png"
-        fake = mock.Mock()
-        fake.qrcode_bytes.return_value = png
-        self.server.settings.napcat_qr_path = Path(self.tmp.name) / "missing.png"
-        with mock.patch("noticehub.webapp.napcat_admin", fake):
-            request = urllib.request.Request(f"{self.base}/api/napcat/qrcode?token=secret")
-            with urllib.request.urlopen(request, timeout=5) as response:
-                self.assertEqual(response.status, 200)
-                self.assertEqual(response.read(), png)
 
 class LanHostLookupTest(unittest.TestCase):
     """回归：hostname 解析卡住时 _lan_hosts() 不能跟着卡（macOS CI 上曾让请求 5 秒超时）。"""
@@ -8822,9 +8393,8 @@ function scenarioTunnelPollStopsAtReady() {
   if (mobile.indexOf('id="sync-public-block"') < 0) problems.push('App 卡里没有公网区块');
   if (mobile.indexOf('id="tunnel-card"') < 0) problems.push('App 卡里没有 #tunnel-card');
   if (mobile.indexOf('tunnel-compare-row') < 0) problems.push('App 卡里没有六行对比');
-  // 跳转只有一处实现：日历卡的 #sync-public-open 复用 scrollToPublicBlock()，
-  // 后者是唯一查 [data-setting-anchor="mobile"] 并滚过去的地方（托管卡的 brief 已删）。
-  const jumpMarker = 'var card = document.querySelector(' + "'" + '[data-setting-anchor="mobile"]' + "'" + ');';
+  // 日历卡的 #sync-public-open 复用设置目录，展开分组后定位手机 App。
+  const jumpMarker = "window.nhOpenSetting('mobile');";
   const jumpCount = page.split(jumpMarker).length - 1;
   if (jumpCount !== 1) problems.push('跳转实现应恰好 1 处，实际 ' + jumpCount + ' 处');
   if (page.indexOf("getElementById('sync-public-open')") < 0) problems.push('日历卡跳转按钮未接线');
@@ -9108,55 +8678,6 @@ function scenarioFirewallRenderUncheckedKeepsEntry() {
     + ' allowedHidden=' + hiddenWhenAllowed + ' text=' + text };
 }
 
-// ===== issue #4：网页里直接填 NapCat 目录（不改 .env）=====
-function scenarioNapcatDirNormalize() {
-  const normalize = new Function(extractFunction(page, 'normalizeNapcatDir') + '\nreturn normalizeNapcatDir;')();
-  const cases = [
-    ['"D:\\NapCat\\qqnt"', 'D:\\NapCat\\qqnt'],
-    ["'D:/NapCat/'", 'D:\\NapCat\\'],
-    ['D:/NapCat/x', 'D:\\NapCat\\x'],
-    ['\\\\SERVER\\share\\napcat', '\\\\SERVER\\share\\napcat'],
-    ['/opt/napcat', '/opt/napcat'],
-    ['  D:\\NapCat  ', 'D:\\NapCat'],
-    ['', '']
-  ];
-  const bad = [];
-  cases.forEach(function (item) {
-    const got = normalize(item[0]);
-    if (got !== item[1]) bad.push(JSON.stringify(item[0]) + '→' + JSON.stringify(got) + '，期望 ' + JSON.stringify(item[1]));
-  });
-  return { pass: bad.length === 0, detail: bad.join(' | ') || '全部通过' };
-}
-
-// 保存成功但没认出引擎时，输入框不能被清空（会被用户当成「没保存上」）。
-function scenarioNapcatDirSaveKeepsTypedPath() {
-  const env = makeEnv(['napcat-dir', 'napcat-dir-save', 'napcat-dir-result']);
-  env.elements['napcat-dir'].value = '"D:/NapCat"';
-  const calls = [];
-  const setupApiMock = function (path, options) {
-    calls.push({ path: path, body: options && options.body ? String(options.body) : '' });
-    if (path === '/api/settings') return Promise.resolve({ ok: true, napcat_dir: 'D:\\NapCat' });
-    return Promise.resolve({ ok: true, napcat_root: '' });
-  };
-  const src = extractFunction(page, 'normalizeNapcatDir') + '\n' + extractFunction(page, 'saveNapcatDir');
-  const run = new Function('document', 'setupApi', 'checkSetup', src + '\nreturn saveNapcatDir;')(
-    env.document, setupApiMock, function () {});
-  run();
-  return new Promise(function (resolve) {
-    setTimeout(function () {
-      const input = env.elements['napcat-dir'];
-      const result = env.elements['napcat-dir-result'];
-      const posted = calls.length >= 1 && calls[0].path === '/api/settings'
-        && JSON.parse(calls[0].body || '{}').napcat_dir === 'D:\\NapCat';
-      const pass = posted && input.value === 'D:\\NapCat'
-        && result.textContent.indexOf('没找到 NapCat 引擎') >= 0
-        && env.elements['napcat-dir-save'].disabled === false;
-      resolve({ pass: pass, detail: 'posted=' + posted + ' value=' + input.value
-        + ' result=' + result.textContent + ' calls=' + calls.map(function (c) { return c.path; }).join(',') });
-    }, 80);
-  });
-}
-
 // ===== issue #5：微信 4.1.x 手动密钥引导 =====
 function scenarioWechatKeySaveValidatesAndPosts() {
   const env = makeEnv(['wx-key', 'wx-key-save', 'wx-key-status']);
@@ -9291,7 +8812,7 @@ function scenarioFirewallScriptDownloadFailureHint() {
 }
 
 function extractColdStartModule(env) {
-  const parts = ['scrollTargetIntoView', 'applyNapcatQrState', 'updateColdStartGuide', 'setColdStartTasks', 'setColdStartQq', 'pointToConnect']
+  const parts = ['scrollTargetIntoView', 'applyEngineQrState', 'updateColdStartGuide', 'setColdStartTasks', 'setColdStartQq', 'pointToConnect']
     .map((name) => extractFunction(page, name)).join('\n');
   const prelude = "var COLD_KEY = 'nh_coldstart_guide_closed';\n"
     + "var coldState = {tasks: null, qqOnline: false};\n"
@@ -9300,12 +8821,12 @@ function extractColdStartModule(env) {
     + "function motionIsPaused() { return motionFrozen; }\n";
   const factory = new Function('document', 'window', 'localStorage',
     prelude + parts
-    + '\nreturn {applyNapcatQrState: applyNapcatQrState, updateColdStartGuide: updateColdStartGuide, setColdStartTasks: setColdStartTasks, setColdStartQq: setColdStartQq, pointToConnect: pointToConnect, freezeMotion: function (v) { motionFrozen = v; }};');
+    + '\nreturn {applyEngineQrState: applyEngineQrState, updateColdStartGuide: updateColdStartGuide, setColdStartTasks: setColdStartTasks, setColdStartQq: setColdStartQq, pointToConnect: pointToConnect, freezeMotion: function (v) { motionFrozen = v; }};');
   return factory(env.document, env.window, env.localStorage);
 }
 
 function scenarioColdStartGuide() {
-  const ids = ['connect', 'qrbox', 'qr', 'qr-note', 'coldstart-guide', 'auto-setup', 'go', 'refresh-qr', 'restart-napcat', 'qq-next-step', 'napcat-engine'];
+  const ids = ['connect', 'qrbox', 'qr', 'qr-note', 'qq-login-guide', 'coldstart-guide', 'auto-setup', 'go', 'open-qq', 'restart-engine', 'qq-next-step', 'engine-status'];
   const store = {};
   const env = makeEnv(ids, {storage: store});
   const mod = extractColdStartModule(env);
@@ -9327,33 +8848,31 @@ function scenarioColdStartGuide() {
   mod.setColdStartTasks(4);
   checks.push(['有数据后不出现', guide.hidden === true]);
 
-  const note = env.elements['qr-note'];
-  const image = env.elements['qr'];
-  mod.applyNapcatQrState(false);
-  checks.push(['未启动 NapCat → 不放空二维码图片', image.hidden === true && note.hidden === false]);
-  checks.push(['未启动 NapCat → 文案指向可点的入口', note.textContent.indexOf('还没启动 NapCat') === 0]);
-  mod.applyNapcatQrState(true);
-  checks.push(['已启动 → 说明保持不动（由 refreshQr 收尾）', note.hidden === false && note.textContent.indexOf('还没启动 NapCat') === 0]);
+  const box = env.elements['qrbox'];
+  mod.applyEngineQrState(false);
+  checks.push(['登录在 QQ 客户端里完成 → 页面二维码框始终隐藏', box.hidden === true]);
+  mod.applyEngineQrState(true);
+  checks.push(['引擎就绪后也不在页面出二维码', box.hidden === true]);
 
   mod.setColdStartQq(false);
   mod.setColdStartTasks(0);
   mod.pointToConnect();
-  const box = env.elements['qrbox'];
+  const guideBox = env.elements['qq-login-guide'];
   const panel = env.elements['connect'];
-  checks.push(['引导点击后滚到二维码块', !!box.scrollOptions && box.scrollOptions.block === 'center']);
+  checks.push(['引导点击后滚到登录说明', !!guideBox.scrollOptions && guideBox.scrollOptions.block === 'center']);
   checks.push(['滚动同时高亮 QQ 接入卡片', panel.classList.contains('is-spotlight')]);
 
   mod.freezeMotion(true);
   panel.classList.remove('is-spotlight');
-  box.scrollOptions = null;
+  guideBox.scrollOptions = null;
   mod.pointToConnect();
-  checks.push(['减少动效时仍然滚动', !!box.scrollOptions && box.scrollOptions.behavior === 'auto']);
+  checks.push(['减少动效时仍然滚动', !!guideBox.scrollOptions && guideBox.scrollOptions.behavior === 'auto']);
   checks.push(['减少动效时不脉冲', panel.classList.contains('is-spotlight') === false]);
 
   const failed = checks.filter((row) => !row[1]);
   return {
     pass: failed.length === 0,
-    detail: failed.length ? failed.map((row) => row[0]).join('；') : '冷启动引导 12 项检查全部通过',
+    detail: failed.length ? failed.map((row) => row[0]).join('；') : '冷启动引导 ' + checks.length + ' 项检查全部通过',
   };
 }
 
@@ -9622,7 +9141,9 @@ function scenarioWechatDirClearedSurvivesRerender() {
   const root = {
     dataset: {},
     addEventListener(type, fn) { listeners[type] = fn; },
-    querySelectorAll() { return [oldInput]; },
+    querySelectorAll(selector) {
+      return selector.includes('[data-setting-anchor]') && oldInput.dataset.nhDirty ? [oldInput] : [];
+    },
   };
   mod.bind(root);
   oldInput.value = '';
@@ -9718,7 +9239,8 @@ function scenarioWizardScroll() {
       querySelector(sel) { return sel === '.masthead-row' ? header : null; },
       getElementById(id) { return options.getElementById ? options.getElementById(id) : (id === 'mock-target' ? target : null); },
     };
-    const win = { requestAnimationFrame: raf, innerHeight: options.vh || 200 };
+    const win = { requestAnimationFrame: raf, innerHeight: options.vh || 300,
+                  getComputedStyle() { return {position: 'fixed'}; }, nhOpenSetting: options.openSetting };
     const parts = ['var requestAnimationFrame = window.requestAnimationFrame;\n'];
     if (options.wizard) {
       parts.push('var setupTargets = {qq: "mock-target"};\nfunction closeWizard() {}\n');
@@ -9789,16 +9311,14 @@ function scenarioWizardScroll() {
     // E：真实入口：openPlatformSetupTarget('qq') 切设置 tab 并 settle 到 connect
     // （1.1.0 修过 QQ「去配置」落到任务页签：目标 #connect 在设置页里，切错就滚不到）
     const t = buildTarget();
-    let tabClicked = false;
-    let wrongTabClicked = false;
-    const run = buildModule(t, { vh: 1000, wizard: true, getElementById(id) {
-      if (id === 'tab-settings-button') return { click() { tabClicked = true; } };
-      if (id === 'tab-tasks-button') return { click() { wrongTabClicked = true; } };
-      return t;
+    let opened;
+    const run = buildModule(t, { vh: 1000, wizard: true, openSetting(anchor, id, move) {
+      opened = [anchor, id];
+      move(id);
     } });
     run.mod.open('qq');
     run.pump(10, [0, 0, 0, 300, 300, 300, 300, 300, 300, 300]);
-    checks.push(['入口切了设置 tab，没切去任务 tab', tabClicked && !wrongTabClicked]);
+    checks.push(['入口通过设置目录打开了正确的面板', opened && opened.join(',') === 'qq,mock-target']);
     checks.push(['入口滚到了目标一次（center）', t.scrolls.length === 1 && t.scrolls[0].block === 'center']);
   }
   {
@@ -9811,13 +9331,13 @@ function scenarioWizardScroll() {
         'document', 'window',
         extractFunction(page, 'scrollTargetIntoView') + '\nreturn scrollTargetIntoView;'
       );
-      return factory(doc, { innerHeight: vh });
+      return factory(doc, { innerHeight: vh, getComputedStyle() { return {position: 'fixed'}; } });
     }
     const shortCard = buildTarget();
     shortCard._h = 452; // 更新卡片的实测高度量级
     const shortOpts = stubModule(76, 1000)(shortCard, 'smooth');
     checks.push(['矮目标 helper 给 center', shortOpts === 'center' && shortCard.scrolls[0].block === 'center']);
-    checks.push(['矮目标不给 margin、behavior 透传 smooth', !shortCard.style.scrollMarginTop && shortCard.scrolls[0].behavior === 'smooth']);
+    checks.push(['矮目标让出固定栏、behavior 透传 smooth', shortCard.style.scrollMarginTop === '84px' && shortCard.scrolls[0].behavior === 'smooth']);
     const tallCard = buildTarget();
     tallCard._h = 3027; // 8767 实测的 #connect
     const tallOpts = stubModule(76, 1000)(tallCard);
@@ -10137,8 +9657,6 @@ const scenarios = [
   ['manual_save_posts_cookie_and_validates', scenarioManualSavePostsCookie],
   ['firewall_render_stores_port_from_api', scenarioFirewallRenderStoresPort],
   ['firewall_render_unchecked_keeps_entry', scenarioFirewallRenderUncheckedKeepsEntry],
-  ['napcat_dir_normalize', scenarioNapcatDirNormalize],
-  ['napcat_dir_save_keeps_typed_path', scenarioNapcatDirSaveKeepsTypedPath],
   ['wechat_key_save_validates_and_posts', scenarioWechatKeySaveValidatesAndPosts],
   ['wechat_key_save_explains_unsupported_backend', scenarioWechatKeySaveExplainsUnsupportedBackend],
   ['firewall_script_wiring_uses_dataset_port', scenarioFirewallScriptWiringUsesDataset],
@@ -10313,25 +9831,14 @@ chain.then(function () {
         """首次非提权（checked=false）也要看得到「一键放行」，且不许把「没查成」说成「没放行」。"""
         self._assert_scenario("firewall_render_unchecked_keeps_entry")
 
-    def test_napcat_dir_input_is_editable_and_normalizes_pasted_paths(self) -> None:
-        """issue #4：网页里直接填 NapCat 目录（不改 .env）；粘贴来的引号、正反斜杠要自动洗干净。"""
-        self.assertIn('<input id="napcat-dir" type="text" autocomplete="off" placeholder="NapCat 安装目录">', PAGE_SOURCE)
-        self.assertIn('<button id="napcat-dir-save" class="btn" type="button">保存并重载</button>', PAGE_SOURCE)
-        self.assertIn("setupApi('/api/settings', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({napcat_dir: value})})", PAGE_SOURCE)
-        self._assert_scenario("napcat_dir_normalize")
-
-    def test_napcat_dir_save_keeps_typed_path_when_engine_not_found(self) -> None:
-        """issue #4：保存成功但没认出引擎时不能清空输入框，否则用户会以为没保存上。"""
-        self._assert_scenario("napcat_dir_save_keeps_typed_path")
-
     def test_wizard_scroll_fixed(self) -> None:
         """「去配置」不能赌固定 150ms：等稳定才滚、版面再变校正一次、超高目标顶部落页头下。"""
         self._assert_scenario("wizard_target_scroll")
         # 四个旧 `block:'center'` 直调点全部收编到共用 helper（超高目标的判据集中在那里）。
         self.assertIn("if (focused) setTimeout(function () { scrollTargetIntoView(focused); }, 40);", PAGE_SOURCE)
-        self.assertIn("scrollTargetIntoView(target, motionPreferencePaused ? 'auto' : 'smooth');", PAGE_SOURCE)
+        self.assertIn("scrollTargetIntoView(target, motionIsPaused() ? 'instant' : 'smooth');", PAGE_SOURCE)
         self.assertIn("scrollTargetIntoView(target, frozen ? 'auto' : 'smooth');", PAGE_SOURCE)
-        self.assertIn("if(box)scrollTargetIntoView(box);", PAGE_SOURCE)
+        self.assertIn("var target = document.getElementById('qq-login-guide') || panel;", PAGE_SOURCE)
         self.assertIn("scrollTargetIntoView(target,'smooth');}", PAGE_SOURCE)
 
     def test_wechat_dir_cleared_survives_settings_rerender(self) -> None:
@@ -10382,8 +9889,8 @@ chain.then(function () {
         """下载被浏览器拦截时给明确提示，不留死路。"""
         self._assert_scenario("firewall_script_download_failure_hint")
 
-    def test_cold_start_guide_points_at_qr_entry(self) -> None:
-        """冷启动引导（行为级）：零待办且未接入才出现、可关闭；未启动 NapCat 时二维码位给按钮；点引导滚到二维码并高亮，减少动效时只滚不脉冲。"""
+    def test_cold_start_guide_points_at_the_login_guide(self) -> None:
+        """冷启动引导（行为级）：零待办且未接入才出现、可关闭；点引导滚到登录说明并高亮，减少动效时只滚不脉冲。"""
         self._assert_scenario("cold_start_guide")
 
 
@@ -10541,16 +10048,15 @@ class SetupAdviceTests(unittest.TestCase):
         self.base = f"http://127.0.0.1:{self.server.server.server_address[1]}"
 
     def _payload(self, **patches) -> dict:
-        with mock.patch("noticehub.webapp._Handler._napcat", return_value={"ok": False, "error": "连不上"}), \
-             mock.patch("noticehub.webapp.napcat_admin.detect_boot", return_value=None), \
-             mock.patch("noticehub.webapp.napcat_admin.running_pids", return_value=[]), \
-             mock.patch("noticehub.webapp._napcat_port_accepts", return_value=False):
+        engine = {"ok": True, "online": False, "installed": True, "running": False,
+                  "phase": "stopped", "stage": "stopped", "error": ""}
+        with mock.patch.object(webapp, "snowluma_admin") as fake,              mock.patch.object(webapp._Handler, "_engine_status_payload", return_value=engine):
+            fake.status.return_value = engine
             request = urllib.request.Request(self.base + "/api/setup/status", headers={"X-Token": "secret"})
             with urllib.request.urlopen(request, timeout=10) as response:
                 return json.loads(response.read().decode("utf-8"))
 
     def test_every_platform_gets_plain_headline_and_valid_action(self) -> None:
-        import noticehub.napcat_admin as na
         from noticehub import routes
 
         body = self._payload()
@@ -10575,26 +10081,28 @@ class SetupAdviceTests(unittest.TestCase):
                     self.assertTrue(action["target"], "panel 必须给出落点")
 
     def _qq_entry(self, stage: str, engine_state: str, login_state: str) -> dict:
-        napcat = {
-            "ok": False, "online": login_state == "online", "napcat_installed": engine_state != "not_installed",
-            "napcat_running": engine_state == "running", "stage": stage, "error": "x",
+        engine = {
+            "ok": True, "online": login_state == "online",
+            "installed": engine_state != "not_installed",
+            "running": engine_state == "running",
+            "phase": stage, "stage": stage, "error": "x",
         }
-        with mock.patch("noticehub.webapp._Handler._napcat_status_payload", return_value=napcat):
+        with mock.patch.object(webapp._Handler, "_engine_status_payload", return_value=engine):
             request = urllib.request.Request(self.base + "/api/setup/status", headers={"X-Token": "secret"})
             with urllib.request.urlopen(request, timeout=10) as response:
                 return json.loads(response.read().decode("utf-8"))["platforms"]["qq"]
 
-    def test_qq_running_no_api_points_at_the_connect_api(self) -> None:
-        entry = self._qq_entry("running_no_api", "installed_not_running", "not_logged_in")
-        self.assertEqual(entry["action"]["kind"], "api")
-        self.assertEqual(entry["action"]["target"], "/api/napcat/connect")
-        self.assertIn("连不上", entry["headline"])
+    def test_qq_waiting_qq_points_at_the_login_step(self) -> None:
+        entry = self._qq_entry("waiting_qq", "running", "waiting_scan")
+        self.assertEqual(entry["action"]["kind"], "manual")
+        self.assertEqual(entry["action"]["label"], "去登录 QQ")
+        self.assertIn("等你登录", entry["headline"])
 
     def test_qq_each_engine_state_has_its_own_action(self) -> None:
         cases = (
             ("not_installed", "not_installed", "not_logged_in"),
             ("stopped", "installed_not_running", "not_logged_in"),
-            ("waiting_qr", "running", "waiting_scan"),
+            ("waiting_qq", "running", "waiting_scan"),
             ("online", "running", "online"),
         )
         for stage, engine_state, login_state in cases:
@@ -10602,6 +10110,8 @@ class SetupAdviceTests(unittest.TestCase):
             with self.subTest(engine_state=engine_state, login_state=login_state):
                 if login_state == "online":
                     self.assertIsNone(entry["action"], "已登录的 QQ 不该再催用户做事")
+                elif stage == "waiting_qq":
+                    self.assertEqual(entry["action"]["kind"], "manual")
                 else:
                     self.assertEqual(entry["action"]["kind"], "panel")
 
@@ -10630,8 +10140,8 @@ class SetupAdviceTests(unittest.TestCase):
         self.assertEqual(popen.call_count, 0)
         self.assertEqual(check_output.call_count, 0)
         self.assertLess(elapsed, 3.0, "首屏接口不该超过 3 秒，实测 %.2fs" % elapsed)
-class NapcatHonestWiringTests(unittest.TestCase):
-    """NapCat 链路：假成功、缓存失效不对称、异常被吞、两处答案不一致、最坏 30 秒。"""
+class EngineHonestWiringTests(unittest.TestCase):
+    """SnowLuma 链路：缓存失效、总览与状态同一答案。"""
 
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
@@ -10644,77 +10154,23 @@ class NapcatHonestWiringTests(unittest.TestCase):
             web_port=0,
             data_dir=root / "data",
             env_file=root / ".env",
-            napcat_qr_path=root / "qr.png",
         )
         self.handler = object.__new__(webapp._Handler)
         self.handler.server = mock.Mock(settings=self.settings)
-        self.handler.headers = {"Content-Length": "0"}
-        self.replies: list = []
-        self.handler._json = lambda status, payload: self.replies.append((status, payload))
 
-    # ---- ① 「帮我连上它」写不进 .env：ok 仍是 true，但必须带一句用户看得懂的话
-    def _connect(self, written: dict) -> dict:
-        self.replies.clear()
-        with mock.patch.object(
-            webapp.napcat_admin,
-            "discover_api_url",
-            return_value={"ok": True, "api_url": "http://127.0.0.1:3001", "tried": ["http://127.0.0.1:3001"]},
-        ), mock.patch.object(webapp, "update_env_file", return_value=written), mock.patch.object(
-            webapp, "_clear_napcat_live_cache"
-        ), mock.patch.object(
-            webapp._Handler, "_napcat_status_payload", return_value={"ok": True}
-        ), mock.patch.dict(os.environ, {}, clear=False):
-            self.handler._route_post_api_napcat_connect("")
-        self.assertEqual(len(self.replies), 1, self.replies)
-        return self.replies[0][1]
+    def test_clearing_live_cache_clears_the_engine_probe_cache(self) -> None:
+        from noticehub import qq_client
 
-    def test_connect_without_env_file_is_a_partial_success_with_a_warning(self) -> None:
-        body = self._connect({"ok": False, "error": ".env not found"})
-        self.assertTrue(body["ok"], "这一次确实连上了，不能报失败")
-        self.assertFalse(body["persisted"])
-        self.assertTrue(str(body["warning"]), "没写进 .env 必须告诉用户，否则重启后以为程序坏了")
-        self.assertIn("重启", str(body["warning"]))
-        self.assertIn(".env not found", str(body["warning"]))
-
-    def test_connect_that_persists_carries_no_warning(self) -> None:
-        body = self._connect({"ok": True})
-        self.assertTrue(body["ok"])
-        self.assertTrue(body["persisted"])
-        self.assertEqual(body["warning"], "")
-
-    # ---- ② 缓存失效必须和 napcat_admin 的七键口径一致
-    def test_clearing_live_cache_also_clears_napcat_admin_probe_cache(self) -> None:
-        with mock.patch.object(webapp.napcat_admin, "clear_probe_cache") as clear:
-            webapp._clear_napcat_live_cache()
+        with mock.patch.object(qq_client, "clear_probe_cache") as clear:
+            webapp._clear_engine_live_cache()
         clear.assert_called_once()
 
-    # ---- ③ 二维码读不出来，不能和「还没生成」混成一个 404
-    def _qrcode(self, *, side_effect=None, ret=None):
-        admin = mock.Mock()
-        admin.qrcode_bytes.return_value = ret
-        if side_effect is not None:
-            admin.qrcode_bytes.side_effect = side_effect
-        self.replies.clear()
-        with mock.patch("noticehub.webapp.napcat_admin", admin):
-            self.handler._route_get_api_napcat_qrcode("")
-        self.assertEqual(len(self.replies), 1, self.replies)
-        return self.replies[0]
-
-    def test_qrcode_read_error_is_not_reported_as_missing(self) -> None:
-        status, body = self._qrcode(side_effect=RuntimeError("文件被占用"))
-        self.assertEqual(status, 404)
-        self.assertTrue(str(body["error"]).startswith("二维码读取失败"), body)
-        self.assertIn("文件被占用", str(body["error"]))
-
-    def test_qrcode_missing_file_still_says_not_found(self) -> None:
-        status, body = self._qrcode(ret=None)
-        self.assertEqual(status, 404)
-        self.assertEqual(body["error"], "QR code not found")
-
-    # ---- ④ 总览与 /api/napcat/status 对「手动起的 NapCat」必须同一个答案
-    def test_overview_does_not_downgrade_manual_napcat_to_unknown(self) -> None:
+    def test_overview_and_engine_status_agree_on_waiting_qq(self) -> None:
+        """同一台机器不能两个答案：引擎行说「等待 QQ 登录」，总览不许再说「未知」。"""
         with mock.patch.object(
-            webapp._Handler, "_napcat_status_payload", return_value={"ok": False, "online": False, "stage": "running_no_api"}
+            webapp._Handler, "_engine_status_payload",
+            return_value={"ok": True, "online": False, "installed": True,
+                          "running": True, "phase": "waiting_qq"},
         ), mock.patch.object(
             webapp._Handler, "_meta_info", return_value={"groups": []}
         ), mock.patch.object(
@@ -10726,159 +10182,41 @@ class NapcatHonestWiringTests(unittest.TestCase):
         ), mock.patch.object(webapp, "tunnel") as tunnel:
             tunnel.tailscale_executable.return_value = None
             body = self.handler._overview_payload()
-        napcat = body["sources"]["napcat"]
-        self.assertEqual(napcat["state"], "needs_setup")
-        self.assertEqual(napcat["detail"], "检测到 NapCat 在跑，但接口没通")
-        self.assertEqual(napcat["action"], "点「帮我连上它」")
-        self.assertNotIn("引擎状态未知", napcat["detail"], "同一台机器不能两个答案")
-
-    # ---- ⑤ 最坏 30 秒：第一次就没通，不许再花一次超时去问登录信息
-    def test_status_does_not_pay_the_timeout_twice(self) -> None:
-        calls = []
-
-        def boom(settings, action, timeout=None):
-            calls.append((action, timeout))
-            raise ConnectionError("NapCat 没在运行")
-
-        with mock.patch.object(webapp, "_request_napcat_action", side_effect=boom), mock.patch.object(
-            webapp, "_napcat_port_accepts", return_value=False
-        ), mock.patch.object(webapp.napcat_admin, "qr_stamp", return_value=""), mock.patch.object(
-            webapp.napcat_admin, "qr_age_seconds", return_value=None
-        ), mock.patch.object(webapp.napcat_admin, "qr_stale", return_value=False), mock.patch.object(
-            webapp.napcat_admin, "detect_boot", return_value=None
-        ), mock.patch.object(webapp.napcat_admin, "running_pids", return_value=[]), mock.patch.object(
-            webapp.napcat_admin, "probe_failure_hint", return_value="连不上"
-        ):
-            payload = self.handler._napcat_status_payload()
-
-        self.assertEqual([one[0] for one in calls], ["get_status"], "第一次失败就别再发第二次")
-        self.assertFalse(payload["ok"])
-class NapcatQrFailureNoticeTest(unittest.TestCase):
-    """取不到二维码时，页面要分清「还没出码」和「读不出来」（node 跑真实 loadQrImage）。"""
-
-    HARNESS = r"""
-const fs = require('fs');
-const source = fs.readFileSync(process.argv[2], 'utf-8');
-
-function extractFunction(src, name) {
-  const marker = 'function ' + name + '(';
-  const start = src.indexOf(marker);
-  if (start < 0) throw new Error('找不到函数：' + name);
-  const end = src.indexOf('\n}', start);
-  if (end < 0) throw new Error('函数未以行首 } 结束：' + name);
-  return src.slice(start, end + 2);
-}
-
-const stateMatch = source.match(/var qrErrorProbe = \{[^}]*\};/);
-if (!stateMatch) throw new Error('没找到 qrErrorProbe 状态声明，失败退避会失效');
-const textMatch = source.match(/var QR_NOT_READY_TEXT = '[^']*';/);
-if (!textMatch) throw new Error('没找到 QR_NOT_READY_TEXT 文案常量');
-const body = stateMatch[0] + '\n' + textMatch[0] + '\n' + extractFunction(source, 'qrFailureText') + '\n' + extractFunction(source, 'loadQrImage');
-const report = {};
-
-async function scenario(name, body404, failFetch) {
-  const note = { hidden: true, textContent: '' };
-  const image = { hidden: false, src: '', onload: null, onerror: null };
-  const document = {
-    getElementById(id) {
-      if (id === 'qr') return image;
-      if (id === 'qr-note') return note;
-      if (id === 'qq-qr-details') return { open: false };
-      return null;
-    },
-  };
-  let fetches = 0;
-  const fetchStub = function () {
-    fetches += 1;
-    if (failFetch) return Promise.reject(new Error('offline'));
-    return Promise.resolve({ json: function () { return Promise.resolve(body404); } });
-  };
-  const names = ['document', 'fetch', 'setupToken', 'qrStaleActive', 'Date', 'Math', 'Promise', 'encodeURIComponent'];
-  const values = [document, fetchStub, 'secret', false, Date, Math, Promise, encodeURIComponent];
-  const factory = new Function(names.join(','), body + '\nreturn { loadQrImage: loadQrImage };');
-  const run = factory.apply(null, values);
-  run.loadQrImage();
-  if (typeof image.onerror !== 'function') throw new Error('loadQrImage 没挂 onerror');
-  image.onerror();
-  for (let i = 0; i < 60; i += 1) await Promise.resolve();
-  report[name] = { hidden: note.hidden, text: note.textContent, fetches: fetches, src: image.src };
-}
-
-(async () => {
-  await scenario('read_error', { ok: false, error: '二维码读取失败：PermissionError: 拒绝访问' }, false);
-  await scenario('plain_missing', { ok: false, error: 'QR code not found' }, false);
-  await scenario('probe_offline', { ok: false, error: 'QR code not found' }, true);
-  process.stdout.write(JSON.stringify(report));
-})();
-"""
-
-    report: dict = {}
-
-    @classmethod
-    def setUpClass(cls) -> None:
-        node = shutil.which("node")
-        if not node:
-            raise unittest.SkipTest("本机没有 node，跳过二维码失败提示测试")
-        guide = Path(__file__).resolve().parents[1] / "noticehub" / "web_static" / "js" / "guide.js"
-        with tempfile.TemporaryDirectory() as tmp:
-            script = Path(tmp) / "qr-harness.js"
-            script.write_text(cls.HARNESS, encoding="utf-8")
-            result = subprocess.run([node, str(script), str(guide)], capture_output=True, timeout=60)
-        if result.returncode != 0:
-            raise AssertionError(
-                "harness 崩溃，退出码 %d\nstderr:\n%s"
-                % (result.returncode, result.stderr.decode("utf-8", "replace"))
-            )
-        cls.report = json.loads(result.stdout.decode("utf-8"))
-
-    def _row(self, name: str) -> dict:
-        row = self.report.get(name)
-        self.assertIsNotNone(row, "没有拿到场景 %s" % name)
-        return row
-
-    def test_qrcode_read_error_is_shown_verbatim(self) -> None:
-        row = self._row("read_error")
-        self.assertFalse(row["hidden"])
-        self.assertTrue(row["text"].startswith("二维码读取失败"), row)
-        self.assertIn("PermissionError", row["text"], "具体原因要原样给到用户，别吞成一句「暂时取不到」")
-
-    def test_plain_missing_qrcode_keeps_the_old_wording(self) -> None:
-        row = self._row("plain_missing")
-        self.assertEqual(row["text"], "二维码暂时取不到。点上面的「重启引擎」再来一次，或等它自动换新。")
-
-    def test_failed_probe_probes_once_and_does_not_retry_in_a_loop(self) -> None:
-        row = self._row("probe_offline")
-        self.assertEqual(row["fetches"], 1, "onerror 里只探一次，不许在这里重试")
-        self.assertEqual(row["text"], "二维码暂时取不到。点上面的「重启引擎」再来一次，或等它自动换新。")
-
-    def test_qrcode_image_request_carries_the_token(self) -> None:
-        row = self._row("plain_missing")
-        self.assertIn("/api/napcat/qrcode?token=secret", row["src"])
+        engine = body["sources"]["engine"]
+        self.assertEqual(engine["state"], "needs_setup")
+        self.assertEqual(engine["detail"], "等待 QQ 登录")
+        self.assertEqual(engine["action"], "打开 QQ 并登录")
+        self.assertEqual(body["sources"]["qq"]["state"], "off")
 
 
 class _BoundedFakeResponse:
-    """假的网络响应：只有 read()/read1()，读空返回 b""（与真流一致），不碰真实 socket。"""
-
-    def __init__(self, chunks: list[bytes]) -> None:
-        self._chunks = list(chunks)
+    def __init__(self, chunks, chunk_size=None):
+        self.data = b"".join(chunks)
+        self.pos = 0
         self.reads = 0
+        self.chunk_size = chunk_size
 
-    def read(self, want: int = -1) -> bytes:
+    def read(self, want=-1):
         self.reads += 1
-        return self._chunks.pop(0) if self._chunks else b""
+        limit = want
+        if self.chunk_size is not None and (limit is None or limit < 0 or self.chunk_size < limit):
+            limit = self.chunk_size
+        if limit is None or limit < 0:
+            chunk = self.data[self.pos:]
+        else:
+            chunk = self.data[self.pos:self.pos + limit]
+        self.pos += len(chunk)
+        return chunk
 
-    def read1(self, want: int = -1) -> bytes:
-        return self.read(want)
-
-    def __enter__(self) -> "_BoundedFakeResponse":
+    def __enter__(self):
         return self
 
-    def __exit__(self, *args: object) -> bool:
+    def __exit__(self, *exc):
         return False
 
 
-class NapcatBoundedReadTests(unittest.TestCase):
-    """NapCat 响应体必须有界读：超限/滴流超时当失败返回，不许把半截数据当完整 JSON 解析。"""
+class BoundedEngineResponseTests(unittest.TestCase):
+    """引擎响应体必须有界读：超限/滴流超时当失败，不许把半截数据当完整 JSON。"""
 
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
@@ -10891,50 +10229,41 @@ class NapcatBoundedReadTests(unittest.TestCase):
             web_port=0,
             data_dir=root / "data",
             env_file=root / ".env",
-            napcat_qr_path=root / "qr.png",
-            napcat_api_url="http://127.0.0.1:3001",
-            napcat_api_token="secret",
-            http_timeout=15,
         )
 
-    def test_oversized_napcat_response_is_a_failure_not_a_json_decode_error(self) -> None:
-        oversized = _BoundedFakeResponse([b"x" * (webapp.RESPONSE_BODY_LIMIT + 1)])
-        with mock.patch.object(webapp, "_napcat_port_accepts", return_value=True), mock.patch(
-            "noticehub.webapp.urllib.request.urlopen", return_value=oversized
-        ):
-            with self.assertRaises(RuntimeError) as caught:
-                webapp._request_napcat_action(self.settings, "get_status")
+    def test_oversized_engine_response_is_a_failure_not_a_json_decode_error(self) -> None:
+        from noticehub import snowluma_admin
+
+        oversized = _BoundedFakeResponse([b"x" * (snowluma_admin.RESPONSE_BODY_LIMIT + 1)])
+        with mock.patch("noticehub.snowluma_admin.urllib.request.urlopen", return_value=oversized):
+            with self.assertRaises(snowluma_admin.EngineError) as caught:
+                snowluma_admin.api_call(self.settings, "get_login_info")
         message = str(caught.exception)
-        self.assertIn("太慢", message, "要给可执行的提示，不是一串解析异常")
+        self.assertIn("太大", message)
         self.assertIn("重启引擎", message)
         self.assertNotIn("JSONDecodeError", message)
-        self.assertEqual(oversized.reads, 1, "到上限就停，不许继续读到内存爆掉")
+        self.assertEqual(oversized.reads, 2, "到上限就停，最多多读 1 字节判断超限")
 
-        # 同一套常量下正常小响应仍要照常解析，别把好请求也拦了。
         good = _BoundedFakeResponse([json.dumps({"status": "ok", "retcode": 0, "data": {"x": 1}}).encode("utf-8")])
-        with mock.patch.object(webapp, "_napcat_port_accepts", return_value=True), mock.patch(
-            "noticehub.webapp.urllib.request.urlopen", return_value=good
-        ):
-            self.assertEqual(webapp._request_napcat_action(self.settings, "get_status"), {"x": 1})
+        with mock.patch("noticehub.snowluma_admin.urllib.request.urlopen", return_value=good):
+            self.assertEqual(snowluma_admin.api_call(self.settings, "get_login_info")["data"], {"x": 1})
 
-    def test_dripping_napcat_response_fails_fast_instead_of_hanging(self) -> None:
-        handler = object.__new__(webapp._Handler)
-        handler.server = mock.Mock(settings=self.settings)
-        response = _BoundedFakeResponse([b'{"status":', b'"ok"}'])
+    def test_dripping_engine_response_fails_fast_instead_of_hanging(self) -> None:
+        from noticehub import snowluma_admin
+
+        response = _BoundedFakeResponse([b"x" * 10], chunk_size=1)
         ticks = iter([0.0, 1.0, 2.0, 999.0])
 
         def fake_monotonic() -> float:
             return next(ticks, 999.0)
 
         started = time.perf_counter()
-        with mock.patch.object(webapp, "_napcat_port_accepts", return_value=True), mock.patch(
-            "noticehub.webapp.urllib.request.urlopen", return_value=response
-        ), mock.patch.object(webapp.time, "monotonic", side_effect=fake_monotonic):
-            result = handler._napcat("get_status")
+        with mock.patch("noticehub.snowluma_admin.urllib.request.urlopen", return_value=response),              mock.patch.object(snowluma_admin.time, "monotonic", side_effect=fake_monotonic):
+            with self.assertRaises(snowluma_admin.EngineError) as caught:
+                snowluma_admin.api_call(self.settings, "get_login_info")
         elapsed = time.perf_counter() - started
         self.assertLess(elapsed, 5.0, "滴流响应不许把请求线程拖到天荒地老")
-        self.assertFalse(result["ok"], "超时要当失败返回，不能报成功")
-        self.assertIn("太慢", result["error"])
-        self.assertIn("重启引擎", result["error"], "失败文案要给出下一步点哪里")
-        self.assertNotIn("JSONDecodeError", result["error"])
-        self.assertEqual(response.reads, 2, "deadline 到了就不该再读第三块")
+        self.assertIn("太慢", str(caught.exception))
+        self.assertIn("重启引擎", str(caught.exception))
+        self.assertNotIn("JSONDecodeError", str(caught.exception))
+        self.assertEqual(response.reads, 2, "deadline 到了就不该继续读")

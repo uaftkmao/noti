@@ -57,6 +57,19 @@ def command_run(args: argparse.Namespace) -> int:
         for problem in settings.problems():
             logging.getLogger("main").warning("配置提示：%s", problem)
         logging.getLogger("main").info("配置：%s", json.dumps(settings.describe(), ensure_ascii=False))
+        try:
+            from noticehub import snowluma_admin
+
+            auto = snowluma_admin.install_bundled_if_missing(settings)
+            logger = logging.getLogger("main")
+            if auto.get("already"):
+                logger.info("QQ 引擎已安装：%s", auto.get("version") or "")
+            elif auto.get("ok"):
+                logger.info("已随程序自动安装 QQ 引擎：%s", auto.get("version") or "")
+            else:
+                logger.warning("没有自动安装 QQ 引擎：%s", auto.get("error") or "")
+        except Exception:  # noqa: BLE001 - 自动安装失败不能挡住群务台本身启动
+            logging.getLogger("main").exception("自动安装 QQ 引擎时出错")
         service.run_forever(poll_seconds=args.poll)
     finally:
         lock.close()
