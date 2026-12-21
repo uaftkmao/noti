@@ -403,6 +403,89 @@ function setupUpdateCard() {
 }
 var dingtalkScanTimer = null;
 var wechatScanTimer = null;
+var wxConnectTimer = null;
+var wxConnectWasRunning = false;
+// —— 一键接入电脑微信：后台提取密钥，页面只轮询进度；密钥本身不经页面 ——
+function stopWxConnectPolling() {
+  if (wxConnectTimer !== null) { clearTimeout(wxConnectTimer); wxConnectTimer = null; }
+}
+function setWxConnectStatus(text, state) {
+  var node = document.getElementById('wx-connect-status');
+  if (!node) return;
+  node.textContent = text;
+  node.dataset.state = state || '';
+}
+function notifyWxConnectSettled(job, live) {
+  if (typeof window === 'undefined') return;
+  if (typeof window.nhOnWxConnectSettled === 'function') {
+    try { window.nhOnWxConnectSettled(job, live); } catch (error) {}
+  }
+}
+function renderWxConnectJob(job, resumed) {
+  var button = document.getElementById('wx-connect');
+  if (!job || !job.state || job.state === 'idle') {
+    if (button && button.disabled) { button.disabled = false; button.textContent = '一键接入电脑微信'; }
+    return 'idle';
+  }
+  if (job.state === 'running') {
+    wxConnectWasRunning = true;
+    stopWxConnectPolling();
+    wxConnectTimer = setTimeout(function () { pollWxConnect(false); }, 1500);
+    if (button) { button.disabled = true; button.textContent = '正在接入…'; }
+    var detail = String(job.detail || '').trim();
+    setWxConnectStatus('正在接入：' + (job.stage || '准备中…') + (detail ? '（' + detail + '）' : ''), '');
+    return 'running';
+  }
+  stopWxConnectPolling();
+  if (button) { button.disabled = false; button.textContent = job.state === 'succeeded' ? '重新接入' : '一键接入电脑微信'; }
+  if (job.state === 'succeeded') {
+    var live = wxConnectWasRunning || !resumed;
+    wxConnectWasRunning = false;
+    var enabled = document.getElementById('wx-enabled');
+    if (enabled) enabled.checked = true;
+    setWxConnectStatus('已接入：密钥已保存并开启微信。', 'ok');
+    notifyWxConnectSettled(job, live);
+    return 'succeeded';
+  }
+  wxConnectWasRunning = false;
+  var hint = String(job.hint || '').trim();
+  setWxConnectStatus('接入没有完成：' + (job.error || '未知原因') + (hint ? ' ' + hint : ''), 'error');
+  notifyWxConnectSettled(job, false);
+  return 'failed';
+}
+function pollWxConnect(resumed) {
+  stopWxConnectPolling();
+  return api('/api/wechat/connect/status').then(function (v) {
+    if (!v || !v.ok) throw new Error((v && v.error) || '读取接入进度失败');
+    renderWxConnectJob(v.job, !!resumed);
+  }).catch(function (error) {
+    var message = String((error && error.message) || error || '未知原因');
+    var button = document.getElementById('wx-connect');
+    if (button && button.disabled) {
+      // 后台任务可能还在跑：一次网络抖动不能把进度丢下，隔几秒再问。
+      wxConnectTimer = setTimeout(function () { pollWxConnect(false); }, 3000);
+      setWxConnectStatus('读取接入进度失败，正在重试：' + message, 'error');
+      return;
+    }
+    setWxConnectStatus('读取接入进度失败：' + message + '。点「一键接入电脑微信」重试。', 'error');
+  });
+}
+function connectWechat() {
+  stopWxConnectPolling();
+  wxConnectWasRunning = false;
+  var button = document.getElementById('wx-connect');
+  if (button) { button.disabled = true; button.textContent = '正在接入…'; }
+  setWxConnectStatus('正在开始接入…', '');
+  return api('/api/wechat/connect', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'}).then(function (v) {
+    if (!v || !v.ok) throw new Error((v && v.error) || '没能开始接入');
+    renderWxConnectJob(v.job, false);
+  }).catch(function (error) {
+    var message = String((error && error.message) || error || '未知原因');
+    if (button) { button.disabled = false; button.textContent = '一键接入电脑微信'; }
+    stopWxConnectPolling();
+    setWxConnectStatus('接入没有完成：' + message + '。再点一次「一键接入电脑微信」重试。', 'error');
+  });
+}
 // W6：cURL 粘贴提取与手动保存需要在全局（loadSettings 属于第一个 script 的全局作用域）。
 // 注意：页尾还有一个脚本块自带 IIFE（platform setup 向导区），函数定义放它里面出不来。
 function cxBrowserName(source){return ({edge:'Edge',chrome:'Chrome',brave:'Brave',vivaldi:'Vivaldi',opera:'Opera',firefox:'Firefox'})[source]||source||'浏览器';}
@@ -533,6 +616,9 @@ function loadSettings(restoreScroll) {
 
   if (dingtalkScanTimer !== null) { clearInterval(dingtalkScanTimer); dingtalkScanTimer = null; }
   if (wechatScanTimer !== null) { clearInterval(wechatScanTimer); wechatScanTimer = null; }
+  stopWxConnectPolling();
+  wxConnectWasRunning = false;
+  if (typeof window !== 'undefined') window.nhOnWxConnectSettled = null;
   var settingsTab = document.getElementById('tab-settings');
   var root = settingsTab.querySelector('.settings-body');
   bindSettingsDirtyTracking(settingsTab);
@@ -896,7 +982,32 @@ function saveDingtalkSettings(){var button=document.getElementById('dt-save');if
 document.getElementById('dt-save').onclick=saveDingtalkSettings;
 document.getElementById('dt-reconnect').onclick=saveDingtalkSettings;
     var wxBox=el('section','surface hosting-settings wechat-settings');wxBox.id='wechat-settings-card';wxBox.dataset.settingAnchor='wechat';
-    wxBox.innerHTML='<h2 class="section-title">微信</h2><p class="setting-note"><strong>首选：让 AI 助手代做。</strong>请把下面这句话完整发给你正在使用的 AI 助手（Codex、Claude Code，或任何能在这台电脑上跑命令的助手），它会把密钥取好并写进 .env：</p><p class="setting-note wx-agent-ask"><code>帮我取微信密钥并写进群务台的 .env：在 F:\\qq-notice-hub 目录用 .venv\\Scripts\\python.exe 运行 -m noticehub.wechat_receiver --write-env F:\\notice-hub\\.env；成功会打印「已写入」，失败会说明卡在哪一步。</code></p><p class="setting-note">前提：微信在这台电脑上已登录、助手有管理员权限；首次通常 3–6 分钟（本机实测 190–390 秒），读出密钥后会缓存，之后拉群是几秒。全程只读不发送；扫描微信进程内存可能触发风控，请自行评估。</p><details id="wx-key-guide"><summary>次选：自己手动取（展开手动步骤）</summary><ol class="setting-note wx-key-steps"><li>先准备一个开源提取工具：在 GitHub 上搜 <a href="https://github.com/search?q=wechat-dump-rs&amp;type=repositories" target="_blank" rel="noopener noreferrer">wechat-dump-rs</a> 或 <a href="https://github.com/search?q=PyWxDump&amp;type=repositories" target="_blank" rel="noopener noreferrer">PyWxDump</a>（同名仓库有好几个，挑星标最多的那个），按它的说明在这台电脑上运行一次。群务台不内置这些工具，也不为其背书，运行前请先阅读该工具的说明。</li><li>按工具提示取出当前登录微信的密钥：一般是 32 字节，工具通常会直接显示成 64 位十六进制（0-9、a-f）。</li><li>把 64 位十六进制粘到下面，点「保存密钥」。保存后立即生效，不用重启。</li></ol><label class="field"><span>微信数据库密钥（64 位十六进制）</span><input id="wx-key" type="text" autocomplete="off" spellcheck="false" placeholder="粘贴 64 位十六进制，例如 0123456789abcdef…"></label><button id="wx-key-save" class="btn primary" type="button">保存密钥</button><p id="wx-key-status" class="setting-note" role="status" aria-live="polite">正在读取密钥状态…</p><p class="setting-note">如果确实取不到，也可以在本目录 .env 里加一行 <code>QQ_DIGEST_WECHAT_KEY=&lt;64 位十六进制 raw key&gt;</code>（旧方法，不推荐）。</p></details><label class="field"><span>微信数据目录（可选）</span><input id="wx-dir-input" type="text" autocomplete="off" spellcheck="false" placeholder="D:\\Wechat files"></label><button id="wx-dir-save" class="btn" type="button">保存目录</button><p class="setting-note">留空 = 自动查找。自动找不到、或改过微信存储位置时，填微信「设置 → 文件管理」里显示的存储位置目录（如 D:\\Wechat files），也可以填 …\\xwechat_files 或某个账号的 …\\db_storage。<strong>保存后立即生效，不用重启群务台。</strong></p><p id="wx-dir-status" class="setting-note" role="status" aria-live="polite"></p><label class="preference"><input id="wx-enabled" type="checkbox"><span><strong>启用微信</strong><small>需要 Windows 上微信已登录。</small></span></label><p id="wx-status" class="setting-note" role="status" aria-live="polite">正在检测…</p><p id="wx-storage-hint" class="setting-note" role="status" aria-live="polite" hidden></p><p id="wx-scan" class="setting-note" role="status" aria-live="polite"></p><button id="wx-scan-retry" class="btn" type="button" hidden>重试扫描</button><button id="wx-scan-now" class="btn" type="button">立即扫描一次</button><div class="field"><span>我的群</span><button id="wx-load-groups" class="btn" type="button">拉取我的群</button><button id="wx-cancel-groups" class="btn" type="button" hidden>取消拉取</button></div><div id="wx-suggest-source" class="group-source" hidden></div><div id="wx-groups" class="setting-note">点击拉取微信群（首次可能要几分钟）。</div><label class="field"><span>扫描间隔（秒）</span><input id="wx-interval" type="number" min="30" step="30" inputmode="numeric"></label><button id="wx-save" class="btn primary" type="button">保存微信设置</button><p id="wx-result" class="setting-note" role="status" aria-live="polite"></p>';
+    wxBox.innerHTML='<h2 class="section-title">微信</h2>'
+      +'<p class="setting-note">在本机微信已登录的前提下，点一下就能接上：自动找到微信数据、提取密钥并开启微信。全程只读，不会发消息。</p>'
+      +'<p class="wx-connect-row"><button id="wx-connect" class="btn primary" type="button">一键接入电脑微信</button><span id="wx-connect-status" class="setting-note" role="status" aria-live="polite">首次提取要扫描微信进程内存，通常 3–6 分钟，可以先做别的，页面关掉也不影响。</span></p>'
+      +'<label class="preference"><input id="wx-enabled" type="checkbox"><span><strong>启用微信</strong><small>需要 Windows 上微信已登录。</small></span></label>'
+      +'<p id="wx-status" class="setting-note" role="status" aria-live="polite">正在检测…</p>'
+      +'<p id="wx-storage-hint" class="setting-note" role="status" aria-live="polite" hidden></p>'
+      +'<p id="wx-scan" class="setting-note" role="status" aria-live="polite"></p>'
+      +'<button id="wx-scan-retry" class="btn" type="button" hidden>重试扫描</button>'
+      +'<button id="wx-scan-now" class="btn" type="button">立即扫描一次</button>'
+      +'<div class="field"><span>我的群</span><button id="wx-load-groups" class="btn" type="button">拉取我的群</button><button id="wx-cancel-groups" class="btn" type="button" hidden>取消拉取</button></div>'
+      +'<div id="wx-suggest-source" class="group-source" hidden></div>'
+      +'<div id="wx-groups" class="setting-note">点击「拉取我的群」读取微信群；首次要扫描内存，通常 3–6 分钟。</div>'
+      +'<label class="field"><span>扫描间隔（秒）</span><input id="wx-interval" type="number" min="30" step="30" inputmode="numeric"></label>'
+      +'<button id="wx-save" class="btn primary" type="button">保存微信设置</button>'
+      +'<p id="wx-result" class="setting-note" role="status" aria-live="polite"></p>'
+      +'<details id="wx-key-guide"><summary>取不到密钥？手动填写（展开）</summary>'
+      +'<ol class="setting-note wx-key-steps"><li>用 <a href="https://github.com/search?q=wechat-dump-rs&amp;type=repositories" target="_blank" rel="noopener noreferrer">wechat-dump-rs</a> 或 <a href="https://github.com/search?q=PyWxDump&amp;type=repositories" target="_blank" rel="noopener noreferrer">PyWxDump</a> 取当前登录微信的密钥（32 字节，通常显示成 64 位十六进制）。运行前先看该工具的说明。</li><li>粘到下面，点「保存密钥」，保存后立即生效，不用重启。</li></ol>'
+      +'<label class="field"><span>微信数据库密钥（64 位十六进制）</span><input id="wx-key" type="text" autocomplete="off" spellcheck="false" placeholder="粘贴 64 位十六进制，例如 0123456789abcdef…"></label>'
+      +'<button id="wx-key-save" class="btn" type="button">保存密钥</button>'
+      +'<p id="wx-key-status" class="setting-note" role="status" aria-live="polite">正在读取密钥状态…</p>'
+      +'<p class="setting-note">也可以在 .env 里写一行 <code>QQ_DIGEST_WECHAT_KEY=&lt;64 位十六进制 raw key&gt;</code>（旧方法）。</p>'
+      +'</details>'
+      +'<label class="field"><span>微信数据目录（可选）</span><input id="wx-dir-input" type="text" autocomplete="off" spellcheck="false" placeholder="D:\\Wechat files"></label>'
+      +'<button id="wx-dir-save" class="btn" type="button">保存目录</button>'
+      +'<p class="setting-note">留空 = 自动查找。找不到、或改过微信存储位置时，填微信「设置 → 文件管理」里的目录（如 D:\\Wechat files）。<strong>保存后立即生效，不用重启群务台。</strong></p>'
+      +'<p id="wx-dir-status" class="setting-note" role="status" aria-live="polite"></p>';
     root.appendChild(wxBox);
     var wxSelected=[];var wxLoaded=false;var wxAliases={};
     // C：已保存白名单里的群即使没拉到列表也要有行可操作——渲染成「id + 移除」，
@@ -975,7 +1086,7 @@ document.getElementById('dt-reconnect').onclick=saveDingtalkSettings;
       }
     }
     function renderWechatGroups(payload){wxLoaded=true;renderGroupPicker('wechat',payload);}
-    function refreshWechatStatus(){api('/api/wechat/status').then(function(v){updateScanStatus('wechat');var node=document.getElementById('wx-status');var parts=[v.state||'状态未知'];var groups=Number(v.groups||0);if(!v.running&&groups>0)parts.push('已选 '+groups+' 个群');if(v.last_read_at)parts.push('上次读取 '+v.last_read_at+'（'+v.last_read_seconds+'s）');if(v.manual_key)parts.push('正在用你手填的密钥');if(v.storage_dir)parts.push('数据目录：'+v.storage_dir);var failed=v.scan_state==='error';var hasError=!!(failed||v.last_error);if(v.error_hint&&hasError)parts.push(v.error_hint);node.textContent=parts.join(' · ');node.dataset.state=hasError||v.available===false?'error':(v.running?'ok':'');if(v.last_error)node.title='原始报错：'+v.last_error;else node.removeAttribute('title');var hintEl=document.getElementById('wx-storage-hint');if(hintEl){var hint=String(v.hint||'').trim();hintEl.hidden=!hint;hintEl.textContent=hint;}var retry=document.getElementById('wx-scan-retry');if(retry)retry.hidden=!(failed||(v.error_hint&&hasError));refreshWechatKeyStatus(!!v.manual_key);}).catch(function(e){document.getElementById('wx-status').textContent='状态读取失败：'+e.message;});}
+    function refreshWechatStatus(){api('/api/wechat/status').then(function(v){updateScanStatus('wechat');var node=document.getElementById('wx-status');var parts=[v.state||'状态未知'];var groups=Number(v.groups||0);if(!v.running&&groups>0)parts.push('已选 '+groups+' 个群');if(v.last_read_at)parts.push('上次读取 '+v.last_read_at+'（'+v.last_read_seconds+'s）');if(v.manual_key)parts.push('已配置密钥');if(v.storage_dir)parts.push('数据目录：'+v.storage_dir);var failed=v.scan_state==='error';var hasError=!!(failed||v.last_error);if(v.error_hint&&hasError)parts.push(v.error_hint);node.textContent=parts.join(' · ');node.dataset.state=hasError||v.available===false?'error':(v.running?'ok':'');if(v.last_error)node.title='原始报错：'+v.last_error;else node.removeAttribute('title');var hintEl=document.getElementById('wx-storage-hint');if(hintEl){var hint=String(v.hint||'').trim();hintEl.hidden=!hint;hintEl.textContent=hint;}var retry=document.getElementById('wx-scan-retry');if(retry)retry.hidden=!(failed||(v.error_hint&&hasError));refreshWechatKeyStatus(!!v.manual_key);}).catch(function(e){document.getElementById('wx-status').textContent='状态读取失败：'+e.message;});}
     // —— 微信 4.1.x 手动密钥引导：只做「校验 + 提交」，不假装成功、不回显内容 ——
     var wxKeySavedInSession = false;
 function refreshWechatKeyStatus(manual) {
@@ -1260,11 +1371,20 @@ function saveWechatKey() {
       }).catch(function(e){setRulesStatus('试跑失败：'+e.message,'error');}).then(function(){rulesTest.disabled=false;});
     };
     refreshWechatStatus();
+    window.nhOnWxConnectSettled = function (job, live) {
+      refreshWechatStatus();
+      if (job && job.state === 'succeeded' && live) {
+        var loadButton = document.getElementById('wx-load-groups');
+        if (loadButton && !loadButton.disabled) loadButton.click();
+      }
+    };
+    pollWxConnect(true);
     setupGroupPull({path:'/api/wechat/groups',boxId:'wx-groups',buttonId:'wx-load-groups',cancelButtonId:'wx-cancel-groups',idleButtonText:'拉取我的群',busyButtonText:'正在拉取…',busyCopy:'正在读取微信群…首次通常 3–6 分钟（要扫描微信进程内存定位密钥），可以点「取消拉取」，页面先放着不用守着。',longWaitCopy:function(seconds){return '正在扫描微信进程内存定位密钥，首次通常 3–6 分钟（已等 '+seconds+' 秒），请别关窗口…';},render:renderWechatGroups,after:refreshWechatStatus});
     // 「立即扫描一次」和「重试扫描」是同一条链路：失败了就点重试，不用自己找按钮。
     function scanWechat(){var button=document.getElementById('wx-scan-now');var retry=document.getElementById('wx-scan-retry');if(button)button.disabled=true;if(retry)retry.disabled=true;api('/api/wechat/scan',{method:'POST',body:'{}'}).then(function(v){var box=document.getElementById('wx-scan');if(v.started===false){if(v.already_running){box.textContent=v.message||'扫描正在进行中，等这一轮跑完会自动刷新。';updateScanStatus('wechat');}else if(v.ok){wxScanHoldUntil=Date.now()+30000;box.textContent='未开始扫描：'+(v.error||'先勾选「我的群」并保存，或先启用微信');if(retry)retry.hidden=false;}else{wxScanHoldUntil=Date.now()+30000;var why=String(v.error||'未知原因');if(v.detail)why+='（'+v.detail+'）';box.textContent='扫描启动失败：'+why;if(retry)retry.hidden=false;}return;}if(!v.ok)throw new Error(v.error||'扫描失败');box.textContent='正在扫描…';updateScanStatus('wechat');}).catch(function(e){wxScanHoldUntil=Date.now()+30000;var box=document.getElementById('wx-scan');box.textContent='扫描启动失败：'+String((e&&e.message)||e);if(retry)retry.hidden=false;}).then(function(){if(button)button.disabled=false;if(retry)retry.disabled=false;refreshWechatStatus();});}
     document.getElementById('wx-scan-now').onclick=scanWechat;
     document.getElementById('wx-scan-retry').onclick=scanWechat; wechatScanTimer = setInterval(function(){updateScanStatus('wechat');},1500);
+    document.getElementById('wx-connect').onclick=connectWechat;
     document.getElementById('wx-key-save').onclick=saveWechatKey;
     document.getElementById('wx-key').addEventListener('keydown',function(event){if(event.key==='Enter'){event.preventDefault();saveWechatKey();}});
 document.getElementById('wx-save').onclick=function(){var boxes=document.querySelectorAll('#wx-groups input[type=checkbox]');var groups=[];var seenGroups={};Array.prototype.forEach.call(boxes,function(x){if(x.checked&&!seenGroups[x.value]){seenGroups[x.value]=true;groups.push(x.value);}});var aliases={};Object.keys(wxAliases).forEach(function(k){aliases[k]=wxAliases[k];});Array.prototype.forEach.call(document.querySelectorAll('#wx-groups .wx-alias'),function(x){var gid=x.getAttribute('data-group');var val=x.value.trim();if(val)aliases[gid]=val;else delete aliases[gid];});var interval=parseInt(document.getElementById('wx-interval').value,10);var intervalClamped=false;if(!interval){interval=300;}if(interval<30){interval=30;intervalClamped=true;}var body={wechat_enabled:document.getElementById('wx-enabled').checked,wechat_scan_interval_seconds:interval,wechat_group_aliases:aliases};body.wechat_group_whitelist=boxes.length?groups:wxSelected.slice();api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(v){if(!v.ok)throw new Error(v.error||'保存失败');if(boxes.length)wxSelected=groups.slice();wxAliases=aliases;document.getElementById('wx-result').textContent=intervalClamped?'已保存。扫描间隔最少 30 秒，已按 30 秒保存。':'已保存。';refreshWechatStatus();}).catch(function(e){wxLoaded=false;document.getElementById('wx-result').textContent='保存失败：'+e.message;});};    var cxLoaded=false,cxSelected=[];

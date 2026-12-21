@@ -60,6 +60,7 @@ GET_ROUTES: dict[str, tuple[str, bool]] = {
     '/api/tasks': ('_route_get_api_tasks', False),  # GET
     '/api/tunnel/status': ('_route_get_api_tunnel_status', False),  # GET
     '/api/update': ('_route_get_api_update', False),  # GET
+    '/api/wechat/connect/status': ('_route_get_api_wechat_connect_status', False),  # GET
     '/api/wechat/groups': ('_route_get_api_wechat_groups', False),  # GET
     '/api/wechat/status': ('_route_get_api_wechat_status', False),  # GET
     '/api/wecom/status': ('_route_get_api_wecom_status', False),  # GET
@@ -121,6 +122,7 @@ POST_ROUTES: dict[str, tuple[str, bool]] = {
     '/api/update/apply': ('_route_post_api_update_apply', False),  # POST
     '/api/update/download': ('_route_post_api_update_download', False),  # POST
     '/api/update/rollback': ('_route_post_api_update_rollback', False),  # POST
+    '/api/wechat/connect': ('_route_post_api_wechat_connect', False),  # POST
     '/api/wechat/scan': ('_route_post_api_dingtalk_scan', False),  # POST
     '/api/wecom/test': ('_route_post_api_wecom_test', False),  # POST
     '/api/wecom/personas': ('_route_post_api_wecom_personas', False),  # POST

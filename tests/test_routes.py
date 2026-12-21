@@ -64,6 +64,7 @@ BASELINE_GET = (
     '/api/tasks',
     '/api/tunnel/status',
     '/api/update',
+    '/api/wechat/connect/status',
     '/api/wechat/groups',
     '/api/wechat/status',
     '/api/wecom/kb/documents',
@@ -126,6 +127,7 @@ BASELINE_POST = (
     '/api/update/apply',
     '/api/update/download',
     '/api/update/rollback',
+    '/api/wechat/connect',
     '/api/wecom/chat/test',
     '/api/wecom/config',
     '/api/wecom/kb/documents',
@@ -210,12 +212,12 @@ class RoutesTableTests(unittest.TestCase):
         self.assertEqual(_labels("GET") - set(BASELINE_GET), set())
 
     def test_counts(self) -> None:
-        self.assertEqual(len(routes.GET_ROUTES), 66)  # + 企业微信状态/人设/知识库/记忆/回调
-        self.assertEqual(len(routes.POST_ROUTES), 51)  # + 企业微信配置/知识库/聊天/回调
+        self.assertEqual(len(routes.GET_ROUTES), 67)  # + 微信一键接入状态
+        self.assertEqual(len(routes.POST_ROUTES), 52)  # + 微信一键接入
         self.assertEqual(len(routes.GET_PATTERN_ROUTES), 1)   # /js/*
         self.assertEqual(len(routes.POST_PATTERN_ROUTES), 1)  # /api/tasks/<id>
-        self.assertEqual(len(_labels("GET")), 67)  # 67 + /js/* 前缀
-        self.assertEqual(len(_labels("POST")), 52)  # 51 + /api/tasks/<id>，另含基线漏登的 wechat/scan
+        self.assertEqual(len(_labels("GET")), 68)  # 67 + /js/* 前缀
+        self.assertEqual(len(_labels("POST")), 53)  # 52 + /api/tasks/<id>，另含基线漏登的 wechat/scan
 
     def test_every_registered_handler_exists(self) -> None:
         handlers = {name for name, _ in routes.GET_ROUTES.values()} | {
@@ -226,7 +228,7 @@ class RoutesTableTests(unittest.TestCase):
             *((p, h, pub, lab) for p, h, pub, lab in routes.POST_PATTERN_ROUTES),
         ):
             handlers.add(handler)
-        self.assertEqual(len(handlers), 113, "111 个普通 handler + 2 个前缀 handler")
+        self.assertEqual(len(handlers), 115, "113 个普通 handler + 2 个前缀 handler")
         for name in handlers:
             _handler_node(name)
 

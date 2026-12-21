@@ -3498,6 +3498,44 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
             })
         return
 
+    # GET /api/wechat/connect/status
+    def _route_get_api_wechat_connect_status(self, path: str) -> None:  # noqa: N802 - 路由处理
+        runner = getattr(self.server, "wechat_connect_runner", None)
+        if runner is None:
+            self._json(200, {"ok": False, "error": "一键接入暂不可用", "job": None})
+            return
+        self._json(200, {"ok": True, "job": runner.snapshot()})
+        return
+
+    # POST /api/wechat/connect
+    def _route_post_api_wechat_connect(self, path: str) -> None:  # noqa: N802 - 路由处理
+        length = int(self.headers.get("Content-Length") or 0)
+        if length > MAX_BODY_BYTES:
+            self._reject_oversized_body(length)
+            return
+        if length < 0:
+            self._json(400, {"ok": False, "error": "bad body"})
+            return
+        if length > 0:
+            try:
+                self.rfile.read(length)
+            except OSError:
+                pass
+        runner = getattr(self.server, "wechat_connect_runner", None)
+        if runner is None:
+            self._json(200, {"ok": False, "error": "一键接入暂不可用"})
+            return
+        try:
+            job = runner.start()
+        except Exception as error:  # noqa: BLE001
+            detail = _redact_secrets(str(error) or error.__class__.__name__)[:240]
+            LOGGER.error("一键接入电脑微信启动失败（%s）：%s", type(error).__name__, detail)
+            self._json(200, {"ok": False, "error": "接入任务没有启动：" + detail, "job": runner.snapshot()})
+            return
+        already = bool(job.pop("already_running", False))
+        self._json(200, {"ok": True, "started": not already, "already_running": already, "job": job})
+        return
+
     # GET /api/wechat/status
     def _route_get_api_wechat_status(self, path: str) -> None:  # noqa: N802 - 路由处理
         self._json(200, self._wechat_status_payload())
@@ -5096,6 +5134,8 @@ class TaskWebServer:
         self.qq_group_refresh_status = self._restore_group_status()
         self.patch_check_stop = threading.Event()
         self.patch_check_thread: threading.Thread | None = None
+        from noticehub.application.wechat_connect import WechatConnectRunner
+        self.wechat_connect_runner = WechatConnectRunner(self)
         self.token = self._resolve_token()
 
     def _restore_group_status(self) -> dict[str, Any]:
@@ -5292,6 +5332,7 @@ class TaskWebServer:
             # 漏掉会让每个回调/状态请求都新建一份 WeComService，反复加载嵌入模型并撞企微超时。
             "wecom_service": getattr(self, "wecom_service", None),
             "qq_group_refresh_owner": self,
+            "wechat_connect_runner": self.wechat_connect_runner,
             "catchup_preferences": {
                 "catchup_enabled": bool(self.settings.catchup_enabled),
                 "catchup_hours": int(self.settings.catchup_hours),

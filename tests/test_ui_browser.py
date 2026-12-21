@@ -2214,6 +2214,162 @@ class QrViewportBrowserTest(unittest.TestCase):
                 safe_close(context)
                 browser.close()
 
+    def _wx_connect_page(self, *, initial_job=None, post_job=None, polls_before_done=2, calls=None):
+        """搭一键接入的页面桩：/connect/status 轮询、/connect 启动、/wechat/groups 拉群、/wechat/status 状态。"""
+        calls = calls if calls is not None else {"connect": 0, "status": 0, "groups": 0}
+        idle = {
+            "state": "idle", "stage": "", "detail": "", "error": "", "hint": "",
+            "error_category": "", "started_at": "", "finished_at": "", "key_saved": False,
+        }
+        running = {
+            "state": "running", "stage": "正在扫描微信进程内存…",
+            "detail": "扫描微信进程内存 1/2，已读 48 MB", "error": "", "hint": "",
+            "error_category": "", "started_at": "2026-12-21 10:00:00", "finished_at": "",
+            "key_saved": False,
+        }
+        done = dict(running, state="succeeded", stage="已接入电脑微信", detail="",
+                    finished_at="2026-12-21 10:04:00", key_saved=True)
+        state = {"job": dict(initial_job if initial_job is not None else idle), "polls_after_post": 0}
+
+        def status_stub(route) -> None:
+            calls["status"] += 1
+            if state["job"]["state"] == "running" and calls["connect"]:
+                state["polls_after_post"] += 1
+                if state["polls_after_post"] >= polls_before_done:
+                    state["job"] = dict(done)
+            route.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True, "job": state["job"]}))
+
+        def connect_stub(route) -> None:
+            calls["connect"] += 1
+            job = dict(post_job if post_job is not None else running)
+            state["job"] = job
+            route.fulfill(status=200, content_type="application/json",
+                          body=json.dumps({"ok": True, "started": True, "already_running": False, "job": job}))
+
+        group_stub = self._group_picker_stub()
+
+        def groups_stub(route) -> None:
+            calls["groups"] += 1
+            group_stub(route)
+
+        wechat_status = {
+            "ok": True, "enabled": True, "running": False, "available": True, "groups": 0,
+            "interval_seconds": 300, "last_read_at": "", "last_read_seconds": 0.0,
+            "last_error": "", "error_category": "", "error_hint": "", "manual_key": False,
+            "state": "微信已启用，扫描未启动", "hint": "", "storage_dir": "D:\\Wechat files",
+            "scan_state": "idle", "scan_stage": "", "scan_started_at": "", "scan_elapsed_seconds": 0.0,
+        }
+        routes = {
+            "**/api/wechat/connect/status": status_stub,
+            "**/api/wechat/connect": connect_stub,
+            "**/api/wechat/groups": groups_stub,
+            "**/api/wechat/status": lambda route: route.fulfill(status=200, content_type="application/json",
+                                                                body=json.dumps(wechat_status)),
+        }
+        return routes, calls, state, running
+
+    def test_wechat_one_click_connect_shows_progress_then_pulls_groups(self) -> None:
+        """点「一键接入电脑微信」：立刻进「正在接入…」并显示扫描进度，成功后按钮变「重新接入」、自动拉群。"""
+        from playwright.sync_api import expect
+
+        routes, calls, _state, running = self._wx_connect_page()
+        with sync_playwright() as runner:
+            browser = runner.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
+            context = browser.new_context(viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
+            page = context.new_page()
+            for pattern, handler in routes.items():
+                page.route(pattern, handler)
+            try:
+                self._open_settings(context, page)
+                connect = page.locator("#wx-connect")
+                status = page.locator("#wx-connect-status")
+                expect(connect).to_be_visible()
+                expect(connect).to_be_enabled()
+                expect(connect).to_have_text("一键接入电脑微信")
+                expect(status).to_contain_text("首次提取要扫描微信进程内存")
+                page.click("#wx-connect")
+                expect(connect).to_be_disabled()
+                expect(connect).to_have_text("正在接入…")
+                expect(status).to_contain_text("正在接入：" + running["stage"])
+                expect(status).to_contain_text("已读 48 MB")
+                # 轮询两次后任务成功：按钮放开、状态转成功、自动去拉微信群。
+                expect(status).to_have_text("已接入：密钥已保存并开启微信。", timeout=12000)
+                expect(connect).to_be_enabled()
+                expect(connect).to_have_text("重新接入")
+                expect(page.locator("#wx-enabled")).to_be_checked()
+                self.assertEqual(status.get_attribute("data-state"), "ok")
+                page.wait_for_selector("#wx-groups .gsel", timeout=15000)
+                self.assertEqual(calls["connect"], 1, "点击一次只应发起一次接入请求")
+                self.assertEqual(calls["groups"], 1, "接入成功后应自动拉取一次微信群")
+                self.assertGreaterEqual(calls["status"], 2, "应轮询到任务结束")
+            finally:
+                safe_close(context)
+                browser.close()
+
+    def test_wechat_one_click_connect_failure_shows_reason_and_reenables(self) -> None:
+        """接入失败：状态行给出原因 + 下一步、标记 error、按钮恢复可点，不去拉群。"""
+        from playwright.sync_api import expect
+
+        failed = {
+            "state": "failed", "stage": "接入没有完成", "detail": "",
+            "error": "没有找到微信本地数据目录。",
+            "hint": "确认微信已在这台电脑上登录；改过微信存储位置的话，在下面「微信数据目录」里填一下。",
+            "error_category": "storage_missing", "started_at": "2026-12-21 10:00:00",
+            "finished_at": "2026-12-21 10:00:01", "key_saved": False,
+        }
+        routes, calls, _state, _running = self._wx_connect_page(post_job=failed)
+        with sync_playwright() as runner:
+            browser = runner.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
+            context = browser.new_context(viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
+            page = context.new_page()
+            for pattern, handler in routes.items():
+                page.route(pattern, handler)
+            try:
+                self._open_settings(context, page)
+                page.click("#wx-connect")
+                status = page.locator("#wx-connect-status")
+                expect(status).to_contain_text("接入没有完成：没有找到微信本地数据目录。", timeout=8000)
+                expect(status).to_contain_text(failed["hint"])
+                self.assertEqual(status.get_attribute("data-state"), "error")
+                connect = page.locator("#wx-connect")
+                expect(connect).to_be_enabled()
+                expect(connect).to_have_text("一键接入电脑微信")
+                self.assertEqual(calls["connect"], 1)
+                self.assertEqual(calls["groups"], 0, "接入失败不应自动去拉群")
+            finally:
+                safe_close(context)
+                browser.close()
+
+    def test_wechat_one_click_resume_after_success_does_not_repull_groups(self) -> None:
+        """任务早已成功时再打开设置：显示「已接入」和「重新接入」，但不重复拉群。"""
+        from playwright.sync_api import expect
+
+        done = {
+            "state": "succeeded", "stage": "已接入电脑微信", "detail": "", "error": "", "hint": "",
+            "error_category": "", "started_at": "2026-12-21 10:00:00",
+            "finished_at": "2026-12-21 10:04:00", "key_saved": True,
+        }
+        routes, calls, _state, _running = self._wx_connect_page(initial_job=done)
+        with sync_playwright() as runner:
+            browser = runner.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
+            context = browser.new_context(viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
+            page = context.new_page()
+            for pattern, handler in routes.items():
+                page.route(pattern, handler)
+            try:
+                self._open_settings(context, page)
+                status = page.locator("#wx-connect-status")
+                expect(status).to_have_text("已接入：密钥已保存并开启微信。", timeout=8000)
+                self.assertEqual(status.get_attribute("data-state"), "ok")
+                expect(page.locator("#wx-connect")).to_be_enabled()
+                expect(page.locator("#wx-connect")).to_have_text("重新接入")
+                page.wait_for_timeout(300)
+                self.assertEqual(calls["groups"], 0, "重新打开设置不应自动拉群")
+                self.assertEqual(calls["connect"], 0)
+            finally:
+                safe_close(context)
+                browser.close()
+
     def test_url_token_exchanges_for_cookie_and_reloads(self) -> None:
         """带 `?token=` 首次访问：地址栏抹掉 token → 换成会话 Cookie → 自动重载一次。
 

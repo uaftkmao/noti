@@ -9921,22 +9921,31 @@ chain.then(function () {
         self._assert_scenario("manual_task_correction_swapped")
 
     def test_wechat_key_guide_is_collapsed_and_saves_from_page(self) -> None:
-        """issue #5：微信卡片里首选让 agent 代做，手动步骤降级为默认收起的「次选」，填 64 位十六进制直接存，不用改 .env。"""
-        self.assertIn('<details id="wx-key-guide"><summary>次选：自己手动取（展开手动步骤）</summary>', PAGE_SOURCE)
+        """微信卡片内置「一键接入电脑微信」，不再让用户找 AI 助手跑命令；手动填密钥降级为默认收起的兜底。"""
+        self.assertIn('<details id="wx-key-guide"><summary>取不到密钥？手动填写（展开）</summary>', PAGE_SOURCE)
         self.assertNotIn('<details id="wx-key-guide" open', PAGE_SOURCE)
-        # agent-first：可转发的那句话必须在手动步骤之前，否则「首选」名不副实。
-        self.assertIn("首选：让 AI 助手代做", PAGE_SOURCE)
-        # 整句要能直接执行：给的是后端真实命令行入口与写入的 .env 路径，不许再指向跑不通的排查脚本。
-        self.assertIn(r"帮我取微信密钥并写进群务台的 .env：在 F:\\qq-notice-hub 目录用 .venv\\Scripts\\python.exe 运行 -m noticehub.wechat_receiver --write-env F:\\notice-hub\\.env", PAGE_SOURCE)
-        self.assertIn("成功会打印「已写入」，失败会说明卡在哪一步。", PAGE_SOURCE)
-        # 旧句（前者是泛泛一句，后者指向 tools\wechat_probe.py 的死路）都不许残留。
+        # 一键接入是首选：按钮、状态行和两个接口都在页面上。
+        self.assertIn('id="wx-connect" class="btn primary" type="button">一键接入电脑微信</button>', PAGE_SOURCE)
+        self.assertIn('id="wx-connect-status"', PAGE_SOURCE)
+        self.assertIn("document.getElementById('wx-connect').onclick=connectWechat;", PAGE_SOURCE)
+        self.assertIn("api('/api/wechat/connect', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'})", PAGE_SOURCE)
+        self.assertIn("api('/api/wechat/connect/status')", PAGE_SOURCE)
+        self.assertIn("wxConnectTimer = setTimeout(function () { pollWxConnect(false); }, 1500);", PAGE_SOURCE)
+        self.assertIn("pollWxConnect(true);", PAGE_SOURCE)
+        # 接入成功后自动去拉微信群，不用再点一次。
+        self.assertIn("if (job && job.state === 'succeeded' && live) {", PAGE_SOURCE)
+        self.assertIn("if (loadButton && !loadButton.disabled) loadButton.click();", PAGE_SOURCE)
+        # 旧文案（把整句话发给 AI 助手代做、跑 --write-env 命令行、死路脚本）都不许残留。
+        self.assertNotIn("首选：让 AI 助手代做", PAGE_SOURCE)
+        self.assertNotIn("帮我取微信密钥并写进群务台的 .env", PAGE_SOURCE)
+        self.assertNotIn("wechat_receiver --write-env", PAGE_SOURCE)
         self.assertNotIn("写进 .env 的 NOTICEHUB_WECHAT_KEY", PAGE_SOURCE)
         self.assertNotIn(r"tools\\wechat_probe.py --help", PAGE_SOURCE)
         self.assertNotIn("先读 tools", PAGE_SOURCE)
-        self.assertLess(PAGE_SOURCE.index("首选：让 AI 助手代做"), PAGE_SOURCE.index('<details id="wx-key-guide">'))
+        self.assertLess(PAGE_SOURCE.index('id="wx-connect"'), PAGE_SOURCE.index('<details id="wx-key-guide">'))
         self.assertEqual(PAGE_SOURCE.count('<details id="wx-key-guide">'), 1)
         self.assertIn('id="wx-key" type="text"', PAGE_SOURCE)
-        self.assertIn('id="wx-key-save" class="btn primary" type="button">保存密钥</button>', PAGE_SOURCE)
+        self.assertIn('id="wx-key-save" class="btn" type="button">保存密钥</button>', PAGE_SOURCE)
         self.assertIn("https://github.com/search?q=wechat-dump-rs&amp;type=repositories", PAGE_SOURCE)
         self.assertIn("api('/api/settings', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({wechat_key: key})})", PAGE_SOURCE)
         # 状态行只读后端脱敏的 manual_key，不回显密钥内容

@@ -1382,6 +1382,11 @@ html[data-theme=dark] .notice-open:hover{background:var(--paper-sink)}
    占位文案取运行时最长的那条（3001 端口提示），见 1484 行的 <p class="status-slot-fit">。 */
 .status-slot-fit{visibility:hidden;margin:0;pointer-events:none;font-size:var(--fs-3);line-height:1.65;overflow-wrap:anywhere}
 .group-tools{display:flex;gap:var(--space-2);margin:var(--space-2) 0;flex-wrap:wrap}
+.wx-connect-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-3);margin:var(--space-2) 0 var(--space-3)}
+.wx-connect-row .btn{flex:none}
+.wx-connect-row .setting-note{margin:0;flex:1 1 240px}
+#wx-connect-status[data-state="ok"]{color:var(--ok)}
+#wx-connect-status[data-state="error"]{color:var(--bad)}
 /* QQ 订阅群入口 + 选群弹窗：列表不再摊在设置页里，点入口在弹窗里勾选。 */
 .group-entry{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-2) var(--space-3);margin:var(--space-3) 0;padding:var(--space-3);border:1px solid var(--line);border-radius:var(--r-2);background:var(--paper)}
 .group-entry-text{display:flex;flex-direction:column;gap:2px;min-width:0}

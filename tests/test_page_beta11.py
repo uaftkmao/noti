@@ -143,8 +143,9 @@ class SetupGuidanceTests(unittest.TestCase):
             PAGE_SOURCE,
         )
         # issue #5：手填密钥的入口要写在页面上，别只活在文档里。
+        # 一键接入把密钥也存进同一个 NOTICEHUB_WECHAT_KEY，状态行不再说成「手填」。
         self.assertIn("QQ_DIGEST_WECHAT_KEY", PAGE_SOURCE)
-        self.assertIn("正在用你手填的密钥", PAGE_SOURCE)
+        self.assertIn("if(v.manual_key)parts.push('已配置密钥')", PAGE_SOURCE)
 
     def test_wechat_storage_hint_and_dir_setting_are_reachable(self) -> None:
         """找不到数据目录的引导必须自己显示出来；页面里也要能直接填目录，不用改 .env 再重启。"""

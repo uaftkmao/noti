@@ -298,6 +298,8 @@ curl.exe -s -X POST "http://127.0.0.1:8766/api/dingtalk/scan?token=<token>"
 |---|---|---|---|---|
 | `GET` | `/api/wechat/status` | 需要 | — | `{ok, enabled, running, available, groups, state, hint, manual_key, storage_dir, interval_seconds, last_read_at, last_read_seconds, last_error, error_category, error_hint, scan_state, scan_stage, scan_started_at, scan_elapsed_seconds}` |
 | `GET` | `/api/wechat/groups` | 需要 | — | `{ok, groups[{id, name, alias, selected}], suggest_source, suggest_error, error?, error_category?, error_hint?}` |
+| `GET` | `/api/wechat/connect/status` | 需要 | — | `{ok, job{state, stage, detail, error, hint, error_category, started_at, finished_at, key_saved}}`；`state` 为 `idle` / `running` / `succeeded` / `failed`，任务不存在时 `{ok: false, error, job: null}` |
+| `POST` | `/api/wechat/connect` | 需要 | 无（请求体忽略） | `{ok, started, already_running, job}`；已有任务在跑时 `started: false, already_running: true`，不会重复开扫；启动失败 `{ok: false, error, job?}` |
 | `POST` | `/api/wechat/scan` | 需要 | — | 同钉钉 `/scan` 的形状，`source: "wechat"` |
 
 行为要点：
@@ -305,11 +307,14 @@ curl.exe -s -X POST "http://127.0.0.1:8766/api/dingtalk/scan?token=<token>"
 - **`/api/wechat/groups` 有副作用**：先让微信存储位置探测缓存失效，再真读一次群名（首次要扫微信内存，可能好几分钟），并把结果写进进程内的读取状态（`webapp.py:3254`、`:3274`）。它不是纯查询接口，别在轮询里调。
 - 0 个群时一并返回 `error`、`error_category`、`error_hint`——分类由 `wechat_receiver` 出，`error_hint` 是给用户看的下一步。
 - `POST /api/wechat/scan` 与 `/api/dingtalk/scan` **共用同一个处理方法**（`routes.py:119`），按路径前缀区分来源。
+- **`/api/wechat/connect` 在后台线程里跑同一套提取逻辑**（`application/wechat_connect.py`）：找到数据目录 → 确认 `Weixin.exe` 在跑 → 扫描内存取密钥 → 写 `.env` 的 `NOTICEHUB_WECHAT_KEY` 与 `NOTICEHUB_WECHAT_ENABLED=1` → 重载微信读取器。同一时刻只跑一个任务；状态只存在内存里，重启后回到 `idle`。密钥原文不出现在任何响应里（`key_saved` 只是布尔值），失败时 `error` / `hint` / `error_category` 分别说明发生了什么、下一步点哪里、属于哪一类（`not_logged_in`、`storage_missing`、`candidates_unmatched`、`bad_manual_key`、`env_write_failed`、`unsupported` 等）。`GET .../connect/status` 只读，可轮询。
 
 ```powershell
 curl.exe -s "http://127.0.0.1:8766/api/wechat/status?token=<token>"
 curl.exe -s "http://127.0.0.1:8766/api/wechat/groups?token=<token>"
 curl.exe -s -X POST "http://127.0.0.1:8766/api/wechat/scan?token=<token>"
+curl.exe -s -X POST "http://127.0.0.1:8766/api/wechat/connect?token=<token>"
+curl.exe -s "http://127.0.0.1:8766/api/wechat/connect/status?token=<token>"
 ```
 
 ## 11. 学习通
