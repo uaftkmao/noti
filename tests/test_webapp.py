@@ -392,7 +392,7 @@ class PageStructureTest(unittest.TestCase):
         self.assertIn('<legend>通知颜色</legend>', appearance_html)
         # 首个圆点是「跟随纸面」（data-tint 为空），后面五个与强调色同一套色相。
         self.assertIn('data-tint="" aria-label="跟随纸面"', appearance_html)
-        for label in ("鼠尾草", "梅紫", "赭橙", "黛蓝", "石墨"):
+        for label in ("晴空蓝", "梅紫", "赭橙", "黛蓝", "石墨"):
             self.assertIn('aria-label="%s" title="%s" style="background:color-mix(in srgb,' % (label, label), appearance_html)
         # 交互与强调色同一套：initNoticeTintPreference 定义在页面脚本里、外观面板初始化时被调用。
         self.assertIn("function initNoticeTintPreference() {", PAGE_HTML)
@@ -629,24 +629,28 @@ class DashboardMotionTest(unittest.TestCase):
 
     def test_color_tokens_separate_surfaces_and_typography_scales(self) -> None:
         css = self._current_stylesheet()
-        # 纸墨色板（纸感编辑风）：暖纸底 + 半透明墨线 + 鼠尾草强调。
-        # 分层靠纸面明度差（--page < --paper < --paper-raise）和线的一深一浅两档，取值就此锁住。
+        # 海盐信号台色板：冷雾蓝底 + 钴蓝强调 + 墨蓝文字；另带深墨蓝「今日看板」令牌。
+        # 分层靠面明度差（--page < --paper < --paper-raise）和线的一深一浅两档，取值就此锁住。
         for token in (
-            "--paper:#F4EFE3",
-            "--paper-raise:#FBF8F0",
-            "--paper-sink:#EDE5D2",
-            "--sand:#D6C7A4",
-            "--page:#EDE7D6",
-            "--paper-alt:#F6F2E7",
-            "--ink:#3A3A28",
-            "--muted:#4E4B3A",
-            "--dim:#5A5744",
-            "--line:rgba(58,58,40,.16)",
-            "--line-strong:rgba(58,58,40,.30)",
-            "--teal:#5C6B44",
-            "--teal-soft:rgba(123,139,94,.14)",
-            "--red-soft:#F7E4DC",
-            "--amber-soft:#F6ECD2",
+            "--paper:#F0F5F5",
+            "--paper-raise:#FBFDFD",
+            "--paper-sink:#D8E4E7",
+            "--sand:#9DBFC6",
+            "--page:#E6EEF0",
+            "--paper-alt:#EDF3F3",
+            "--ink:#112E37",
+            "--muted:#33535C",
+            "--dim:#40606A",
+            "--line:rgba(17,46,55,.14)",
+            "--line-strong:rgba(17,46,55,.28)",
+            "--teal:#2358C8",
+            "--teal-soft:rgba(35,88,200,.12)",
+            "--red:#B83B25",
+            "--red-soft:#FBE5DF",
+            "--amber-soft:#F8EFD9",
+            "--hero-bg:#12313C",
+            "--hero-ink:#F2F8F8",
+            "--hero-accent:#8CE3D2",
         ):
             self.assertIn(token, css)
         self.assertNotIn("--page:#e8ebee", css)
@@ -785,14 +789,14 @@ class DashboardThemeTest(unittest.TestCase):
         dark = re.sub(r"/\*.*?\*/", "", dark, flags=re.S)
         # 暗色只补这几处：面统一 --paper-raise、已完成的行 / 有事项的格用 --paper-alt、
         # 输入控件 --paper-alt + --line、警告与错误文字换成暗色板上的 warn/bad。
+        # 概览卡改用 --hero-* 看板令牌（深浅主题都是深墨蓝），不再挂暗色纸面覆写；
         # 其余文字颜色不再逐条覆盖：对比度由暗色令牌（--muted/--dim/--faint）一次给足。
         for selector, rule in (
             ("html[data-theme=dark] .task", r"background:var\(--paper-raise\)"),
-            ("html[data-theme=dark] .summary", r"background:var\(--paper-raise\)"),
             ("html[data-theme=dark] .journey-card", r"background:var\(--paper-raise\)"),
             ("html[data-theme=dark] .task.done", r"background:var\(--paper-alt\)"),
             ("html[data-theme=dark] .calendar-day[data-has-events=true]", r"background:var\(--paper-alt\)"),
-            ("html[data-theme=dark] .calendar-day.today", r"background:var\(--teal-soft\)"),
+            ("html[data-theme=dark] .calendar-day.today", r"background:var\(--teal\)"),
             ("html[data-theme=dark] input", r"background:var\(--paper-alt\);border-color:var\(--line\)"),
             ("html[data-theme=dark] .chaoxing-expired-banner", r"color:var\(--warn\)"),
             ("html[data-theme=dark] .action-feedback[data-state=error]", r"color:var\(--bad\)"),
@@ -800,6 +804,11 @@ class DashboardThemeTest(unittest.TestCase):
             match = re.search(re.escape(selector) + r"[^{}]*\{([^}]*)\}", dark)
             self.assertIsNotNone(match, selector)
             self.assertRegex(match.group(1), rule)
+        # 概览卡（今日看板）在暗色下不再回落到纸面：底仍是 --hero-bg，由令牌自己翻色。
+        dark_html = css[css.index("/* ── 18. 暗色微调"):css.index("/* ── 19. 响应式")]
+        self.assertNotRegex(dark_html, r"html\[data-theme=dark\] \.summary[,{]")
+        summary_rule = _css_rule(css, ".summary{")
+        self.assertIn("background:var(--hero-bg)", summary_rule)
         warning_rule = re.search(r"html\[data-theme=dark\] #status,html\[data-theme=dark\] \.hosting-warning,html\[data-theme=dark\] \.chaoxing-expired-banner\{([^}]*)\}", dark)
         self.assertIsNotNone(warning_rule, "html[data-theme=dark] #status,….chaoxing-expired-banner")
         self.assertRegex(warning_rule.group(1), r"color:var\(--warn\)")
@@ -860,10 +869,10 @@ class DashboardThemeTest(unittest.TestCase):
         # 表单行里的开关不参与输入框定宽
         self.assertIn(".field>input[type=checkbox]{width:42px;min-width:42px;max-width:42px;flex:none;margin-left:auto}", css)
         # 配色走变量：深浅两套只换四个值，不重写 background-*（重写会被简写规则重置）。
-        self.assertIn("--switch-track-off:#E3D9C2", css)
+        self.assertIn("--switch-track-off:#D8E4E7", css)
         self.assertIn("--switch-knob-off:#FFFFFF", css)
-        self.assertIn("--switch-track-off:#3E3E31", css)
-        self.assertIn("--switch-knob-on:#1F1F18", css)
+        self.assertIn("--switch-track-off:#35535E", css)
+        self.assertIn("--switch-knob-on:#0B1A26", css)
         # 根因守门：深色通用 input 简写必须排除 checkbox，否则 background 简写会把
         # background-position 重置成 0% 0%，未选中态的圆钮被甩到左上角。
         self.assertIn("html[data-theme=dark] input:not([type=checkbox]),html[data-theme=dark] select,html[data-theme=dark] textarea{background:var(--paper-alt);border-color:var(--line)}", css)
@@ -876,23 +885,24 @@ class DashboardThemeTest(unittest.TestCase):
         css = self._current_stylesheet()
         dark = self._rule(css, "html[data-theme=dark]{")
         for token in (
-            "--page:#23231B",
-            "--paper:#23231B",
-            "--paper-raise:#2B2B21",
-            "--paper-alt:#242419",
-            "--ink:#EDE6D2",
-            "--muted:#C3BCA4",
-            "--line:rgba(237,230,210,.14)",
-            "--line-strong:rgba(237,230,210,.28)",
-            # 强调色两级 + 状态三色：取值与原型 --accent / --accent-strong / --state-* 一致
-            "--accent:#97A878",
-            "--accent-strong:#A9BA8A",
-            "--teal:#A9BA8A",
-            "--teal-soft:rgba(151,168,120,.16)",
-            "--red:#C97A62",
-            "--red-soft:#3A2620",
-            "--amber:#C9A55C",
-            "--amber-soft:#3A3320",
+            "--page:#101D24",
+            "--paper:#12222A",
+            "--paper-raise:#182B33",
+            "--paper-alt:#142730",
+            "--ink:#E8F3F4",
+            "--muted:#BBD0D4",
+            "--line:rgba(222,240,244,.15)",
+            "--line-strong:rgba(222,240,244,.30)",
+            "--accent:#8FB4FF",
+            "--accent-strong:#A9C6FF",
+            "--teal:#8FB4FF",
+            "--teal-soft:rgba(143,180,255,.16)",
+            "--red:#F08A6E",
+            "--red-soft:#3A211C",
+            "--amber:#E0B25E",
+            "--amber-soft:#3A2E18",
+            "--hero-bg:#16323D",
+            "--hero-card:#1E3B46",
         ):
             self.assertIn(token, dark, token)
         # 旧的冷蓝深色板必须彻底消失，否则暗色下会和新纸感打架。
@@ -907,12 +917,12 @@ class DashboardThemeTest(unittest.TestCase):
 
         self.assertLess(line_alpha("--line"), line_alpha("--line-strong"))
         # 实算背书：正文 / 次要文字 ≥4.5:1（含柔光抬亮后的最坏底色；
-        # --teal-soft 叠在 #23231B 上合成为 #38382A，按这个合成值算）。
-        for surface in ("#23231B", "#2B2B21", "#242419"):
-            self.assertGreaterEqual(self._contrast("#C3BCA4", surface), 4.5, surface)
-            self.assertGreaterEqual(self._contrast("#EDE6D2", surface), 4.5, surface)
-        for chip in ("#38382A", "#3A2620", "#3A3320"):
-            self.assertGreaterEqual(self._contrast("#C3BCA4", chip), 4.5, chip)
+        # --teal-soft 叠在 #101D24 上合成为 #243547，按这个合成值算）。
+        for surface in ("#101D24", "#182B33", "#142730"):
+            self.assertGreaterEqual(self._contrast("#BBD0D4", surface), 4.5, surface)
+            self.assertGreaterEqual(self._contrast("#E8F3F4", surface), 4.5, surface)
+        for chip in ("#243547", "#3A211C", "#3A2E18"):
+            self.assertGreaterEqual(self._contrast("#BBD0D4", chip), 4.5, chip)
 
     def test_dark_glow_alpha_stays_below_the_ceiling(self) -> None:
         css = self._current_stylesheet()
@@ -941,7 +951,7 @@ class DashboardThemeTest(unittest.TestCase):
         self.assertIn("var dark=t==='dark'||(auto&&window.matchMedia", first_script)
         self.assertIn("document.documentElement.dataset.theme=dark?'dark':'light'", first_script)
         self.assertIn("prefers-color-scheme:dark", first_script)
-        self.assertIn('meta name="theme-color" content="#EDE7D6"', PAGE_HTML.split("</head>", 1)[0])
+        self.assertIn('meta name="theme-color" content="#E6EEF0"', PAGE_HTML.split("</head>", 1)[0])
         self.assertLess(head.index("nh_theme"), head.index("<style>"))
         self.assertIn('id="pref-theme"', PAGE_SOURCE)
         for value in ("light", "dark"):
@@ -1272,7 +1282,7 @@ class DashboardThemeTest(unittest.TestCase):
         self.assertIsNotNone(carousel_rule)
         self.assertIn("display:grid;grid-template-columns:minmax(0,1fr) auto", carousel_rule.group(0))
         self.assertNotIn("border-top", carousel_rule.group(0), "分割线交给独立的 .ov-rule，别挂在轮播容器上")
-        self.assertIn(".ov-rule{height:1px;background:var(--line);margin:var(--space-4) 0}", css)
+        self.assertIn(".ov-rule{height:1px;background:var(--hero-line);margin:var(--space-4) 0}", css)
         self.assertIn("display:grid;grid-template-columns:minmax(0,1fr) auto", carousel_rule.group(0))
         self.assertIn("align-items:start", carousel_rule.group(0))
         self.assertNotIn("height:200px", css)
@@ -1764,7 +1774,7 @@ class DashboardThemeTest(unittest.TestCase):
         )
         island_rule = _css_rule(css, ".masthead-row{")
         self.assertNotRegex(island_rule, r"(?<![a-z-])width:", "浮岛不许给宽度，否则会撑成横贯版心的宽带")
-        self.assertIn(".masthead-row:hover,.masthead-row:focus-within{box-shadow:inset 0 1px 0 var(--sheen),0 4px 18px rgba(40,40,28,.10)}", css)
+        self.assertIn(".masthead-row:hover,.masthead-row:focus-within{box-shadow:inset 0 1px 0 var(--sheen),0 4px 18px rgba(9,42,58,.14)}", css)
         self.assertIn(".island-sep{width:1px;align-self:stretch;margin:var(--space-1) 0;background:var(--line);flex:none}", css)
         self.assertIn('class="island-sep" aria-hidden="true"', PAGE_SOURCE)
         # 竖分隔线两条：品牌↔页签、页签↔消息铃铛。窄屏（≤760）靠 .island-sep{display:none} 一起隐藏。
@@ -1935,7 +1945,7 @@ class DashboardThemeTest(unittest.TestCase):
         # 样式：选中的那个按钮要有明显状态（浅绿底 + teal 描边），键盘可达
         # 样式：选中的那个按钮要有明显状态（teal 实心 + on-accent 字），键盘可达。
         self.assertIn(".upcoming-mode{display:flex;align-items:center;gap:var(--space-2);margin:0 0 var(--space-3)}", css)
-        self.assertIn(".upcoming-mode-btn.is-active{background:var(--teal);border-color:var(--teal);color:var(--on-accent);font-weight:600}", css)
+        self.assertIn(".upcoming-mode-btn.is-active{background:var(--hero-accent);border-color:var(--hero-accent);color:#0C2A30;font-weight:600}", css)
         # 键盘可达：焦点环由全站统一的 :focus-visible 规则给，不再为这两枚按钮单写一条。
         self.assertIn("button:focus-visible,input:focus-visible", css)
         self.assertIn("outline:2px solid var(--teal)!important;outline-offset:2px!important", css)
@@ -2417,7 +2427,7 @@ class TaskApiTest(unittest.TestCase):
         page = FLOATBALL_PAGE_HTML
         self.assertNotIn("prefers-color-scheme:dark", page)
         self.assertIn("html[data-theme=dark]{", page)
-        self.assertIn(":root{color-scheme:light;--page:#EDE7D6", page)
+        self.assertIn(":root{color-scheme:light;--page:#E6EEF0", page)
         self.assertIn('<html lang="zh-CN" data-theme="light">', page)
         # 浮球页与主页面同一套连续曲率圆角（原生 corner-shape，旧内核自动退回圆弧）。
         self.assertIn("@supports (corner-shape:squircle){*{corner-shape:squircle}}", page)

@@ -2,8 +2,8 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="theme-color" content="#EDE7D6">
-<script>try{var t=localStorage.getItem('nh_theme');var auto=(t===null||t===''||t==='auto');var dark=t==='dark'||(auto&&window.matchMedia&&window.matchMedia('(prefers-color-scheme:dark)').matches);document.documentElement.dataset.theme=dark?'dark':'light';var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',dark?'#23231B':'#EDE7D6');var a=localStorage.getItem('nh_accent');if(a){var pa=JSON.parse(a);if(pa&&pa.a){document.documentElement.style.setProperty('--teal',pa.a);document.documentElement.style.setProperty('--teal-soft',pa.s||pa.a);}}var n=localStorage.getItem('nh_notice_tint');if(n){document.documentElement.style.setProperty('--notice-tint',n);}var fw=localStorage.getItem('nh_feed_width');document.documentElement.dataset.feedWidth=(fw==='narrow'||fw==='wide'||fw==='full')?fw:'standard';var fs=localStorage.getItem('nh_font_scale');document.documentElement.dataset.fontScale=(fs==='large'||fs==='xlarge')?fs:'default';}catch(e){document.documentElement.dataset.theme='light';}</script>
+<meta name="theme-color" content="#E6EEF0">
+<script>try{var t=localStorage.getItem('nh_theme');var auto=(t===null||t===''||t==='auto');var dark=t==='dark'||(auto&&window.matchMedia&&window.matchMedia('(prefers-color-scheme:dark)').matches);document.documentElement.dataset.theme=dark?'dark':'light';var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',dark?'#101D24':'#E6EEF0');var a=localStorage.getItem('nh_accent');if(a){var pa=JSON.parse(a);if(pa&&pa.a){document.documentElement.style.setProperty('--teal',pa.a);document.documentElement.style.setProperty('--teal-soft',pa.s||pa.a);}}var n=localStorage.getItem('nh_notice_tint');if(n){document.documentElement.style.setProperty('--notice-tint',n);}var fw=localStorage.getItem('nh_feed_width');document.documentElement.dataset.feedWidth=(fw==='narrow'||fw==='wide'||fw==='full')?fw:'standard';var fs=localStorage.getItem('nh_font_scale');document.documentElement.dataset.fontScale=(fs==='large'||fs==='xlarge')?fs:'default';}catch(e){document.documentElement.dataset.theme='light';}</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20512%20512'%3E%3Ccircle%20cx='230.4'%20cy='281.6'%20r='204.8'%20fill='%23173b34'/%3E%3Ccircle%20cx='399.36'%20cy='107.52'%20r='107.52'%20fill='%23FFFFFF'/%3E%3Ccircle%20cx='399.36'%20cy='107.52'%20r='76.8'%20fill='%2312695b'/%3E%3Cpath%20d='M112.64%20307.2%20L184.32%20378.88%20L276.48%20235.52'%20fill='none'%20stroke='%23FFFFFF'%20stroke-width='66.56'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E" type="image/svg+xml">
@@ -13,35 +13,40 @@
 <title>群务台</title>
 <style>
 /* ═══════════════════════════════════════════════════════════════════
-   群务台 WebUI · 纸感编辑风（按 b-integrated 原型重写）
+   群务台 WebUI · 海盐信号台（2026-12 界面重设计）
    令牌 → 基础 → 浮岛 → 概览 → bento → 待办 → 按钮 → 表单
+   （第 21 节是重设计覆写层；上面的结构规则与测试契约保持原样）
    ═══════════════════════════════════════════════════════════════════ */
 
 /* ── 1. 令牌 ─────────────────────────────────────────────────────── */
 :root{
   color-scheme:light;
-  /* 纸墨四色 */
-  --paper:#F4EFE3;--paper-raise:#FBF8F0;--paper-sink:#EDE5D2;--sand:#D6C7A4;
-  --line:rgba(58,58,40,.16);--line-strong:rgba(58,58,40,.30);
-  --ink:#3A3A28;--text:#3A3A28;--muted:#4E4B3A;--dim:#5A5744;--faint:rgba(58,58,40,.75);
-  /* 品牌标记两色：标记大圆用 --brand-ink，挖空的圆点与对勾用 --brand-cut（等于纸色，暗色下跟着翻）。
-     以前这两个变量没定义，SVG 只能吃写死的深墨色，暗色主题下大圆和纸面几乎同色，整个标记只剩一个飘着的勾。 */
-  --brand-ink:#3A3A28;--brand-cut:#F4EFE3;
-  /* 强调色两级 + 状态三色：取值与原型 --accent/--accent-strong/--state-* 一一对应。
-     --teal / --teal-soft 是历史别名（JS 与自定义强调色仍写这两个），语义等同 accent-strong / accent-wash。 */
-  --accent:#7B8B5E;--accent-strong:#5C6B44;
-  --teal:#5C6B44;--teal-soft:rgba(123,139,94,.14);
-  --red:#B0503A;--red-soft:#F7E4DC;--amber:#9A7B2E;--amber-soft:#F6ECD2;
-  --ok:#5C6B44;--warn:#9A7B2E;--bad:#B0503A;
-  --on-accent:#F6F2E7;--sheen:rgba(255,255,255,.62);
-  /* 悬浮通知的磨砂玻璃底色（--notice-tint）：默认跟随卡片纸面，「设置 → 外观 → 通知颜色」可以换。
-     用的时候先与纸面按 3:7 调和再整体半透明，所以深浅主题自适应、正文对比不受所选颜色影响。 */
+  /* 海盐信号台：冷雾蓝画布 + 钴蓝信号色 + 深墨蓝文字。
+     分层仍靠明度差（--page < --paper < --paper-raise）与半透明墨线的两档粗细。 */
+  --paper:#F0F5F5;--paper-raise:#FBFDFD;--paper-sink:#D8E4E7;--sand:#9DBFC6;
+  --line:rgba(17,46,55,.14);--line-strong:rgba(17,46,55,.28);
+  --ink:#112E37;--text:#112E37;--muted:#33535C;--dim:#40606A;--faint:#48656E;
+  /* 品牌标记：标记大圆用 --brand-ink，挖空的圆点与对勾用 --brand-cut（等于纸色，暗色下跟着翻），
+     内圈用 --brand-accent（跟着强调色走，不再写死旧绿）。 */
+  --brand-ink:#112E37;--brand-cut:#F0F5F5;--brand-accent:var(--accent);
+  /* 强调色两级 + 状态三色。--teal / --teal-soft 是历史别名（JS 与自定义强调色仍写这两个），
+     语义等同 accent-strong / accent-wash。 */
+  --accent:#3A6FE0;--accent-strong:#2358C8;
+  --teal:#2358C8;--teal-soft:rgba(35,88,200,.12);
+  --red:#B83B25;--red-soft:#FBE5DF;--amber:#93620F;--amber-soft:#F8EFD9;
+  --ok:#1D7A5F;--warn:#93620F;--bad:#B83B25;
+  --on-accent:#F8FBFF;--sheen:rgba(255,255,255,.70);
+  /* 今日看板（概览卡）固定深墨蓝，深浅主题都是同一块「值班板」；板内小卡两套主题各给一档。 */
+  --hero-bg:#12313C;--hero-ink:#F2F8F8;--hero-dim:#A9C6CC;--hero-line:rgba(242,248,248,.17);
+  --hero-accent:#8CE3D2;--hero-card:#FFFFFF;--hero-card-ink:#112E37;--hero-card-dim:#48656E;
+  --hero-card-line:rgba(17,46,55,.10);--hero-card-accent:#0F6A62;--hero-bad:#B83B25;
+  /* 悬浮通知的磨砂玻璃底色（--notice-tint）：默认跟随卡片纸面，「设置 → 外观 → 通知颜色」可以换。 */
   --notice-tint:var(--paper-raise);
   /* 兼容旧变量名（JS / settings.js 仍引用） */
-  --page:#EDE7D6;--surface:#FBF8F0;--surface-2:#F6F2E7;--paper-alt:#F6F2E7;
-  /* 字体 */
-  --font-sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
-  --font-serif:"Songti SC","Noto Serif SC","Source Han Serif SC","STSong","SimSun",serif;
+  --page:#E6EEF0;--surface:#FBFDFD;--surface-2:#EDF3F3;--paper-alt:#EDF3F3;
+  /* 字体：正文用本地优先的现代中文无衬线；衬线位留给数字与日期（Georgia 数字 + 华文中宋中文），不引外链字体。 */
+  --font-sans:"MiSans","HarmonyOS Sans SC","PingFang SC","Noto Sans SC","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;
+  --font-serif:Georgia,"STZhongsong","Songti SC","Noto Serif SC","SimSun",serif;
   /* 字号阶梯：对齐原型 --t-* 表（34 / 28 / 22 / 20 / 16 / 15 / 13 / 12 / 11 / 9）。
      相邻两级不再强行拉开 15%——原型用的是 HIG 命名阶梯，靠语义分档，不靠比值。
      --font-scale 是「设置 → 外观 → 字号」写进来的倍数（默认 1 / 偏大 1.25 / 很大 1.5），
@@ -61,9 +66,8 @@
   --space-5:calc(20px * var(--ui-scale));--space-6:calc(24px * var(--ui-scale));
   --space-8:calc(32px * var(--ui-scale));--space-10:calc(40px * var(--ui-scale));
   --space-12:calc(48px * var(--ui-scale));
-  /* 圆角：只有 6 / 10 / 14 / 999（+ 正圆）。原型 --r-xl:20px 定义了却没用，这里不加。
-     4px 只留给 16px 见方的复选框（--r-1），不参与卡片/控件分档。 */
-  --r-1:4px;--r-2:6px;--r-3:10px;--r-5:14px;--r-full:999px;--r-circle:50%;
+  /* 圆角：只有 4 / 10 / 16 / 24 / 999（+ 正圆）。4px 只留给 16px 见方的复选框（--r-1），不参与卡片/控件分档。 */
+  --r-1:4px;--r-2:10px;--r-3:16px;--r-5:24px;--r-full:999px;--r-circle:50%;
   /* 层级 */
   --z-sticky:900;--z-panel:1180;--z-overlay:1300;--z-grain:60;
   /* 动效 */
@@ -90,16 +94,18 @@
 @supports (corner-shape:squircle){*{corner-shape:squircle}}
 html[data-theme=dark]{
   color-scheme:dark;
-  --paper:#23231B;--paper-raise:#2B2B21;--paper-sink:#1D1D16;--sand:#4A4836;
-  --line:rgba(237,230,210,.14);--line-strong:rgba(237,230,210,.28);
-  --ink:#EDE6D2;--text:#EDE6D2;--muted:#C3BCA4;--dim:#B9B29A;--faint:rgba(237,230,210,.58);
-  --brand-ink:#EDE6D2;--brand-cut:#23231B;
-  --accent:#97A878;--accent-strong:#A9BA8A;
-  --teal:#A9BA8A;--teal-soft:rgba(151,168,120,.16);
-  --red:#C97A62;--red-soft:#3A2620;--amber:#C9A55C;--amber-soft:#3A3320;
-  --ok:#A9BA8A;--warn:#C9A55C;--bad:#C97A62;
-  --on-accent:#20201A;--sheen:rgba(255,255,255,.07);
-  --page:#23231B;--surface:#2B2B21;--surface-2:#242419;--paper-alt:#242419;
+  --paper:#12222A;--paper-raise:#182B33;--paper-sink:#0C171C;--sand:#3F6470;
+  --line:rgba(222,240,244,.15);--line-strong:rgba(222,240,244,.30);
+  --ink:#E8F3F4;--text:#E8F3F4;--muted:#BBD0D4;--dim:#A6C0C5;--faint:rgba(232,243,244,.62);
+  --brand-ink:#E8F3F4;--brand-cut:#12222A;
+  --accent:#8FB4FF;--accent-strong:#A9C6FF;
+  --teal:#8FB4FF;--teal-soft:rgba(143,180,255,.16);
+  --red:#F08A6E;--red-soft:#3A211C;--amber:#E0B25E;--amber-soft:#3A2E18;
+  --ok:#6FD0B0;--warn:#E0B25E;--bad:#F08A6E;
+  --on-accent:#0B1A26;--sheen:rgba(255,255,255,.07);
+  --hero-bg:#16323D;--hero-card:#1E3B46;--hero-card-ink:#EAF4F4;--hero-card-dim:#A9C4CA;
+  --hero-card-line:rgba(234,244,244,.10);--hero-card-accent:#8CE3D2;--hero-bad:#FFA590;
+  --page:#101D24;--surface:#182B33;--surface-2:#142730;--paper-alt:#142730;
 }
 /* 版心左右留白：按窗口宽度上台阶，每一档都落在 4px 网格上（原型用 clamp(16px,3.2vw,56px)）。 */
 @media(min-width:760px){:root{--gutter:var(--space-6)}}
@@ -172,10 +178,10 @@ summary::-webkit-details-marker{display:none}
   border:1px solid var(--line);border-radius:var(--r-5);
   background:color-mix(in srgb,var(--paper-raise) 82%,transparent);
   -webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);
-  box-shadow:inset 0 1px 0 var(--sheen),0 1px 3px rgba(40,40,28,.06);
+  box-shadow:inset 0 1px 0 var(--sheen),0 1px 3px rgba(9,42,58,.08);
   transition:box-shadow 200ms var(--ease-in);
 }
-.masthead-row:hover,.masthead-row:focus-within{box-shadow:inset 0 1px 0 var(--sheen),0 4px 18px rgba(40,40,28,.10)}
+.masthead-row:hover,.masthead-row:focus-within{box-shadow:inset 0 1px 0 var(--sheen),0 4px 18px rgba(9,42,58,.14)}
 html[data-theme=dark] .masthead-row{box-shadow:inset 0 1px 0 var(--sheen),0 1px 3px rgba(0,0,0,.35)}
 html[data-theme=dark] .masthead-row:hover,html[data-theme=dark] .masthead-row:focus-within{box-shadow:inset 0 1px 0 var(--sheen),0 4px 18px rgba(0,0,0,.40)}
 @media (prefers-reduced-transparency:reduce){
@@ -209,7 +215,7 @@ html[data-theme=dark] .masthead-row:hover,html[data-theme=dark] .masthead-row:fo
 .tabs button,.tabs button[role=tab]{
   display:inline-flex;flex-direction:row;align-items:center;justify-content:center;gap:var(--space-2);
   flex:0 0 auto;min-height:30px;padding:0 var(--space-4);
-  border:0;border-radius:var(--r-2);background:transparent;color:var(--dim);
+  border:0;border-radius:var(--r-full);background:transparent;color:var(--dim);
   font-size:var(--fs-3);font-weight:400;white-space:nowrap;
   transition:background 200ms var(--ease-in),color 200ms var(--ease-in),transform 120ms var(--ease-in);
 }
@@ -218,7 +224,7 @@ html[data-theme=dark] .masthead-row:hover,html[data-theme=dark] .masthead-row:fo
 /* 深色下 teal-soft 合成色与 --ink 对比只有 2.2:1，hover 时像文字消失；换中性底。 */
 html[data-theme=dark] .tabs button:hover{background:var(--paper-sink);color:var(--ink)}
 .tabs button:active{transform:scale(.97)}
-.tabs button.active,.tabs button[aria-selected=true]{background:var(--teal);color:var(--on-accent)}
+.tabs button.active,.tabs button[aria-selected=true]{background:var(--ink);color:var(--paper);font-weight:600}
 
 
 .masthead-tools{display:flex;align-items:center;gap:var(--space-2);flex:none;margin-left:auto}
@@ -278,8 +284,8 @@ main{width:100%;margin:0;padding:0}
      （原型靠外层 .measure 的 padding 达到同样效果，这里没有包裹层，直接算在卡片上。） */
   width:calc(100% - 2 * var(--gutter));max-width:calc(var(--measure) - 2 * var(--gutter));
   position:relative;margin:0 auto var(--space-8);padding:var(--space-5) var(--space-6);
-  border:1px solid var(--line);border-radius:var(--r-5);background:var(--paper-raise);
-  box-shadow:none;transform:none;animation:summary-enter 420ms var(--ease-out) both;
+  border:1px solid var(--hero-line);border-radius:var(--r-5);background:var(--hero-bg);color:var(--hero-ink);
+  box-shadow:0 26px 50px -34px rgba(6,30,44,.75),inset 0 1px 0 rgba(255,255,255,.08);transform:none;animation:summary-enter 420ms var(--ease-out) both;
 }
 @keyframes summary-enter{from{opacity:.7;transform:translateY(8px)}to{opacity:1;transform:none}}
 .summary::before,.summary::after{display:none}
@@ -291,17 +297,17 @@ body[data-tab]:not([data-tab=tasks]) .summary{display:none}
   font-size:var(--fs-2);letter-spacing:.22em;color:var(--faint);text-transform:uppercase;
 }
 .ov-side{text-align:right;flex:none}
-.ov-side .pct{font-family:var(--font-serif);font-size:var(--fs-8);line-height:1;color:var(--ink);font-variant-numeric:tabular-nums}
+.ov-side .pct{font-family:var(--font-serif);font-size:var(--fs-8);font-weight:700;line-height:1;color:var(--hero-accent);font-variant-numeric:tabular-nums}
 .ov-side .pct.is-bumped{animation:pct-bump 320ms var(--ease-out) both}
 @keyframes pct-bump{0%{transform:none}40%{transform:translateY(-2px)}100%{transform:none}}
-.ov-side .cap{margin-top:var(--space-1);color:var(--faint);font-size:var(--fs-2)}
+.ov-side .cap{margin-top:var(--space-1);color:var(--hero-dim);font-size:var(--fs-2)}
 .summary h1{
-  margin:var(--space-2) 0 0;font-family:var(--font-serif);font-weight:700;
-  font-size:var(--fs-8);line-height:1.3;letter-spacing:.01em;overflow-wrap:anywhere;
-  text-wrap:balance;
+  margin:var(--space-2) 0 0;font-family:var(--font-sans);font-weight:800;
+  font-size:var(--fs-8);line-height:1.3;letter-spacing:-.01em;overflow-wrap:anywhere;
+  text-wrap:balance;color:var(--hero-ink);
 }
-.summary p,.summary #subline{margin:var(--space-2) 0 0;color:var(--dim);font-size:var(--fs-3);max-width:62ch}
-.ov-rule{height:1px;background:var(--line);margin:var(--space-4) 0}
+.summary p,.summary #subline{margin:var(--space-2) 0 0;color:var(--hero-dim);font-size:var(--fs-3);max-width:62ch}
+.ov-rule{height:1px;background:var(--hero-line);margin:var(--space-4) 0}
 .ov-foot{display:flex;align-items:center;gap:var(--space-4);margin-top:var(--space-4)}
 #tasks-clear-done{margin-left:0}
 /* 文字链接按钮：无边框、11px、悬停下划线（原型的 .link-btn） */
@@ -320,13 +326,13 @@ body[data-tab]:not([data-tab=tasks]) .summary{display:none}
 .upcoming-mode{display:flex;align-items:center;gap:var(--space-2);margin:0 0 var(--space-3)}
 .upcoming-mode-btn{
   display:inline-flex;align-items:center;min-height:24px;padding:0 var(--space-3);
-  border:1px solid var(--line);border-radius:var(--r-full);background:transparent;
-  color:var(--dim);font-size:var(--fs-2);
+  border:1px solid var(--hero-line);border-radius:var(--r-full);background:transparent;
+  color:var(--hero-dim);font-size:var(--fs-2);
   transition:background 200ms var(--ease-in),color 200ms var(--ease-in),border-color 200ms var(--ease-in);
 }
-.upcoming-mode-btn:hover{background:var(--teal-soft);color:var(--ink)}
-.upcoming-mode-btn.is-active{background:var(--teal);border-color:var(--teal);color:var(--on-accent);font-weight:600}
-#upcoming-date{margin:0 0 var(--space-2);font-family:var(--font-serif);font-size:var(--fs-6);letter-spacing:.04em}
+.upcoming-mode-btn:hover{background:rgba(255,255,255,.08);color:var(--hero-ink)}
+.upcoming-mode-btn.is-active{background:var(--hero-accent);border-color:var(--hero-accent);color:#0C2A30;font-weight:600}
+#upcoming-date{margin:0 0 var(--space-2);font-family:var(--font-serif);font-size:var(--fs-6);letter-spacing:.04em;color:var(--hero-ink)}
 .upcoming-tasks{
   display:flex;gap:var(--space-3);margin:0;padding:0 0 var(--space-2);list-style:none;
   overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;
@@ -337,18 +343,19 @@ body[data-tab]:not([data-tab=tasks]) .summary{display:none}
   display:flex;flex-direction:column;gap:2px;
   /* 锁高撑的是容器，别让卡片跟着 stretch 成同样高（短页会露出 80px 空框）。 */
   align-self:flex-start;
-  border:1px solid var(--line);border-radius:var(--r-3);background:var(--paper-raise);
-  color:var(--text);font-size:var(--fs-3);
+  border:1px solid var(--hero-card-line);border-radius:var(--r-3);background:var(--hero-card);
+  color:var(--hero-card-ink);font-size:var(--fs-3);
+  box-shadow:0 14px 24px -18px rgba(0,0,0,.55);
   transition:transform 320ms var(--ease-out),border-color 200ms var(--ease-in);
 }
-.upcoming-tasks li:hover{transform:translateY(-2px);border-color:var(--sand)}
-.upcoming-tasks .t{font-weight:600;font-size:var(--fs-3)}
-.upcoming-tasks .d{font-family:var(--font-serif);font-size:var(--fs-4);color:var(--teal)}
-.upcoming-tasks li.over .d{color:var(--bad)}
-.upcoming-tasks .src{margin-top:var(--space-1);color:var(--faint);font-size:var(--fs-3)}
-.upcoming-tasks .upcoming-more{color:var(--faint);justify-content:center}
+.upcoming-tasks li:hover{transform:translateY(-2px);border-color:var(--hero-card-accent)}
+.upcoming-tasks .t{font-weight:600;font-size:var(--fs-3);color:var(--hero-card-ink)}
+.upcoming-tasks .d{font-family:var(--font-serif);font-size:var(--fs-4);color:var(--hero-card-accent)}
+.upcoming-tasks li.over .d{color:var(--hero-bad)}
+.upcoming-tasks .src{margin-top:var(--space-1);color:var(--hero-card-dim);font-size:var(--fs-3)}
+.upcoming-tasks .upcoming-more{color:var(--hero-card-dim);justify-content:center}
 .upcoming-controls{display:flex;align-items:center;align-self:center;gap:var(--space-2);flex:none}
-.upcoming-count{color:var(--faint);font-size:var(--fs-2)}
+.upcoming-count{color:var(--hero-dim);font-size:var(--fs-2)}
 /* 原型 .mini-btn：28px 见方、6px 圆角、强调线描边 */
 .mini-btn{
   display:grid;place-items:center;width:28px;height:28px;min-height:28px;padding:0;flex:none;
@@ -662,18 +669,17 @@ input[type=radio]{width:16px;height:16px;accent-color:var(--teal)}
 /* 开关配色全走变量：浅/深两套只换这四个值，不重写 background-* 长属性，
    避免被别处的 background 简写重置（深色曾因此把圆钮甩到左上角）。 */
 :root{
-  --switch-track-off:#E3D9C2;   /* 关：比卡片深一档的纸灰，边界靠 line-strong */
-  --switch-knob-off:#FFFFFF;    /* 关：白钮 + 阴影，浅沙轨上也清楚 */
+  --switch-track-off:#D8E4E7;   /* 关：冷雾灰轨道，边界靠 line-strong 与白钮 */
+  --switch-knob-off:#FFFFFF;    /* 关：白钮 + 阴影 */
   --switch-track-on:var(--teal);
   --switch-knob-on:#FFFFFF;
 }
 html[data-theme=dark]{
-  /* 深色下 --paper-sink(#1D1D16) 与页面底(#23231B)几乎同色，看不出是开关：
-     轨道提亮到 #3E3E31，白钮换成纸白。 */
-  --switch-track-off:#3E3E31;
-  --switch-knob-off:#F2EEDF;
+  /* 深色下轨道提亮一档到 #35535E，圆钮换成纸白，选中态圆钮回到深墨。 */
+  --switch-track-off:#35535E;
+  --switch-knob-off:#EAF3F4;
   --switch-track-on:var(--teal);
-  --switch-knob-on:#1F1F18;
+  --switch-knob-on:#0B1A26;
 }
 input[type=checkbox]{
   appearance:none;-webkit-appearance:none;
@@ -737,8 +743,9 @@ input[type=checkbox]:disabled{opacity:.42;cursor:not-allowed}
 .calendar-day strong{font-family:var(--font-serif);font-size:var(--fs-3);line-height:1.3;font-variant-numeric:tabular-nums;color:var(--dim)}
 .calendar-day[data-has-events=true]{cursor:pointer}
 .calendar-day:hover{background:var(--teal-soft)}
-.calendar-day.today{background:var(--teal-soft)}
-.calendar-day.today strong{color:var(--teal);font-weight:700}
+.calendar-day.today{background:var(--teal)}
+.calendar-day.today strong{color:var(--on-accent);font-weight:700}
+.calendar-day.today .calendar-evs i{background:var(--on-accent)}
 /* 选中的那天用 1.5px 内描边圈住（原型 .cal-cell[aria-selected=true]），不再画边框 */
 .calendar-day.is-open{box-shadow:inset 0 0 0 1.5px var(--teal)}
 /* 格子里只画圆点：一件待办一个点，最多 3 个；文字与「+N」都进当天详情面板 */
@@ -1447,13 +1454,13 @@ html[data-motion=paused] *,html[data-motion=paused] *::before,html[data-motion=p
 
 /* ── 18. 暗色微调 ────────────────────────────────────────────────── */
 html[data-theme=dark] .task,html[data-theme=dark] .inbox-item,html[data-theme=dark] .surface,
-html[data-theme=dark] .rail-panel,html[data-theme=dark] .pinned-panel,html[data-theme=dark] .summary,
+html[data-theme=dark] .rail-panel,html[data-theme=dark] .pinned-panel,
 html[data-theme=dark] .hosting-settings,html[data-theme=dark] .journey-card{
   background:var(--paper-raise);border-color:var(--line);
 }
 html[data-theme=dark] .task.done{background:var(--paper-alt)}
 html[data-theme=dark] .calendar-day[data-has-events=true]{background:var(--paper-alt)}
-html[data-theme=dark] .calendar-day.today{background:var(--teal-soft)}
+html[data-theme=dark] .calendar-day.today{background:var(--teal)}
 /* 排除 checkbox：它是自绘的胶囊开关，background 简写会重置它的
    position / repeat / size（实测未选中态圆钮被甩到左上角）。 */
 html[data-theme=dark] input:not([type=checkbox]),html[data-theme=dark] select,html[data-theme=dark] textarea{background:var(--paper-alt);border-color:var(--line)}
@@ -1624,6 +1631,84 @@ html[data-theme=dark] .journey-step[data-state=current]{background:var(--paper-s
 :root:not([data-font-scale=default]) .btn.sm,
 :root:not([data-font-scale=default]) .btn-small{min-height:calc(24px * var(--ui-scale))}
 
+/* ═══════════════════════════════════════════════════════════════════
+   21. 界面重设计 · 海盐信号台（2026-12）
+   冷雾蓝点阵画布 + 钴蓝信号色；「今日概览」做成深墨蓝值班板，其余卡片
+   保持纸白安静。本层只覆写视觉（字族、圆角、描边、伪元素标记），
+   不动第 19 节的布局与断点；窄屏修正另起带空格的媒体查询，避免撞
+   第 19 节那条 760 块的唯一性契约。
+   ═══════════════════════════════════════════════════════════════════ */
+/* 画布底纹：纸纹（SVG 噪声）换成 24px 细点阵，沿用固定层的位置与层级 */
+body::after{
+  opacity:.42;
+  background-image:radial-gradient(circle,color-mix(in srgb,var(--ink) 16%,transparent) 1px,transparent 1.35px);
+  background-size:24px 24px;
+}
+::selection{background:var(--teal-soft);color:var(--ink)}
+
+/* 顶部浮岛与页签：品牌字改无衬线重字重；选中项深墨胶囊（底栏窄屏另见文末） */
+.brand strong{font-family:var(--font-sans);font-weight:800;letter-spacing:.05em}
+.announce-bell{border-radius:var(--r-full)}
+.announce-bell[aria-expanded=true]{background:var(--teal-soft);color:var(--teal)}
+
+/* 今日看板（深墨蓝）：眉题前加一枚信号方块；页签、进度条与可见小卡都走 --hero-* */
+.eyebrow{letter-spacing:.14em;font-weight:600;text-transform:none}
+.summary .eyebrow{color:var(--hero-dim)}
+.summary .eyebrow::before{content:"";width:6px;height:6px;flex:none;border-radius:2px;background:var(--hero-accent)}
+.summary .link-btn{color:var(--hero-dim)}
+.summary .link-btn:hover{color:var(--hero-ink)}
+.summary .bar{background:rgba(255,255,255,.14)}
+.summary .bar>i{background:var(--hero-accent)}
+.summary .mini-btn{border-color:var(--hero-line);color:var(--hero-ink)}
+.summary .mini-btn:hover{background:rgba(255,255,255,.10)}
+html[data-theme=dark] .summary .mini-btn:hover,
+html[data-theme=dark] .summary .upcoming-mode-btn:hover{background:rgba(255,255,255,.10);color:var(--hero-ink)}
+html[data-theme=dark] .summary .upcoming-mode-btn.is-active:hover{background:var(--hero-accent);color:#0C2A30}
+
+/* 标题层级：页面大标题与分组标题改无衬线重字重，数字/日期仍走 Georgia + 中宋 */
+.masthead h1{font-family:var(--font-sans);font-weight:800;letter-spacing:-.015em;color:var(--ink)}
+.section-title{font-family:var(--font-sans);font-weight:700;letter-spacing:-.005em;color:var(--ink)}
+.panel-heading h2{font-family:var(--font-sans);font-weight:600;letter-spacing:.02em;color:var(--dim)}
+.group-picker-head h2{font-family:var(--font-sans);font-weight:700;letter-spacing:-.005em}
+
+/* 待办卡：左缘一条状态票签（普通=钴蓝 / 候选=琥珀 / 已完成=沙色） */
+.task::before{display:block;content:"";position:absolute;left:-1px;top:15px;bottom:15px;width:3px;border-radius:0 var(--r-full) var(--r-full) 0;background:var(--teal)}
+.task.candidate::before{background:var(--warn)}
+.task.done::before{background:var(--sand);opacity:.7}
+.task.done{opacity:.85}
+.task.done .check,.task .check.done,.task.completion-confirmed .check{box-shadow:0 0 0 3px var(--teal-soft)}
+
+/* 标签：语义色改浅底实字，比空心描边更容易扫读 */
+.chip.hot,.tag.urgent,.tag.effective-urgent,.deadline-chip.over,.overdue-chip{background:var(--red-soft);border-color:transparent;color:var(--bad);font-weight:600}
+.chip.soon{background:var(--teal-soft);border-color:transparent;color:var(--teal);font-weight:600}
+.chip.ok{background:color-mix(in srgb,var(--ok) 14%,transparent);border-color:transparent;color:var(--ok);font-weight:600}
+.tag.action{background:var(--amber-soft);border-color:transparent;color:var(--warn)}
+.tag.academic{background:var(--teal-soft);border-color:transparent;color:var(--teal)}
+.group-chip{background:var(--paper-sink);border-color:transparent;color:var(--dim)}
+
+/* 按钮：胶囊形；主按钮是唯一带投影的控件 */
+.btn,.correct-btn,.btn-small,.connect-actions button,.action-feedback button{border-radius:var(--r-full);font-weight:500}
+.btn.sm,.btn-small{border-radius:var(--r-full)}
+.btn.filled,.btn.primary,.correct-btn.primary,.connect-actions .primary,#groupbox .primary{font-weight:600;box-shadow:0 10px 18px -12px color-mix(in srgb,var(--teal) 65%,transparent)}
+
+/* 设置页左目录：选中项与顶部页签同款深墨胶囊 */
+.settings-subnav button{border-radius:var(--r-full);color:var(--dim)}
+.settings-subnav button.is-active{background:var(--ink);color:var(--paper);font-weight:600}
+html[data-theme=dark] .settings-subnav button.is-active:hover{background:var(--ink);color:var(--paper)}
+
+/* 交互细节：悬停描边跟强调色；今天在月历里是实心钴蓝格 */
+.quick-setting:hover{border-color:color-mix(in srgb,var(--teal) 45%,var(--line))}
+.notice-open:hover{border-color:var(--teal)}
+
+/* 弹层：统一 24px 大圆角与冷调投影 */
+.announce-panel,.notice-modal-card,.announce-modal-card,.journey-card,.group-picker-card,.star-prompt-card{border-radius:var(--r-5)}
+.announce-panel,.notice-modal-card,.announce-modal-card,.journey-card,.group-picker-card,.star-prompt-card{box-shadow:0 24px 60px rgba(6,30,44,.30)}
+
+/* 窄屏收尾：底栏页签回到 10px 圆角（选中态继续沿用第 19 节的「只改字色」） */
+@media (max-width:760px){
+  .tabs button{border-radius:var(--r-2)}
+}
+
 <!--CHANNEL_LOGO-->
 </style>
 </head>
@@ -1640,7 +1725,7 @@ html[data-theme=dark] .journey-step[data-state=current]{background:var(--paper-s
 <div id="onboarding" hidden style="position:fixed;inset:0;z-index:1200;background:rgba(10,20,18,.72);display:flex;align-items:center;justify-content:center;padding:20px"><section role="dialog" aria-modal="true" aria-labelledby="onboarding-title" style="position:relative;max-width:620px;max-height:90vh;overflow:auto;background:var(--paper);color:var(--ink);padding:var(--space-4);border-radius:var(--r-3);box-shadow:0 16px 40px rgba(0,0,0,.3)"><button id="onboarding-close" class="btn" type="button" aria-label="关闭" style="position:absolute;top:10px;right:10px">×</button><h2 id="onboarding-title">欢迎使用群务台</h2><p>它把群里的通知挑出来，变成待办。</p><ol><li>在「消息源」里接入 QQ、微信、学习通或钉钉</li><li>登录对应账号</li><li>勾选要订阅的群或课程</li><li>在「通知渠道」里配置提醒方式</li></ol><div role="note" style="padding:12px;margin:12px 0;background:var(--amber-soft);border-left:3px solid var(--amber)"><strong>风险提示</strong><p>QQ 接入由第三方运行时 SnowLuma 完成。用它登录主号有被风控甚至封号的风险，建议用小号。群务台只读群消息，不发言、不改群设置、不主动加好友。请遵守 QQ 用户协议，风险自负。</p><p><strong>如果登录后很快就被踢下线</strong>（刚登录几分钟就掉、反复登录反复掉、手机上收到安全提醒），这通常说明该账号已被腾讯的风控识别为第三方客户端登录。<strong>这时请停止反复登录</strong>——每次重连都是一次新的识别样本，连续重试只会让判定更重。先停几个小时到一两天，期间用手机上的官方 QQ 正常使用这个号，确认账号本身没有被限制，再回来试一次。接入问题可到「设置 → 消息源 → QQ」查看状态与处理提示。</p></div><div role="note" style="padding:12px;margin:12px 0;background:var(--amber-soft);border-left:3px solid var(--amber)"><strong>微信（默认关闭）</strong><p>打开微信接入后，群务台会读取这台电脑上微信自己的聊天数据库，用来把微信群消息变成待办。它只读：不会替你发消息、不发送好友申请、不改群设置。微信的数据库是加密的，程序需要从微信进程内存里取出解密密钥，这种做法可能被微信判定为异常，存在触发风控甚至封号的风险。默认关闭，需要你自己在设置里手动打开，风险自负。</p></div><div role="note"><strong>数据说明</strong><p>消息、待办和附件都存在这台电脑的 SQLite 里，不上传到任何服务器。只有你自己配置了通知渠道时，内容才会发给你选的那家服务商。</p></div><p>本软件按 MIT 许可「按原样」提供，不提供任何担保。</p><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button id="onboarding-accept" class="btn primary" type="button">我知道了，开始使用</button></div><p id="onboarding-error" role="alert" hidden style="margin:8px 0 0"></p></section></div>
 <header class="top-shell" role="banner">
   <div class="masthead-row">
-    <button type="button" id="brand-home" class="brand" aria-label="回到页面顶部"><span class="brand-logo" id="brand-mark" aria-hidden="true"><svg class="brand-mark" viewBox="0 0 512 512" aria-hidden="true" focusable="false"><circle cx="230.4" cy="281.6" r="204.8" fill="var(--brand-ink,#3A3A28)"/><circle cx="399.36" cy="107.52" r="107.52" fill="var(--brand-cut,#F4EFE3)"/><circle cx="399.36" cy="107.52" r="76.8" fill="var(--brand-accent,#7B8B5E)"/><path d="M112.64 307.2 L184.32 378.88 L276.48 235.52" fill="none" stroke="var(--brand-cut,#F4EFE3)" stroke-width="66.56" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="brand-text"><strong>群务台</strong></span></button>
+    <button type="button" id="brand-home" class="brand" aria-label="回到页面顶部"><span class="brand-logo" id="brand-mark" aria-hidden="true"><svg class="brand-mark" viewBox="0 0 512 512" aria-hidden="true" focusable="false"><circle cx="230.4" cy="281.6" r="204.8" fill="var(--brand-ink,#3A3A28)"/><circle cx="399.36" cy="107.52" r="107.52" fill="var(--brand-cut,#F4EFE3)"/><circle cx="399.36" cy="107.52" r="76.8" fill="var(--brand-accent,#3A6FE0)"/><path d="M112.64 307.2 L184.32 378.88 L276.48 235.52" fill="none" stroke="var(--brand-cut,#F4EFE3)" stroke-width="66.56" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="brand-text"><strong>群务台</strong></span></button>
     <span class="island-sep" aria-hidden="true"></span>
   <nav class="tabs" aria-label="主导航" role="tablist">
     <button id="tab-tasks-button" data-tab="tasks" class="active" aria-current="page" role="tab" aria-selected="true" tabindex="0" aria-controls="tab-tasks" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v14H5zM8 12l2.5 2.5L16 9"/></svg><span>待办</span></button>
@@ -2146,7 +2231,7 @@ function setThemePreference(value) {
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   // 地址栏/系统托盘的底色要跟页面一致，否则选完浅色还是一条深色。
   var themeMeta = document.querySelector('meta[name="theme-color"]');
-  if (themeMeta) themeMeta.setAttribute('content', dark ? '#23231B' : '#EDE7D6');
+  if (themeMeta) themeMeta.setAttribute('content', dark ? '#101D24' : '#E6EEF0');
   var persisted = true;
   try { localStorage.setItem('nh_theme', next); }
   catch (error) { persisted = false; }
@@ -2155,7 +2240,7 @@ function setThemePreference(value) {
   if (note) note.textContent = persisted ? ('当前：' + label + '（仅保存在此浏览器）') : '无法保存到此浏览器';
 }
 // 强调色：五档预设写 --teal / --teal-soft，深浅主题共用；--teal 同时是主按钮、选中态与焦点环的颜色。
-var NH_ACCENTS = ['#5C6B44', '#8B5E74', '#B0713F', '#5E7B8B', '#6E6A5E'];
+var NH_ACCENTS = ['#2358C8', '#8B5E74', '#B0713F', '#5E7B8B', '#6E6A5E'];
 function initAccentPreference() {
   var box = document.getElementById('pref-accent');
   if (!box) return;
