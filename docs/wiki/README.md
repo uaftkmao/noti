@@ -2,7 +2,7 @@
 
 群务台（notice-hub）把订阅群里的通知整理为本地待办与日历事件。QQ 通过 SnowLuma 引擎接入，也支持 Windows 上的钉钉、微信和学习通来源。消息、任务和附件默认留在运行服务的电脑上。
 
-> 当前维护仓库是私有的 `uaftkmao/notice-hub`，维护基线为 `1.3.1`。Windows 安装包发布在本仓库的 [Releases](https://github.com/uaftkmao/notice-hub/releases)，下载需要有仓库访问权限；安卓 APK 暂未发布。旧维护者的发布链接只保留为历史记录。
+> 当前维护仓库是私有的 `uaftkmao/notice-hub`，维护基线为 `1.4.0`。Windows 安装包发布在本仓库的 [Releases](https://github.com/uaftkmao/notice-hub/releases)，下载需要有仓库访问权限；安卓 APK 暂未发布。旧维护者的发布链接只保留为历史记录。
 
 ## 从这里开始
 

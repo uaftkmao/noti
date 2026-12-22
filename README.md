@@ -13,7 +13,7 @@ QQ 群、钉钉、微信群和学习通里的作业、考试、报名与截止�
 
 [安装与升级](docs/wiki/install.md) · [版本记录](https://github.com/uaftkmao/notice-hub/releases) · [日常使用](docs/wiki/use.md) · [HTTP API](docs/wiki/reference/api.md) · [安卓 App](docs/wiki/guides/android-app.md) · [SnowLuma 引擎接入](docs/wiki/guides/snowluma-setup.md) · [代码结构](docs/ARCHITECTURE.md) · [企业微信机器人](docs/wecom-bot.md)
 
-> 当前版本 `1.3.1`。Windows 安装包在 [Releases](https://github.com/uaftkmao/notice-hub/releases) 下载；仓库是私有仓库，需要有访问权限。升级时覆盖安装目录即可，`data` 与 `.env` 会保留。
+> 当前版本 `1.4.0`。Windows 安装包在 [Releases](https://github.com/uaftkmao/notice-hub/releases) 下载；仓库是私有仓库，需要有访问权限。升级时覆盖安装目录即可，`data` 与 `.env` 会保留。
 
 </div>
 
@@ -58,7 +58,7 @@ Linux 以用户级 systemd 服务运行，QQ 引擎需自行部署，没有 Wind
 ### Windows 安装包
 
 1. 打开本仓库的 [Releases](https://github.com/uaftkmao/notice-hub/releases) 页面。
-2. 找到最新版本，例如 `v1.3.1`。
+2. 找到最新版本，例如 `v1.4.0`。
 3. 下载 `QQ-Notice-Hub.zip`。
 4. 退出群务台，把压缩包内容解压覆盖到安装目录，再启动 `QQ-Notice-Hub.exe`。
 
@@ -125,6 +125,6 @@ MIT License。历史作者归属以 [LICENSE](LICENSE) 为准；仓库身份迁�
 
 notice-hub turns selected group notifications into local tasks and calendar events. It supports QQ via SnowLuma (OneBot v11), DingTalk, WeChat and Chaoxing, while keeping its SQLite data on the host by default.
 
-The current version is `1.3.1`. Windows packages are published on the repository's Releases page. This repository is private, so downloads require access. Upgrading by extracting the new package over the install directory keeps `data` and `.env`. Historical release URLs from previous maintainers are provenance only, not current download sources.
+The current version is `1.4.0`. Windows packages are published on the repository's Releases page. This repository is private, so downloads require access. Upgrading by extracting the new package over the install directory keeps `data` and `.env`. Historical release URLs from previous maintainers are provenance only, not current download sources.
 
 See [installation](docs/wiki/install.md), [daily use](docs/wiki/use.md), [API reference](docs/wiki/reference/api.md), and [architecture](docs/wiki/architecture.md).
