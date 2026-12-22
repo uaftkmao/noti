@@ -216,6 +216,85 @@ class ChatEngineTests(unittest.TestCase):
         self.assertIn("人设已更新", reply or "")
         self.assertEqual(self.store.get_persona("u1")["system_prompt"], "你是一个严肃的助手")
 
+    def _seed_structured_notices(self):
+        payload = [
+            {
+                "event_id": "EV_must", "event_class": "A", "bucket": "must", "bucket_label": "必看",
+                "title": "提交材料", "summary": "辅导员发了：请全体同学提交材料",
+                "content": "请全体同学于11月20日18:00前提交材料。", "notice_action": "提交材料",
+                "action": "提交材料", "audience": "全体同学",
+                "deadline_iso": "2026-11-20T18:00+08:00", "group": "学院通知群", "sender": "辅导员",
+                "msg_id": "m1", "event": {"event_id": "EV_must", "deadline": "2026-11-20T18:00+08:00", "status": "active"},
+            },
+            {
+                "event_id": "EV_opt", "event_class": "C", "bucket": "optional", "bucket_label": "可选参加",
+                "title": "志愿者招募", "summary": "招募志愿者", "content": "欢迎报名参加志愿者",
+                "notice_action": "报名", "action": "", "audience": "全体同学",
+                "group": "学院通知群", "sender": "辅导员", "msg_id": "m2",
+                "event": {"event_id": "EV_opt", "status": "active"},
+            },
+        ]
+        Store(self.db).insert_digest(
+            kind="window", window_start="2026-11-15T10:00:00", window_end="2026-11-15T10:00:00",
+            body="【通知汇总】2026-11-15 10:00\n1. 提交材料", payload=payload,
+            message_count=2, llm_used=False,
+        )
+
+    def test_notice_commands_and_tools_use_structured_digest(self):
+        self._seed_structured_notices()
+        reply = self.engine.handle(self.event("/notices"))
+        self.assertIn("必看", reply or "")
+        self.assertIn("提交材料", reply or "")
+        self.assertIn("可选参加", reply or "")
+        self.assertIn("志愿者招募", reply or "")
+        must = self.engine.handle(self.event("/must"))
+        self.assertIn("提交材料", must or "")
+        self.assertNotIn("志愿者招募", must or "")
+        events = self.engine._tool(self.event("x"), "get_notices", {"bucket": "must", "limit": 5})
+        self.assertEqual([event["event_id"] for event in events], ["EV_must"])
+        hits = self.engine._tool(self.event("x"), "search_notices", {"query": "志愿者"})
+        self.assertTrue(hits)
+        self.assertEqual(hits[0]["event_id"], "EV_opt")
+        self.engine.handle(self.event("你好"))
+        system_prompt = self.llm.calls[-1][0]["content"]
+        self.assertIn("最近必看通知", system_prompt)
+        self.assertIn("提交材料", system_prompt)
+
+    def test_notice_commands_fall_back_to_classified_inbox_before_first_digest(self):
+        store = Store(self.db)
+        store.insert_message(
+            msg_id="inbox-1", group_id="g1", group_name="学院通知群",
+            sender_name="辅导员", content="请全体同学于11月20日18:00前提交材料。",
+            received_at="2026-11-15T10:00:00+08:00",
+        )
+        store.save_mark(
+            "inbox-1", "notice", reason="必须处理", method="rules-v3", extra={
+                "bucket": "must", "event_class": "A", "category": "urgent",
+                "action": "提交材料", "summary": "请全体同学提交材料",
+                "audience": "全体同学", "deadline": "2026-11-20T18:00:00+08:00",
+                "details": ["截止：2026-11-20 18:00"], "confidence": 0.9,
+                "event_id": "EV_inbox",
+            },
+        )
+        reply = self.engine.handle(self.event("/must"))
+        self.assertIn("提交材料", reply or "")
+        events = self.engine._tool(self.event("x"), "get_notices", {"bucket": "must"})
+        self.assertEqual(events[0]["event_id"], "EV_inbox")
+        self.assertEqual(events[0]["deadline"], "2026-11-20T18:00:00+08:00")
+
+    def test_sync_notices_indexes_structured_events_instead_of_raw_messages(self):
+        self._seed_structured_notices()
+        Store(self.db).insert_message(
+            msg_id="raw-chat", group_id="g1", group_name="学院通知群",
+            content="这是一条很长很长的闲聊消息不应该被索引进知识库",
+        )
+        added = self.kb.sync_notices("u1")
+        self.assertGreaterEqual(added, 2)
+        hits = self.kb.search("u1", "提交材料")
+        self.assertTrue(hits)
+        self.assertTrue(any("分类：必看" in hit["content"] for hit in hits), hits)
+        self.assertFalse(any("很长很长的闲聊" in hit["content"] for hit in hits), hits)
+
 
 class WeComServiceCallbackTests(unittest.TestCase):
     def setUp(self):

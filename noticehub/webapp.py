@@ -3382,6 +3382,9 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
         kind = (query.get("kind") or [""])[0].strip()
         if kind and kind not in {"text", "image", "link", "file"}:
             self._json(400, {"ok": False, "error": "内容类别无效"}); return
+        bucket = (query.get("bucket") or [""])[0].strip()
+        if bucket and bucket not in {"must", "optional", "info", "filtered"}:
+            self._json(400, {"ok": False, "error": "分类筛选无效"}); return
         include_noise_text = (query.get("include_noise") or ["0"])[0].strip()
         if include_noise_text not in {"", "0", "1"}:
             self._json(400, {"ok": False, "error": "include_noise 只接受 0 或 1"}); return
@@ -3406,11 +3409,12 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
                 "promoted": promoted,
                 "kind": kind or None,
                 "include_noise": include_noise,
+                "bucket": bucket or None,
             }
             items = self.store.inbox_items(**filters, limit=limit, offset=offset)
             for item in items:
                 item["has_image"] = self._inbox_has_image(str(item.get("msg_id") or ""))
-            if not kind and not group_id and not q and not include_noise and not verdict:
+            if not kind and not bucket and not group_id and not q and not include_noise and not verdict:
                 # 默认视图（点开收件箱就是它）走计数，别为了一个总数把整表分批翻一遍。
                 # 这里只能用 visible：notice+suspect+noise 是全量判定数（含被藏起来的
                 # 纯占位符噪声，还可能含没有消息的孤儿 mark），跟上面 items 的口径对不上。
@@ -3433,6 +3437,7 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
                 "counts": counts,
                 "total": total,
                 "kind": kind or "all",
+                "bucket": bucket or "all",
                 "include_noise": include_noise,
             })
         except Exception as error:  # noqa: BLE001

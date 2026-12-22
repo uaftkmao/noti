@@ -282,4 +282,84 @@ class InboxTests(unittest.TestCase):
             self.assertEqual(r["llm_error"],"")
         finally: td.cleanup()
 
+class InboxRulesV3Tests(unittest.TestCase):
+    def setUp(self):
+        self.td = tempfile.TemporaryDirectory()
+        self.store = Store(Path(self.td.name) / "data.db")
+        self.settings = SimpleNamespace(
+            dashscope_endpoint="", dashscope_model="", data_dir=Path(self.td.name),
+            is_quiet_group=lambda group_id: False, is_quiet_group_name=lambda name: False,
+        )
+        self.store.insert_message(
+            msg_id="task-1", group_id="g1", group_name="工商242通知群（新）",
+            sender_name="辅导员", content="请全体同学于11月20日18:00前提交材料。",
+            received_at="2026-11-15T10:00:00", ts="2026-11-15T10:00:00",
+        )
+        self.store.insert_message(
+            msg_id="info-1", group_id="g1", group_name="工商242通知群（新）",
+            sender_name="辅导员", content="【公示】本学期卫生检查结果已上传，可查阅。",
+            received_at="2026-11-15T10:01:00", ts="2026-11-15T10:01:00",
+        )
+        self.store.insert_message(
+            msg_id="chat-1", group_id="g1", group_name="工商242通知群（新）",
+            sender_name="同学", content="哈哈哈哈",
+            received_at="2026-11-15T10:02:00", ts="2026-11-15T10:02:00",
+        )
+
+    def tearDown(self):
+        self.td.cleanup()
+
+    def test_rules_v3_saves_bucket_fields_and_bucket_filter(self):
+        result = classify_messages(self.settings, self.store, use_llm=False)
+        self.assertTrue(result["ok"])
+        rows = {row["msg_id"]: row for row in self.store.inbox_items(limit=20, include_noise=True)}
+        task = rows["task-1"]
+        self.assertEqual(task["event_class"], "A")
+        self.assertEqual(task["bucket"], "must")
+        self.assertEqual(task["verdict"], "notice")
+        self.assertIn("提交材料", task["action"])
+        self.assertTrue(task["deadline"].startswith("2026-11-20T18:00"))
+        self.assertIn("辅导员", task["summary"])
+        self.assertIsInstance(task["details"], list)
+        info = rows["info-1"]
+        self.assertEqual(info["event_class"], "D")
+        self.assertEqual(info["bucket"], "info")
+        self.assertEqual(rows["chat-1"]["verdict"], "noise")
+        counts = self.store.inbox_counts(include_noise=True)
+        self.assertGreaterEqual(counts["must"], 1)
+        self.assertGreaterEqual(counts["info"], 1)
+        filtered = self.store.inbox_items(bucket="must", limit=20, include_noise=True)
+        self.assertEqual([row["msg_id"] for row in filtered], ["task-1"])
+
+    def test_save_mark_extra_survives_promote_and_task_gets_extracted_fields(self):
+        classify_messages(self.settings, self.store, use_llm=False)
+        result = promote(self.settings, self.store, "task-1")
+        self.assertTrue(result["ok"], result)
+        row = next(row for row in self.store.inbox_items(limit=20, include_noise=True) if row["msg_id"] == "task-1")
+        self.assertEqual(row["task_id"], result["task_id"])
+        self.assertEqual(row["bucket"], "must", "转待办不能把已有的分类字段清空")
+        task = next(task for task in self.store.list_tasks() if task["id"] == result["task_id"])
+        self.assertIn("提交材料", task["action"])
+        self.assertTrue(str(task["deadline"]).startswith("2026-11-20T18:00"))
+        self.assertEqual(task["category"], "urgent")
+
+    def test_llm_cannot_demote_structured_notice_to_noise(self):
+        def fake(_prompt):
+            return json.dumps([
+                {"msg_id": "task-1", "verdict": "noise", "reason": "模型说不是"},
+                {"msg_id": "info-1", "verdict": "noise", "reason": "模型说不是"},
+                {"msg_id": "chat-1", "verdict": "noise", "reason": "模型说是闲聊"},
+            ])
+        classify_messages(self.settings, self.store, client=fake)
+        rows = {row["msg_id"]: row for row in self.store.inbox_items(limit=20, include_noise=True)}
+        self.assertEqual(rows["task-1"]["verdict"], "notice")
+        self.assertEqual(rows["task-1"]["bucket"], "must")
+        self.assertEqual(rows["info-1"]["verdict"], "notice")
+        self.assertEqual(rows["info-1"]["bucket"], "info")
+
+    def test_store_rejects_unknown_bucket(self):
+        with self.assertRaises(ValueError):
+            self.store.inbox_items(bucket="urgent")
+
+
 if __name__ == "__main__": unittest.main()

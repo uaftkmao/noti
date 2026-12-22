@@ -312,5 +312,45 @@ class ClassifyCancelBoundaryTests(_ServerCase):
             self.assertEqual(body, {"ok": True, "cancelled": False})
 
 
+class InboxBucketRouteTests(_ServerCase):
+    def setUp(self) -> None:
+        super().setUp()
+        for msg_id, bucket, event_class in (("m-must", "must", "A"), ("m-info", "info", "D")):
+            self.store.insert_message(msg_id=msg_id, group_id="g1", content="正文 " + msg_id, group_name="学院通知群")
+            self.store.save_mark(
+                msg_id, "notice", "规则判定", "heuristic",
+                extra={
+                    "bucket": bucket, "event_class": event_class, "category": "material",
+                    "action": "提交材料", "summary": "摘要 " + msg_id,
+                    "audience": "全体同学", "deadline": "2026-11-20T18:00:00",
+                    "details": ["如果你是班长：提醒"], "confidence": 0.8, "event_id": "EV_" + msg_id,
+                },
+            )
+
+    def test_bucket_filter_returns_matching_items_and_bucket_counts(self) -> None:
+        status, body = self._get("/api/inbox?bucket=must")
+        self.assertEqual(status, 200)
+        self.assertEqual([item["msg_id"] for item in body["items"]], ["m-must"])
+        self.assertEqual(body["bucket"], "must")
+        self.assertEqual(body["counts"]["must"], 1)
+        self.assertEqual(body["counts"]["info"], 1)
+        item = body["items"][0]
+        self.assertEqual(item["bucket"], "must")
+        self.assertEqual(item["event_class"], "A")
+        self.assertEqual(item["details"], ["如果你是班长：提醒"])
+        self.assertEqual(item["deadline"], "2026-11-20T18:00:00")
+
+    def test_invalid_bucket_is_rejected(self) -> None:
+        request = urllib.request.Request(
+            self.base + "/api/inbox?bucket=urgent", headers={"X-Token": "secret"}
+        )
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            urllib.request.urlopen(request, timeout=10)
+        self.assertEqual(caught.exception.code, 400)
+        payload = json.loads(caught.exception.read().decode("utf-8"))
+        self.assertFalse(payload["ok"])
+        self.assertIn("分类", payload["error"])
+
+
 if __name__ == "__main__":
     unittest.main()

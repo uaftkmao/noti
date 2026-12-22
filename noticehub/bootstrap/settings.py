@@ -272,7 +272,7 @@ def build_settings(
         autostart=parse_bool(env_value(source, "AUTOSTART", "0"), False),
         floatball_enabled=parse_bool(env_value(source, "FLOATBALL_ENABLED", "0"), False),
         lab_rules=parse_bool(env_value(source, "LAB_RULES", "1"), True),
-        rules_v2_enabled=parse_bool(env_value(source, "RULES_V2", "0"), False),
+        rules_v2_enabled=parse_bool(env_value(source, "RULES_V2", "1"), True),
         self_qq=env_value(source, "SELF_QQ").strip(),
         self_nickname=env_value(source, "SELF_NICKNAME").strip(),
         http_timeout=max(5, parse_int(env_value(source, "HTTP_TIMEOUT", "15"), 15)),

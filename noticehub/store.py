@@ -2,6 +2,8 @@
 
 from noticehub.infrastructure.sqlite.store import (
     IMPORTANCE_BY_CATEGORY,
+    INBOX_BUCKETS,
+    INBOX_COLUMN_MIGRATIONS,
     MESSAGE_COLUMN_MIGRATIONS,
     SCHEMA,
     SCHEMA_VERSION,
@@ -13,6 +15,8 @@ from noticehub.infrastructure.sqlite.store import (
 
 __all__ = [
     "IMPORTANCE_BY_CATEGORY",
+    "INBOX_BUCKETS",
+    "INBOX_COLUMN_MIGRATIONS",
     "MESSAGE_COLUMN_MIGRATIONS",
     "SCHEMA",
     "SCHEMA_VERSION",

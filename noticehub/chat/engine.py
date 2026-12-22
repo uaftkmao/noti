@@ -14,6 +14,7 @@ from noticehub.wecom.store import DEFAULT_PERSONA, WeComStore
 
 from .knowledge import KnowledgeBase
 from .llm import ChatLLM
+from . import notices as chat_notices
 
 LOGGER = logging.getLogger(__name__)
 TZ = dt.timezone(dt.timedelta(hours=8))
@@ -73,6 +74,39 @@ TOOLS = [
                     "remind_at": {"type": "string"},
                 },
                 "required": ["task_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_notices",
+            "description": "查询最近的校园通知，按必看（必须处理/需要核验）、可选参加、了解知悉分类",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "bucket": {
+                        "type": "string",
+                        "enum": ["all", "must", "optional", "info"],
+                        "description": "分类：all 全部，must 必看，optional 可选参加，info 了解知悉",
+                    },
+                    "limit": {"type": "integer", "description": "最多返回几条，默认 8"},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_notices",
+            "description": "按关键词搜索最近通知（含对象、截止时间、要求、原文）",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string"},
+                    "bucket": {"type": "string", "enum": ["all", "must", "optional", "info"]},
+                },
+                "required": ["query"],
             },
         },
     },
@@ -216,6 +250,10 @@ class ChatEngine:
         if lower in {"/help", "help", "帮助"}:
             return (
                 "可用：\n"
+                "/notices 看最近通知（必看 / 可选参加 / 了解知悉）\n"
+                "/must 只看必看通知\n"
+                "/optional 只看可选参加\n"
+                "/info 只看了解知悉\n"
                 "/tasks 看待办\n"
                 "/remind 提醒我明天下午3点交材料\n"
                 "/kb 看知识库\n"
@@ -225,6 +263,14 @@ class ChatEngine:
                 "/privacy on|off 群里是否可用我的私有资料\n"
                 "/new 开新对话"
             )
+        if lower in {"/notices", "/notice", "/通知", "通知", "最近通知", "看通知", "通知汇总"}:
+            return self._render_notices(event, "")
+        if lower in {"/must", "/必看", "必看", "必看通知", "看必看"} or text == "今天必看":
+            return self._render_notices(event, "must")
+        if lower in {"/optional", "/可选", "可选参加", "可选通知"}:
+            return self._render_notices(event, "optional")
+        if lower in {"/info", "/知悉", "/了解", "了解知悉", "知悉通知"}:
+            return self._render_notices(event, "info")
         if lower in {"/tasks", "待办", "我的待办"}:
             return self._render_tasks(event)
         if lower in {"/new", "新对话", "重新开始"}:
@@ -258,6 +304,13 @@ class ChatEngine:
             body = text[len("/remind"):].strip() if lower.startswith("/remind") else text[3:].strip()
             return self._create_reminder(event, body)
         return None
+
+    def _render_notices(self, event: WeComEvent, bucket: str = "", *, limit: int = 12) -> str:
+        try:
+            return chat_notices.render_notices(self.store, bucket=bucket, limit=limit)
+        except Exception as error:  # noqa: BLE001 - 通知库读失败要说清楚，不让用户猜
+            LOGGER.warning("读取最近通知失败：%s", error)
+            return "通知暂时读取失败：" + str(error)[:120] + "。请确认服务已启动并完成过一次推送，然后再试。"
 
     def _create_reminder(self, event: WeComEvent, body: str) -> str:
         if not body:
@@ -321,6 +374,16 @@ class ChatEngine:
                     f"[{row['source']}] {row['content'][:self.kb_chunk_chars]}" for row in kb_rows
                 )
             )
+        try:
+            highlights = chat_notices.latest_must_see(self.store, limit=3)
+        except Exception as error:  # noqa: BLE001 - 通知摘要读不到不阻断聊天
+            LOGGER.warning("读取必看通知上下文失败：%s", error)
+            highlights = []
+        if highlights:
+            context_lines.append(
+                "最近必看通知（完整列表调 get_notices 工具）：\n"
+                + "\n".join("- " + chat_notices.event_brief(row) for row in highlights)
+            )
         messages: list[dict[str, Any]] = [{"role": "system", "content": "\n\n".join(context_lines)}]
         for row in self.store.recent_messages(session["id"], limit=self.context_messages):
             messages.append({"role": row["role"], "content": row["content"]})
@@ -379,6 +442,17 @@ class ChatEngine:
                 remind_at=args.get("remind_at"),
             )
             return {"ok": ok}
+        if name == "get_notices":
+            bucket = str(args.get("bucket") or "all")
+            limit = max(1, min(20, int(args.get("limit") or 8)))
+            return chat_notices.recent_events(self.store, bucket=bucket, limit=limit)
+        if name == "search_notices":
+            return chat_notices.search_events(
+                self.store,
+                str(args.get("query") or ""),
+                bucket=str(args.get("bucket") or "all"),
+                limit=6,
+            )
         if name == "search_knowledge":
             return self.kb.search(event.user_id, str(args.get("query") or ""), limit=6)
         if name == "remember_fact":
@@ -414,8 +488,16 @@ class ChatEngine:
 
     def _fallback(self, event: WeComEvent, text: str) -> str:
         lower = text.lower()
+        if any(word in text for word in ("必看通知", "看必看")):
+            return self._render_notices(event, "must")
+        if any(word in text for word in ("可选参加", "可选通知")):
+            return self._render_notices(event, "optional")
+        if any(word in text for word in ("了解知悉", "知悉通知")):
+            return self._render_notices(event, "info")
+        if any(word in text for word in ("通知", "notices")) or "必看" in text:
+            return self._render_notices(event, "")
         if "待办" in text or "tasks" in lower:
             return self._render_tasks(event)
         if text.startswith("提醒我") or "提醒" in text:
             return self._create_reminder(event, text.replace("提醒我", "", 1).strip())
-        return "模型暂时没连上。你可以先发「/tasks」看待办，或稍后再试。"
+        return "模型暂时没连上。你可以先发「/notices」看最近通知、「/tasks」看待办，或稍后再试。"

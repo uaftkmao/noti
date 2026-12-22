@@ -540,7 +540,7 @@ details.section[open]>summary::after{transform:rotate(90deg)}
 .urgent-reset{margin-top:var(--space-2);min-height:24px;padding:0 var(--space-3);border:1px solid var(--line-strong);border-radius:var(--r-2);background:transparent;color:var(--dim);font-size:var(--fs-2)}
 
 /* 状态标签：胶囊 + 三档语义色（原型 .chip / .chip.hot / .soon / .ok） */
-.chip,.tag,.deadline-chip,.overdue-chip,.snooze-chip,.group-chip,.category-badge,.suggest-badge,.inbox-verdict{
+.chip,.tag,.deadline-chip,.overdue-chip,.snooze-chip,.group-chip,.category-badge,.suggest-badge,.inbox-verdict,.inbox-bucket{
   display:inline-flex;align-items:center;gap:var(--space-1);
   height:auto;min-height:0;padding:1px var(--space-2);
   border:1px solid var(--line);border-radius:var(--r-full);
@@ -830,17 +830,17 @@ input[type=checkbox]:disabled{opacity:.42;cursor:not-allowed}
 .history-job[hidden]{display:none}
 .history-job progress{width:100%;height:3px;margin-top:var(--space-2);accent-color:var(--teal)}
 /* 判定筛选：原型 .filters——标准按钮、选中实心强调色（.feed-width 是最近推送的正文宽度档位，共用这套胶囊） */
-.inbox-counts,.inbox-kinds,.feed-width{display:flex;flex-wrap:wrap;gap:var(--space-2);margin:0 0 var(--space-4)}
+.inbox-counts,.inbox-kinds,.inbox-buckets,.feed-width{display:flex;flex-wrap:wrap;gap:var(--space-2);margin:0 0 var(--space-4)}
 /* 档位条跟正文同一列：不然 1280 下它贴在页面最左边、正文居中，看着像没对齐 */
 .feed-width{max-width:var(--feed-measure);margin-left:auto;margin-right:auto}
-.inbox-counts[hidden]{display:none}
-.inbox-counts button,.inbox-kinds button,.feed-width button{
+.inbox-counts[hidden],.inbox-buckets[hidden]{display:none}
+.inbox-counts button,.inbox-kinds button,.inbox-buckets button,.feed-width button{
   display:inline-flex;align-items:center;min-height:28px;padding:0 var(--space-4);
   border:1px solid var(--line-strong);border-radius:var(--r-3);background:transparent;
   color:var(--ink);font-size:var(--fs-3);
 }
-.inbox-counts button:hover,.inbox-kinds button:hover,.feed-width button:hover{background:var(--teal-soft);border-color:var(--teal)}
-.inbox-counts button[aria-pressed=true],.inbox-kinds button[aria-pressed=true],.feed-width button[aria-pressed=true]{background:var(--teal);border-color:var(--teal);color:var(--on-accent);font-weight:600}
+.inbox-counts button:hover,.inbox-kinds button:hover,.inbox-buckets button:hover,.feed-width button:hover{background:var(--teal-soft);border-color:var(--teal)}
+.inbox-counts button[aria-pressed=true],.inbox-kinds button[aria-pressed=true],.inbox-buckets button[aria-pressed=true],.feed-width button[aria-pressed=true]{background:var(--teal);border-color:var(--teal);color:var(--on-accent);font-weight:600}
 .inbox-filter,.inbox-filter-tools{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin-bottom:var(--space-4)}
 .inbox-filter label{display:flex;align-items:center;gap:var(--space-2);color:var(--faint);font-size:var(--fs-2)}
 .inbox-filter .search{min-width:0;max-width:100%}
@@ -856,6 +856,13 @@ input[type=checkbox]:disabled{opacity:.42;cursor:not-allowed}
 .inbox-acts{display:flex;gap:var(--space-1);flex:none;align-items:flex-start}
 .inbox-meta{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin-top:var(--space-1);color:var(--faint);font-size:var(--fs-2)}
 .inbox-meta time{font-variant-numeric:tabular-nums}
+.inbox-bucket[data-bucket=must]{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,transparent)}
+.inbox-bucket[data-bucket=optional]{color:var(--teal);border-color:color-mix(in srgb,var(--teal) 45%,transparent)}
+.inbox-bucket[data-bucket=filtered]{color:var(--faint)}
+.inbox-summary{margin:var(--space-1) 0 0;color:var(--dim);font-size:var(--fs-3);overflow-wrap:anywhere}
+.notice-bucket-heading{margin:var(--space-3) 0 var(--space-1);color:var(--faint);font-size:var(--fs-2);font-weight:600;letter-spacing:.04em}
+.notice-bucket-heading:first-child{margin-top:0}
+.notice-event .notice-detail{overflow-wrap:anywhere}
 .inbox-content{margin-top:var(--space-1)}
 .inbox-reason{margin:var(--space-1) 0 0;color:var(--faint);font-size:var(--fs-2)}
 .inbox-content>p{margin:var(--space-2) 0 0;color:var(--dim);font-size:var(--fs-3)}
@@ -1874,6 +1881,7 @@ html[data-theme=dark] .settings-subnav button.is-active:hover{background:var(--i
           <div class="panel-heading"><h2 id="inbox-title">通知收件箱</h2><span class="panel-index" id="inbox-total" hidden></span></div>
           <div class="inbox-counts" role="group" aria-label="按判定筛选" hidden><button type="button" data-inbox-verdict="all" aria-pressed="true" hidden>全部 <span id="count-all"></span></button><button type="button" data-inbox-verdict="notice" aria-pressed="false" hidden>确定通知 <span id="count-notice"></span></button><button type="button" data-inbox-verdict="suspect" aria-pressed="false" hidden>疑似通知 <span id="count-suspect"></span></button><button type="button" data-inbox-verdict="promoted" aria-pressed="false" hidden>已转待办 <span id="count-promoted"></span></button></div>
           <div class="inbox-kinds" role="group" aria-label="按消息类型筛选"><button type="button" data-inbox-kind="all" aria-pressed="true">全部</button><button type="button" data-inbox-kind="text" aria-pressed="false">文字</button><button type="button" data-inbox-kind="image" aria-pressed="false">图片</button><button type="button" data-inbox-kind="link" aria-pressed="false">链接</button><button type="button" data-inbox-kind="file" aria-pressed="false">文件</button><button type="button" data-inbox-noise="1" aria-pressed="false">含占位符</button></div>
+          <div class="inbox-buckets" role="group" aria-label="按通知分类筛选" hidden><button type="button" data-inbox-bucket="all" aria-pressed="true">全部通知</button><button type="button" data-inbox-bucket="must" aria-pressed="false">必看 <span data-bucket-count="must"></span></button><button type="button" data-inbox-bucket="optional" aria-pressed="false">可选参加 <span data-bucket-count="optional"></span></button><button type="button" data-inbox-bucket="info" aria-pressed="false">了解知悉 <span data-bucket-count="info"></span></button><button type="button" data-inbox-bucket="filtered" aria-pressed="false">已过滤 <span data-bucket-count="filtered"></span></button></div>
           <div class="inbox-filter"><label>群筛选<select id="inbox-group"><option value="">全部群</option></select></label><label class="search">正文关键词<input id="inbox-search" type="search" maxlength="200" placeholder="搜索消息正文"></label><div class="inbox-filter-tools"><button id="inbox-search-button" class="btn" type="button">筛选</button><button id="inbox-refresh" class="btn" type="button">刷新</button></div></div>
           <button id="inbox-history-jump" class="btn" type="button" aria-expanded="false" aria-controls="inbox-history">回溯聊天记录</button>
           <section id="inbox-history" class="inbox-history" aria-labelledby="inbox-history-jump" hidden>
@@ -3578,7 +3586,7 @@ function parseNoticeBody(text) {
       blocks.push(current);
       return;
     }
-    var detailMatch = line.match(/^\s*(截止|需做|链接|时间|地点|对象|备注|来源)\s*[：:]\s*(.+)$/);
+    var detailMatch = line.match(/^\s*(截止|需做|要做|链接|时间|地点|对象|需带|要求|待确认|变更|发布|备注|来源)\s*[：:]\s*(.+)$/);
     if (current && detailMatch) {
       current.details.push({label: detailMatch[1], value: detailMatch[2].trim()});
       return;
@@ -3637,6 +3645,9 @@ function noticeGroupsOf(stats) {
     .filter(function (part) { return part !== ''; });
 }
 
+var NOTICE_BUCKETS = ['must', 'optional', 'info', 'filtered'];
+var NOTICE_BUCKET_LABELS = {must: '必看', optional: '可选参加', info: '了解知悉', filtered: '已过滤'};
+
 function noticeEntryOf(item) {
   var parsed = parseNoticeBody(item.body);
   var rawTime = String(item.window_end || item.created_at || '');
@@ -3644,6 +3655,8 @@ function noticeEntryOf(item) {
   var validTime = Number.isFinite(date.getTime());
   var items = parsed.blocks.filter(function (block) { return block.type === 'item'; });
   var paras = parsed.blocks.filter(function (block) { return block.type === 'para'; });
+  var events = Array.isArray(item.events) ? item.events.filter(function (event) { return event && typeof event === 'object'; }) : [];
+  var firstEvent = events.length ? events[0] : null;
   return {
     id: String(item.id),
     kind: item.kind,
@@ -3658,8 +3671,11 @@ function noticeEntryOf(item) {
     groups: noticeGroupsOf(parsed.stats),
     items: items,
     paras: paras,
-    // 行上那一句：首条标题优先；解析不出条目的退回首段、抬头名，最后退回分类名。
-    title: (items.length && items[0].title) || (paras.length && paras[0].text) ||
+    events: events,
+    buckets: item.buckets || {},
+    // 行上那一句：规则 v3 事件优先，其次首条标题、首段、抬头名，最后退回分类名。
+    title: (firstEvent && (firstEvent.title || firstEvent.summary)) ||
+      (items.length && items[0].title) || (paras.length && paras[0].text) ||
       (parsed.head && parsed.head.title) || noticeKindLabel(item.kind),
     searchText: ''
   };
@@ -3720,6 +3736,39 @@ function noticeDetailBox(entry) {
   headBox.appendChild(meta);
   box.appendChild(headBox);
   if (entry.stats) box.appendChild(noticeStatsNode(entry.stats));
+  if (entry.events && entry.events.length) {
+    var eventsBox = el('div', 'notice-items notice-event-list');
+    NOTICE_BUCKETS.forEach(function (bucket) {
+      var bucketEvents = entry.events.filter(function (event) { return (event.bucket || 'info') === bucket; });
+      if (!bucketEvents.length) return;
+      eventsBox.appendChild(el('h4', 'notice-bucket-heading', NOTICE_BUCKET_LABELS[bucket] + '（' + bucketEvents.length + '）'));
+      bucketEvents.forEach(function (event) {
+        var card = el('div', 'notice-item notice-event');
+        card.appendChild(el('p', 'notice-item-title', String(event.title || event.summary || event.content || '通知')));
+        function detail(label, value) {
+          if (!value) return;
+          var line = el('p', 'notice-detail');
+          line.appendChild(el('b', '', label + '：'));
+          line.appendChild(document.createTextNode(String(value)));
+          card.appendChild(line);
+        }
+        if (event.content && event.content !== event.title) detail('内容', event.content);
+        if (event.notice_action && event.notice_action !== event.title) detail('要做', event.notice_action);
+        if (event.deadline) detail('截止', String(event.deadline).replace('T', ' ').slice(0, 16));
+        if (event.event_start) detail('时间', String(event.event_start).replace('T', ' ').slice(0, 16));
+        if (event.venue) detail('地点', event.venue);
+        if (event.audience) detail('对象', event.audience);
+        if (event.issuer) detail('发布', event.issuer);
+        if (Array.isArray(event.materials) && event.materials.length) detail('需带', event.materials.join('、'));
+        if (Array.isArray(event.eligibility) && event.eligibility.length) detail('要求', event.eligibility.join('；'));
+        if (Array.isArray(event.links) && event.links.length) detail('链接', event.links.join(' '));
+        if (event.status === 'cancelled') detail('状态', '已取消');
+        eventsBox.appendChild(card);
+      });
+    });
+    box.appendChild(eventsBox);
+    return box;
+  }
   var itemsBox = el('div', 'notice-items');
   entry.items.forEach(function (block) {
     var itemBox = el('div', 'notice-item');
@@ -3799,7 +3848,14 @@ function renderNoticeInbox() {
       if (entry.valid) time.dateTime = entry.iso;
       top.appendChild(time);
       top.appendChild(el('span', 'notice-row-kind', entry.kindLabel));
-      if (entry.statsTail) top.appendChild(el('span', 'notice-row-meta', entry.statsTail));
+      if (entry.events && entry.events.length) {
+        var bucketBits = [];
+        NOTICE_BUCKETS.forEach(function (bucket) {
+          var amount = entry.events.filter(function (event) { return (event.bucket || 'info') === bucket; }).length;
+          if (amount) bucketBits.push(NOTICE_BUCKET_LABELS[bucket] + ' ' + amount);
+        });
+        top.appendChild(el('span', 'notice-row-meta', bucketBits.join(' · ')));
+      } else if (entry.statsTail) top.appendChild(el('span', 'notice-row-meta', entry.statsTail));
       row.appendChild(top);
       // 下行：标题铺满整宽、正常折行，不截断也不 clamp。
       row.appendChild(el('span', 'notice-row-title', entry.title));
@@ -3898,16 +3954,23 @@ function loadNotices() {
     if (!Array.isArray(data.items)) throw new Error('推送数据格式无效');
     // 空摘要（body 为空）不进列表：后端会留一条只有 window_end 的记录，
     // 渲染出来就是一行没有内容的空行，还会把「共 N 条摘要」的数撑大。
-    var items = data.items.filter(function (item) { return String(item.body || '').trim() !== ''; });
+    var items = data.items.filter(function (item) {
+      return String(item.body || '').trim() !== '' || (Array.isArray(item.events) && item.events.length > 0);
+    });
     noticeState.entries = items.map(noticeEntryOf);
     // 搜索命中群名、标题、正文任一即可：拼一份小写索引，筛选时不碰 DOM。
     noticeState.entries.forEach(function (entry, index) {
       var item = items[index];
+      var eventText = entry.events.map(function (event) {
+        return [event.title, event.summary, event.content, event.notice_action, event.audience, event.evidence,
+          (event.links || []).join(' '), (event.eligibility || []).join(' ')].join(' ');
+      }).join(' ');
       entry.searchText = [
         entry.title,
         entry.head ? entry.head.title : '',
         noticeKindLabel(item.kind),
         entry.groups.join(' '),
+        eventText,
         String(item.body || ''),
         String(item.created_at || '')
       ].join(' ');
@@ -3996,7 +4059,7 @@ function feedWidthBar() {
 }
 
 var historyGroups = [];
-var inboxState = {verdict: 'all', kind: 'all', includeNoise: false, groupId: '', q: '', offset: 0, total: 0};
+var inboxState = {verdict: 'all', kind: 'all', bucket: 'all', includeNoise: false, groupId: '', q: '', offset: 0, total: 0};
 function selectedHistoryGroups() {
   return Array.prototype.slice.call(document.querySelectorAll('#history-groups input:checked')).map(function (input) { return input.value; });
 }
@@ -4077,7 +4140,7 @@ function historyResultSummary(kind, status) {
     return '扫描 ' + Number(result.scanned || 0) + ' 条，新增 ' + Number(result.inserted || 0) + ' 条' + (failed ? '，' + failed + ' 个群失败' : '') + (result.error ? '；' + result.error : '');
   }
   var counts = result.counts || {};
-  return '判定 ' + Number(result.classified || 0) + ' 条：确定通知 ' + Number(counts.notice || 0) + '，疑似 ' + Number(counts.suspect || 0) + '，非通知 ' + Number(counts.noise || 0) + '；来源 ' + String(result.method || '未知') + (result.llm_error ? '（AI 判定不可用，这批结果由关键词判定给出）' : '');
+  return '判定 ' + Number(result.classified || 0) + ' 条：确定通知 ' + Number(counts.notice || 0) + '，疑似 ' + Number(counts.suspect || 0) + '，非通知 ' + Number(counts.noise || 0) + '；来源 ' + String(result.method || '未知') + (result.llm_error ? '（AI 判定不可用，这批结果由内置规则判定给出）' : '');
 }
 
 function showHistoryJob(kind, status) {
@@ -4215,20 +4278,38 @@ function renderInboxItem(item) {
   var row = el('li', 'inbox-item');
   var main = el('div', 'inbox-main');
   var verdicts = {notice: '确定通知', suspect: '疑似通知', noise: '非通知'};
-  var methods = {llm: 'AI 判定', heuristic: '关键词判定', mixed: 'AI 与关键词判定'};
+  var methods = {llm: 'AI 判定', heuristic: '规则判定', mixed: 'AI 与规则判定'};
   var content = String(item.content || '');
   var title = content.split('\n')[0].trim();
-  main.appendChild(el('div', 'inbox-title', title || '（无正文）'));
+  var bucketLabels = {must: '必看', optional: '可选参加', info: '了解知悉', filtered: '已过滤'};
+  var structuredTitle = String(item.summary || '').trim();
+  main.appendChild(el('div', 'inbox-title', structuredTitle || title || '（无正文）'));
+  if (structuredTitle && content && structuredTitle !== title) {
+    main.appendChild(el('p', 'inbox-summary', title));
+  }
   var top = el('div', 'inbox-meta');
   top.appendChild(el('span', '', String(item.group_name || item.group_id || '未知群')));
   top.appendChild(el('span', '', String(item.sender_name || '未知发送人')));
   top.appendChild(el('time', '', String(item.received_at || '时间未知')));
+  if (item.bucket && bucketLabels[item.bucket]) {
+    var bucketBadge = el('span', 'inbox-bucket', bucketLabels[item.bucket]);
+    bucketBadge.setAttribute('data-bucket', item.bucket);
+    top.appendChild(bucketBadge);
+  }
   top.appendChild(el('span', 'inbox-verdict', verdicts[item.verdict] || '判定未知'));
   main.appendChild(top);
   var details = el('details', 'inbox-content');
   details.appendChild(el('summary', '', '查看消息正文与判定依据'));
   details.appendChild(el('p', 'inbox-reason', '判定理由：' + String(item.reason || '未提供')));
   details.appendChild(el('p', 'inbox-reason', '来源：' + (methods[item.method] || '来源未提供')));
+  if (item.deadline) details.appendChild(el('p', 'inbox-reason', '截止：' + String(item.deadline).replace('T', ' ').slice(0, 16)));
+  if (item.audience) details.appendChild(el('p', 'inbox-reason', '对象：' + String(item.audience)));
+  if (item.action && item.action !== structuredTitle) details.appendChild(el('p', 'inbox-reason', '要做：' + String(item.action)));
+  if (Array.isArray(item.details)) {
+    item.details.forEach(function (line) {
+      if (line) details.appendChild(el('p', 'inbox-reason', String(line)));
+    });
+  }
   details.appendChild(el('p', '', content));
   main.appendChild(details);
   // 缩略图挂在卡片上、不进上面那个默认收起的折叠块：不展开也要看得见图。
@@ -4421,6 +4502,7 @@ function loadInbox(append) {
   var query = new URLSearchParams();
   if (inboxState.verdict !== 'all') query.set('verdict', inboxState.verdict);
   if (inboxState.kind && inboxState.kind !== 'all') query.set('kind', inboxState.kind);
+  if (inboxState.bucket && inboxState.bucket !== 'all') query.set('bucket', inboxState.bucket);
   if (inboxState.includeNoise) query.set('include_noise', '1');
   if (inboxState.groupId) query.set('group_id', inboxState.groupId);
   if (inboxState.q) query.set('q', inboxState.q);
@@ -4447,6 +4529,30 @@ function loadInbox(append) {
     });
     if (inboxState.verdict !== 'all' && !filterCounts[inboxState.verdict]) {
       inboxState.verdict = 'all';
+      loadInbox(false);
+      return;
+    }
+    var bucketCounts = {
+      all: positiveCount(counts.must) + positiveCount(counts.optional) + positiveCount(counts.info) + positiveCount(counts.filtered),
+      must: positiveCount(counts.must),
+      optional: positiveCount(counts.optional),
+      info: positiveCount(counts.info),
+      filtered: positiveCount(counts.filtered)
+    };
+    var bucketBar = document.querySelector('.inbox-buckets');
+    if (bucketBar) {
+      bucketBar.hidden = bucketCounts.all === 0;
+      bucketBar.querySelectorAll('[data-inbox-bucket]').forEach(function (button) {
+        var key = button.getAttribute('data-inbox-bucket');
+        var count = bucketCounts[key] || 0;
+        var slot = button.querySelector('[data-bucket-count]');
+        if (slot) slot.textContent = count ? String(count) : '';
+        if (key !== 'all') button.hidden = count === 0 && inboxState.bucket !== key;
+        button.setAttribute('aria-pressed', key === inboxState.bucket ? 'true' : 'false');
+      });
+    }
+    if (inboxState.bucket !== 'all' && !bucketCounts[inboxState.bucket]) {
+      inboxState.bucket = 'all';
       loadInbox(false);
       return;
     }
@@ -4503,6 +4609,7 @@ document.getElementById('history-fetch').onclick = function () { startHistoryJob
 document.getElementById('history-classify').onclick = function () { startHistoryJob('classify'); };
 document.querySelectorAll('[data-inbox-verdict]').forEach(function (button) { button.onclick = function () { inboxState.verdict = button.getAttribute('data-inbox-verdict'); loadInbox(false); }; });
 document.querySelectorAll('[data-inbox-kind]').forEach(function (button) { button.onclick = function () { inboxState.kind = button.getAttribute('data-inbox-kind'); document.querySelectorAll('[data-inbox-kind]').forEach(function (other) { other.setAttribute('aria-pressed', other === button ? 'true' : 'false'); }); loadInbox(false); }; });
+document.querySelectorAll('[data-inbox-bucket]').forEach(function (button) { button.onclick = function () { inboxState.bucket = button.getAttribute('data-inbox-bucket'); loadInbox(false); }; });
 var inboxNoiseButton = document.querySelector('[data-inbox-noise]');
 if (inboxNoiseButton) { inboxNoiseButton.onclick = function () { inboxState.includeNoise = !inboxState.includeNoise; inboxNoiseButton.setAttribute('aria-pressed', inboxState.includeNoise ? 'true' : 'false'); loadInbox(false); }; }
 document.getElementById('inbox-group').onchange = function () { inboxState.groupId = this.value; loadInbox(false); };

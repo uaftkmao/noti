@@ -1207,6 +1207,100 @@ class QrViewportBrowserTest(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_inbox_buckets_filter_and_show_structured_event_rows(self) -> None:
+        """收件箱四类筛选 chip + 结构化事件标题：点分类会带参数，标题来自事件摘要。"""
+        store = self.server.store
+        store.insert_message(
+            msg_id="bucket-must", group_id="g1", group_name="通知群",
+            content="请于11月20日前提交材料", sender_name="辅导员",
+        )
+        store.save_mark(
+            "bucket-must", "notice", "必须处理", "rules",
+            extra={
+                "bucket": "must", "event_class": "A", "category": "material",
+                "action": "请于11月20日前提交材料", "summary": "提交材料通知",
+                "audience": "全体同学", "deadline": "2026-11-20T16:00:00+08:00",
+                "details": ["请于11月20日前提交"],
+            },
+        )
+        store.insert_message(
+            msg_id="bucket-optional", group_id="g1", group_name="通知群",
+            content="专题讲座报名开始", sender_name="辅导员",
+        )
+        store.save_mark(
+            "bucket-optional", "notice", "可选参加", "rules",
+            extra={
+                "bucket": "optional", "event_class": "C", "category": "activity",
+                "action": "欢迎报名讲座", "summary": "专题讲座报名",
+                "audience": "全体同学", "details": ["讲座自愿参加"],
+            },
+        )
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
+            try:
+                context = browser.new_context(viewport={"width": 1280, "height": 900})
+                page = context.new_page()
+                try:
+                    urls: list[str] = []
+                    page.on(
+                        "request",
+                        lambda request: urls.append(request.url) if "/api/inbox?" in request.url else None,
+                    )
+                    open_authed_page(context, page, self.base, TOKEN)
+                    page.click("#tab-inbox-button")
+                    page.wait_for_selector("#tab-inbox", state="visible", timeout=15000)
+                    page.wait_for_selector(".inbox-buckets:not([hidden])", state="visible", timeout=15000)
+                    page.wait_for_selector(".inbox-item .inbox-title", timeout=15000)
+                    chips = page.eval_on_selector_all(
+                        ".inbox-buckets [data-inbox-bucket]",
+                        "els => els.map(e => [e.getAttribute('data-inbox-bucket'), e.getAttribute('aria-pressed')])",
+                    )
+                    self.assertEqual(
+                        [item[0] for item in chips],
+                        ["all", "must", "optional", "info", "filtered"],
+                    )
+                    self.assertEqual(chips[0][1], "true")
+                    self.assertEqual(
+                        page.locator('[data-bucket-count="must"]').text_content().strip(), "1"
+                    )
+                    self.assertEqual(
+                        page.locator('[data-bucket-count="optional"]').text_content().strip(), "1"
+                    )
+                    titles = page.eval_on_selector_all(
+                        ".inbox-item .inbox-title", "els => els.map(e => e.textContent.trim())"
+                    )
+                    self.assertIn("提交材料通知", titles)
+                    self.assertIn("专题讲座报名", titles)
+                    self.assertTrue(
+                        page.locator('.inbox-item .inbox-bucket[data-bucket="must"]').is_visible()
+                    )
+
+                    page.click('[data-inbox-bucket="optional"]')
+                    deadline = time.monotonic() + 10
+                    while time.monotonic() < deadline and not any(
+                        "bucket=optional" in url for url in urls
+                    ):
+                        page.wait_for_timeout(50)
+                    self.assertTrue(
+                        any("bucket=optional" in url for url in urls),
+                        "点「可选参加」没有按分类取数：%s" % urls[-3:],
+                    )
+                    page.wait_for_function(
+                        "() => document.querySelectorAll('.inbox-item').length === 1", timeout=10000
+                    )
+                    self.assertIn(
+                        "专题讲座报名",
+                        page.locator(".inbox-item .inbox-title").first.text_content(),
+                    )
+                    self.assertEqual(
+                        page.locator('[data-inbox-bucket="optional"]').get_attribute("aria-pressed"),
+                        "true",
+                    )
+                finally:
+                    safe_close(context)
+            finally:
+                browser.close()
+
     # —— 推送设置：键名与元素 id 的对照表 ——
 
     def _open_settings(self, context, page) -> None:

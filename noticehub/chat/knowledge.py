@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import math
 import re
@@ -246,10 +247,57 @@ class KnowledgeBase:
             )
         return output
 
+    @staticmethod
+    def _notice_event_text(entry: dict) -> tuple[str, str]:
+        bucket_titles = {"must": "必看", "optional": "可选参加", "info": "了解知悉", "filtered": "已过滤"}
+        event = entry.get("event") if isinstance(entry.get("event"), dict) else {}
+        event_class = str(entry.get("event_class") or "")
+        bucket = str(entry.get("bucket") or {"A": "must", "B": "must", "C": "optional", "D": "info", "E": "filtered"}.get(event_class, "info"))
+        bucket_label = bucket_titles.get(bucket, "通知")
+        title = str(entry.get("title") or event.get("title") or entry.get("summary") or "通知").strip()
+        content = str(entry.get("content") or event.get("content") or entry.get("summary") or "").strip()
+        action = str(entry.get("notice_action") or event.get("action") or entry.get("action") or "").strip()
+        lines = [
+            f"分类：{bucket_label}（{event_class}）",
+            f"标题：{title}",
+            f"内容：{content or title}",
+        ]
+        if action and action not in {title, content}:
+            lines.append("动作：" + action)
+        audience = str(entry.get("audience") or "").strip()
+        if audience:
+            lines.append("对象：" + audience)
+        deadline = str(entry.get("deadline_iso") or event.get("deadline") or "").strip()
+        if deadline:
+            lines.append("截止：" + deadline.replace("T", " ")[:16])
+        start = str(entry.get("event_start") or event.get("event_start") or "").strip()
+        if start:
+            lines.append("时间：" + start.replace("T", " ")[:16])
+        venue = str(entry.get("venue") or event.get("venue") or "").strip()
+        if venue:
+            lines.append("地点：" + venue)
+        eligibility = entry.get("eligibility") or event.get("eligibility") or []
+        if eligibility:
+            lines.append("要求：" + "；".join(str(item) for item in eligibility[:4]))
+        materials = entry.get("materials") or event.get("materials") or []
+        if materials:
+            lines.append("需带：" + "、".join(str(item) for item in materials[:4]))
+        links = entry.get("links") or event.get("links") or []
+        if links:
+            lines.append("链接：" + " ".join(str(item) for item in links[:2]))
+        group = str(entry.get("group") or "").strip()
+        sender = str(entry.get("sender") or "").strip()
+        if group or sender:
+            lines.append("来源：" + " · ".join(part for part in (group, sender) if part))
+        return f"通知·{bucket_label}·{title[:40]}", "\n".join(lines)
+
     def sync_notices(self, owner_user_id: str = "") -> int:
         """把现有通知/待办增量索引成文档。调用方按需触发，避免每次启动全量扫。"""
         connection = self.store._connect()
         try:
+            digests = connection.execute(
+                "SELECT id, payload, created_at FROM digests ORDER BY id DESC LIMIT 40"
+            ).fetchall()
             messages = connection.execute(
                 "SELECT msg_id, group_name, content, ts FROM messages ORDER BY ts DESC LIMIT 1000"
             ).fetchall()
@@ -259,19 +307,54 @@ class KnowledgeBase:
         finally:
             connection.close()
         added = 0
-        for row in messages:
-            text = str(row["content"] or "").strip()
-            if len(text) < 8:
+        seen_events: set[str] = set()
+        structured = 0
+        for row in digests:
+            try:
+                entries = json.loads(row["payload"] or "[]")
+            except (TypeError, ValueError):
                 continue
-            title = f"通知 {row['group_name']} {row['ts']}"
-            added += self.add_text(
-                owner_user_id,
-                title,
-                text,
-                source_type="notice",
-                source_id=str(row["msg_id"]),
-                source_label=title,
-            )["chunks"]
+            if not isinstance(entries, list):
+                continue
+            for entry in entries:
+                if not isinstance(entry, dict) or not entry.get("event_class"):
+                    continue
+                event_class = str(entry.get("event_class") or "")
+                if event_class == "E":
+                    continue
+                event_id = str(entry.get("event_id") or "")
+                if not event_id:
+                    event_id = hashlib.sha1(
+                        (str(entry.get("summary") or "") + "|" + str(entry.get("msg_id") or "")).encode("utf-8")
+                    ).hexdigest()[:16]
+                if event_id in seen_events:
+                    continue
+                seen_events.add(event_id)
+                title, text = self._notice_event_text(entry)
+                added += self.add_text(
+                    owner_user_id,
+                    title,
+                    text,
+                    source_type="notice",
+                    source_id=f"event:{event_id}",
+                    source_label=title,
+                )["chunks"]
+                structured += 1
+        if structured == 0:
+            # 老库还没有规则 v3 摘要时退回原始消息索引，保证 /kb 与搜索有内容可查。
+            for row in messages:
+                text = str(row["content"] or "").strip()
+                if len(text) < 8:
+                    continue
+                title = f"通知 {row['group_name']} {row['ts']}"
+                added += self.add_text(
+                    owner_user_id,
+                    title,
+                    text,
+                    source_type="notice",
+                    source_id=str(row["msg_id"]),
+                    source_label=title,
+                )["chunks"]
         for row in tasks:
             text = f"待办：{row['summary']}\n动作：{row['action']}\n截止：{row['deadline']}\n状态：{row['status']}"
             title = f"待办 #{row['id']} {row['summary'][:30]}"

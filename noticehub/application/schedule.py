@@ -25,6 +25,22 @@ FORCE_FLUSH_MULTIPLIER = 6
 LOGGER = logging.getLogger(__name__)
 
 
+def _auto_classify_inbox(host: Any) -> None:
+    """新消息落库后用规则 v3 增量判定收件箱，不调用 LLM、不阻塞推送。"""
+    if not callable(getattr(host.store, "unmarked_messages", None)):
+        return
+    try:
+        from noticehub import inbox
+
+        result = inbox.classify_messages(host.settings, host.store, limit=200, use_llm=False)
+        if result.get("classified"):
+            getattr(host, "logger", LOGGER).info(
+                "收件箱自动分类 %d 条：%s", result["classified"], result.get("counts")
+            )
+    except Exception:  # noqa: BLE001 - 判定失败只记日志，下一轮会重试未判定消息
+        LOGGER.warning("收件箱自动分类失败，下一轮再试", exc_info=True)
+
+
 def _group_names(host: Any) -> dict[str, str]:
     """群名只用于显示；读不到就退回群号，绝不能因此让推送失败。"""
     try:
@@ -50,6 +66,9 @@ def tick(now: dt.datetime | None = None, *, service: Any) -> list[Digest]:
     host._maybe_snapshot(stamp)
 
     records = host.store.unprocessed_messages(limit=host.settings.max_batch)
+    rules_v2_on = bool(getattr(host.settings, "rules_v2_enabled", False))
+    if rules_v2_on:
+        _auto_classify_inbox(host)
     if records and host.catchup_state in {"waiting_engine", "failed"}:
         # 能收到实时消息 ⇒ 引擎肯定已登录：立刻补一次。
         host._catchup_engine_arrived()
@@ -57,10 +76,13 @@ def tick(now: dt.datetime | None = None, *, service: Any) -> list[Digest]:
         host._retry()
         return produced
 
-    analyses = [] if bool(getattr(host.settings, "rules_v2_enabled", False)) else analyse_records(records)
-    history = host.store.recent_item_texts(hours=host.settings.dedupe_hours)
+    analyses = [] if rules_v2_on else analyse_records(records)
+    if rules_v2_on and hasattr(host.store, "recent_items"):
+        history = host.store.recent_items(hours=host.settings.dedupe_hours)
+    else:
+        history = host.store.recent_item_texts(hours=host.settings.dedupe_hours)
     # 规则 v2 统一走事件层；旧 urgent 路径会和 v2 的 A/B/C/D 打架，启用 v2 时不再单独跑。
-    urgent = [] if bool(getattr(host.settings, "rules_v2_enabled", False)) else urgent_analyses(
+    urgent = [] if rules_v2_on else urgent_analyses(
         analyses, host.settings, now=stamp
     )
     if urgent:

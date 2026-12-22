@@ -140,6 +140,48 @@ def _drop_repeated_actions(text: str) -> str:
         kept.append(line)
     return "\n".join(kept)
 
+def _structured_events(digest: Mapping[str, Any], names: Mapping[str, str]) -> list[dict[str, Any]]:
+    """规则 v3 摘要里的结构化事件；旧摘要没有 event_class，返回空列表走原正文。"""
+    from noticehub.domain import rules_v2
+
+    events: list[dict[str, Any]] = []
+    for entry in digest.get("items") or []:
+        if not isinstance(entry, Mapping) or not entry.get("event_class"):
+            continue
+        raw_event = entry.get("event") if isinstance(entry.get("event"), Mapping) else {}
+        event_class = str(entry.get("event_class") or "")
+        bucket = str(entry.get("bucket") or rules_v2.bucket_of(event_class))
+        group = str(entry.get("group") or "")
+        events.append({
+            "event_id": str(entry.get("event_id") or raw_event.get("event_id") or ""),
+            "event_class": event_class,
+            "bucket": bucket,
+            "bucket_label": str(entry.get("bucket_label") or rules_v2.BUCKET_TITLES.get(bucket, "")),
+            "title": str(entry.get("title") or raw_event.get("title") or entry.get("summary") or ""),
+            "summary": str(entry.get("summary") or ""),
+            "content": str(entry.get("content") or raw_event.get("content") or entry.get("summary") or ""),
+            "action": str(entry.get("action") or ""),
+            "notice_action": str(entry.get("notice_action") or raw_event.get("action") or ""),
+            "audience": str(entry.get("audience") or ""),
+            "audience_list": list(entry.get("audience_list") or raw_event.get("audience") or []),
+            "eligibility": list(entry.get("eligibility") or raw_event.get("eligibility") or []),
+            "details": list(entry.get("details") or []),
+            "materials": list(entry.get("materials") or raw_event.get("materials") or []),
+            "links": list(entry.get("links") or raw_event.get("links") or []),
+            "deadline": str(entry.get("deadline_iso") or raw_event.get("deadline") or ""),
+            "event_start": str(entry.get("event_start") or raw_event.get("event_start") or ""),
+            "venue": str(entry.get("venue") or raw_event.get("venue") or ""),
+            "issuer": str(entry.get("issuer") or raw_event.get("issuer") or ""),
+            "status": str(entry.get("event_status") or raw_event.get("status") or "active"),
+            "needs_review": bool(entry.get("needs_review") or raw_event.get("needs_review")),
+            "group": _apply_group_names(group, names),
+            "sender": str(entry.get("sender") or ""),
+            "msg_id": str(entry.get("msg_id") or ""),
+            "evidence": str(entry.get("evidence") or ""),
+        })
+    return events
+
+
 def list_notices(store: Any) -> dict[str, Any]:
     """最近几条推送。空正文的条目不返回，页面不会出现只有标题的空卡。"""
     names = _group_names(store)
@@ -149,16 +191,22 @@ def list_notices(store: Any) -> dict[str, Any]:
         text = _restore_cut_group_ids(text, names)
         text = _drop_repeated_actions(text)
         body = _clip_body(text)
-        if not body:
+        events = _structured_events(digest, names)
+        if not body and not events:
             continue
-        items.append(
-            {
-                "id": digest.get("id"),
-                "kind": digest.get("kind"),
-                "created_at": digest.get("created_at"),
-                "window_end": digest.get("window_end"),
-                "summary": "%s 条重点" % (digest.get("item_count") or 0),
-                "body": body,
-            }
-        )
+        item = {
+            "id": digest.get("id"),
+            "kind": digest.get("kind"),
+            "created_at": digest.get("created_at"),
+            "window_end": digest.get("window_end"),
+            "summary": "%s 条重点" % (digest.get("item_count") or 0),
+            "body": body,
+        }
+        if events:
+            buckets: dict[str, int] = {}
+            for event in events:
+                buckets[event["bucket"]] = buckets.get(event["bucket"], 0) + 1
+            item["events"] = events
+            item["buckets"] = buckets
+        items.append(item)
     return {"items": items}

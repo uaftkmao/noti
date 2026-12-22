@@ -97,6 +97,34 @@ class ListNoticesTest(unittest.TestCase):
         self.assertNotIn("791855425、", body_text)
 
 
+    def test_structured_v3_payload_exposes_events_and_buckets(self):
+        payload = [
+            {
+                "event_id": "EV_must", "event_class": "A", "bucket": "must", "bucket_label": "必看",
+                "title": "提交材料", "summary": "辅导员发了：请提交材料", "content": "请全体同学提交材料",
+                "notice_action": "提交材料", "action": "提交材料", "audience": "全体同学",
+                "deadline_iso": "2026-11-20T18:00+08:00", "group": "学院通知群", "sender": "辅导员",
+                "msg_id": "m1", "event": {"event_id": "EV_must", "status": "active"},
+            },
+            {
+                "event_id": "EV_opt", "event_class": "C", "bucket": "optional", "bucket_label": "可选参加",
+                "title": "志愿者招募", "summary": "招募志愿者", "content": "欢迎报名",
+                "notice_action": "报名", "action": "", "audience": "全体同学",
+                "group": "学院通知群", "sender": "辅导员", "msg_id": "m2",
+                "event": {"event_id": "EV_opt", "status": "active"},
+            },
+        ]
+        entry = list_notices(FakeStore([row(9, "正文", items=payload)]))["items"][0]
+        self.assertEqual(entry["buckets"], {"must": 1, "optional": 1})
+        self.assertEqual([event["bucket"] for event in entry["events"]], ["must", "optional"])
+        must = entry["events"][0]
+        self.assertEqual(must["event_id"], "EV_must")
+        self.assertEqual(must["deadline"], "2026-11-20T18:00+08:00")
+        self.assertEqual(must["audience"], "全体同学")
+        self.assertEqual(entry["events"][1]["action"], "")
+        self.assertEqual(entry["events"][1]["notice_action"], "报名")
+
+
 class OldBodyCleanupTest(unittest.TestCase):
     """旧摘要（群里已经发出去的那些）留在库里的残号与重复「需做」，读的时候补干净。"""
 

@@ -70,6 +70,48 @@ class RulesV2DigestTests(unittest.TestCase):
         self.assertIn("有更新", digest.body)
         self.assertIn("11-20 18:00", digest.body)
 
+    def test_v3_digest_exposes_buckets_and_structured_payload(self):
+        records = [
+            record("t1", "请全体同学于11月20日18:00前提交材料。", minutes_ago=30),
+            record("t2", "【志愿者招募】现招募5名志愿者，明天18:00截止，欢迎报名。", minutes_ago=20),
+            record("t3", "【公示】本学期卫生检查结果已上传，可查阅。", minutes_ago=10),
+            record("t4", "哈哈哈哈", minutes_ago=5),
+        ]
+        digest = build_digest(self.settings(), records, now=NOW)
+        self.assertEqual(digest.algorithm, "rules-v3.0")
+        buckets = {item["bucket"] for item in digest.items}
+        self.assertTrue({"must", "optional", "info"}.issubset(buckets), buckets)
+        payload = digest.payload()
+        self.assertTrue(all("event_class" in entry and "event" in entry for entry in payload))
+        self.assertEqual({entry["bucket"] for entry in payload}, buckets)
+        optional = next(entry for entry in payload if entry["bucket"] == "optional")
+        self.assertEqual(optional["action"], "", "可选活动不产生可执行待办动作")
+        self.assertTrue(optional["notice_action"], "但原文动作/标题仍保留给详情展示")
+
+    def test_v3_history_suppresses_repeat_and_surfaces_update(self):
+        first_records = [record("h1", "请全体同学于11月20日18:00前提交材料。", minutes_ago=120)]
+        first = build_digest(self.settings(), first_records, now=NOW)
+        self.assertEqual(len(first.items), 1)
+        history = first.payload()
+
+        repeat = build_digest(
+            self.settings(),
+            [record("h2", "请全体同学于11月20日18:00前提交材料。", minutes_ago=10)],
+            now=NOW,
+            history=history,
+        )
+        self.assertEqual(repeat.items, [], "同一事件重复提醒不再重复推送")
+
+        updated = build_digest(
+            self.settings(),
+            [record("h3", "通知：材料提交截止时间延期到11月22日18:00。", minutes_ago=5)],
+            now=NOW,
+            history=history,
+        )
+        self.assertEqual(len(updated.items), 1, updated.body)
+        self.assertEqual(updated.items[0]["event_status"], "updated")
+        self.assertIn("11-22 18:00", updated.body)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -70,6 +70,7 @@
 | `NOTICEHUB_MAX_ATTEMPTS` / `RETRY_SECONDS` | `4` / `90` | 投递失败重试 |
 | `NOTICEHUB_RETENTION_DAYS` | `30` | 数据保留天数 |
 | `NOTICEHUB_DEDUPE_HOURS` | `6` | 多少小时内推过的同一条不再重复推，0 = 关闭 |
+| `NOTICEHUB_RULES_V2` | `1` | 内置规则 v3 开关：1 默认启用（对象/内容抽取 + 必看 / 可选参加 / 了解知悉分桶，推送、收件箱、最近推送、机器人共用）；0 回退旧链路 |
 
 ## QQ / SnowLuma 引擎接入
 

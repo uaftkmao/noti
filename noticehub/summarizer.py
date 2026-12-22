@@ -190,7 +190,7 @@ class Digest:
         return _stamp_text(self.window_end)
 
     def payload(self) -> list[dict[str, Any]]:
-        """归档用的条目列表；键集合固定，老库读回来还能照原样渲染。"""
+        """归档用的条目列表；老字段固定，规则 v3 的富字段只在条目里有时才附带。"""
         result: list[dict[str, Any]] = []
         for item in self.items:
             message = item.get("message")
@@ -203,25 +203,36 @@ class Digest:
                 for value in (item.get("details") or ())
                 if str(value).strip()
             ] if isinstance(item.get("details"), (list, tuple)) else []
-            result.append(
-                {
-                    "category": category,
-                    "importance": _as_int(item.get("importance"), IMPORTANCE_BY_CATEGORY.get(category, 3)),
-                    "score": _as_int(item.get("score"), 0),
-                    "summary": str(item.get("summary") or "").strip() or qq_digest.local_summary(text, None),
-                    "audience": str(item.get("audience") or "").strip(),
-                    "condition": str(item.get("condition") or "").strip(),
-                    "details": details,
-                    "action": str(item.get("action") or "").strip() or qq_digest.local_action(text, None),
-                    "evidence": str(item.get("evidence") or "").strip(),
-                    "deadline": _clock(item.get("deadline_dt")),
-                    "group": qq_digest.item_group(item),
-                    "group_id": str(item.get("group_id") or ""),
-                    "sender": str(getattr(message, "sender", "") or ""),
-                    "text": text,
-                    "msg_id": str(item.get("msg_id") or ""),
-                }
-            )
+            structured = "event_class" in item
+            action = str(item.get("action") or "").strip()
+            if not structured:
+                action = action or qq_digest.local_action(text, None)
+            entry = {
+                "category": category,
+                "importance": _as_int(item.get("importance"), IMPORTANCE_BY_CATEGORY.get(category, 3)),
+                "score": _as_int(item.get("score"), 0),
+                "summary": str(item.get("summary") or "").strip() or qq_digest.local_summary(text, None),
+                "audience": str(item.get("audience") or "").strip(),
+                "condition": str(item.get("condition") or "").strip(),
+                "details": details,
+                "action": action,
+                "evidence": str(item.get("evidence") or "").strip(),
+                "deadline": _clock(item.get("deadline_dt")),
+                "group": qq_digest.item_group(item),
+                "group_id": str(item.get("group_id") or ""),
+                "sender": str(getattr(message, "sender", "") or ""),
+                "text": text,
+                "msg_id": str(item.get("msg_id") or ""),
+            }
+            for key in (
+                "event_id", "event_class", "event_status", "needs_review", "source_ids",
+                "bucket", "bucket_label", "title", "content", "notice_action",
+                "action_class", "audience_list", "deadline_iso", "event_start",
+                "links", "materials", "eligibility", "venue", "issuer", "event",
+            ):
+                if key in item:
+                    entry[key] = item[key]
+            result.append(entry)
         return result
 
 
@@ -257,7 +268,7 @@ def payload_to_item(entry: Mapping[str, Any]) -> dict[str, Any]:
     item["category"] = category
     item["importance"] = _as_int(entry.get("importance"), IMPORTANCE_BY_CATEGORY.get(category, 3))
     item["score"] = _as_int(entry.get("score"), 0)
-    item["deadline_dt"] = qq_digest.parse_timestamp(entry.get("deadline"))
+    item["deadline_dt"] = qq_digest.parse_timestamp(entry.get("deadline_iso") or entry.get("deadline"))
     item["group_name"] = _first_text(entry.get("group"))
     item["group_id"] = str(entry.get("group_id") or "")
     item["msg_id"] = str(entry.get("msg_id") or "")
@@ -698,6 +709,8 @@ def _v2_item(event: Any, now: dt.datetime) -> dict[str, Any]:
         source=group,
     )
     role_lines = [f"如果你是{label}：{text}" for label, text in rules_v2._role_variants(event)]
+    deadline_iso = event.deadline.value.isoformat(timespec="minutes") if event.deadline.value else ""
+    event_start = event.event_start.isoformat(timespec="minutes") if event.event_start else ""
     return {
         "message": message,
         "msg_id": event.source_ids[0] if event.source_ids else "",
@@ -708,16 +721,31 @@ def _v2_item(event: Any, now: dt.datetime) -> dict[str, Any]:
         "event_status": event.status,
         "needs_review": event.needs_review,
         "source_ids": list(event.source_ids),
+        "bucket": rules_v2.bucket_of(event_class),
+        "bucket_label": rules_v2.bucket_label(event_class),
+        "title": event.title,
+        "content": event.content,
+        "notice_action": event.action,
+        "action_class": event.action_class,
         "category": category,
         "importance": 5 if event_class == "A" else 4 if event_class == "B" else 2,
         "score": event.priority,
         "summary": rules_v2.one_line(event, now),
         "action": event.action if event_class in {"A", "B"} else "",
         "audience": "、".join(event.audience),
+        "audience_list": list(event.audience),
         "condition": "；".join(event.eligibility),
+        "eligibility": list(event.eligibility),
+        "materials": list(event.materials),
+        "links": list(event.links),
+        "venue": event.venue,
+        "issuer": event.issuer,
+        "deadline_iso": deadline_iso,
+        "event_start": event_start,
         "details": role_lines,
         "evidence": event.evidence,
         "deadline_dt": event.deadline.value,
+        "event": rules_v2.event_to_payload(event),
     }
 
 
@@ -730,8 +758,7 @@ def build_digest_v2(
     history: Sequence[Mapping[str, Any]] | None = None,
     group_names: Mapping[str, Any] | None = None,
 ) -> Digest:
-    """规则 v2 的摘要入口：事件层 → A/B/C/D 分节 → 老 Digest 结构。"""
-    del history  # 事件层自己去重；保留参数是为了和 build_digest 同签名
+    """规则 v3 的摘要入口：事件层 → 必看/可选/知悉分节 → 老 Digest 结构。"""
     from .domain import rules_v2
 
     base_now = now or now_local()
@@ -745,6 +772,22 @@ def build_digest_v2(
         rows.append(row)
     user = _v2_user(settings)
     events, _profiles = rules_v2.analyse(rows, user, now=moment)
+    prior: list[Any] = []
+    seen_prior: set[str] = set()
+    for entry in history or ():
+        if not isinstance(entry, Mapping):
+            continue
+        payload = entry.get("event") if isinstance(entry.get("event"), Mapping) else None
+        parsed_prior = rules_v2.event_from_payload(payload)
+        if parsed_prior is None:
+            continue
+        key = parsed_prior.event_id or ",".join(parsed_prior.source_ids[:3])
+        if key in seen_prior:
+            continue
+        seen_prior.add(key)
+        prior.append(parsed_prior)
+    if prior:
+        events = rules_v2.merge_with_prior(events, prior)
     current = rules_v2.select_current(events, now=moment)
     max_items = max(0, _as_int(getattr(settings, "max_items", 30), 30))
     ordered = sorted(
@@ -760,7 +803,7 @@ def build_digest_v2(
             groups.append(name)
     first_stamp = qq_digest.parse_timestamp(rows[0].get("received_at")) if rows else base_now
     body = rules_v2.render_push_text(
-        current,
+        ordered[:max_items],
         now=moment,
         max_items=max_items,
         message_count=len(rows),

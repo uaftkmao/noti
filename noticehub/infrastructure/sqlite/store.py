@@ -27,6 +27,19 @@ IMPORTANCE_BY_CATEGORY = {"urgent": 5, "action": 4, "academic": 3, "info": 3}
 
 MESSAGE_COLUMN_MIGRATIONS: tuple[str, ...] = ("source_text TEXT NOT NULL DEFAULT ''",)
 
+INBOX_COLUMN_MIGRATIONS: tuple[str, ...] = (
+    "bucket TEXT NOT NULL DEFAULT ''",
+    "event_class TEXT NOT NULL DEFAULT ''",
+    "category TEXT NOT NULL DEFAULT ''",
+    "action TEXT NOT NULL DEFAULT ''",
+    "summary TEXT NOT NULL DEFAULT ''",
+    "audience TEXT NOT NULL DEFAULT ''",
+    "deadline TEXT NOT NULL DEFAULT ''",
+    "details TEXT NOT NULL DEFAULT '[]'",
+    "confidence REAL NOT NULL DEFAULT 0",
+    "event_id TEXT NOT NULL DEFAULT ''",
+)
+
 TASK_COLUMN_MIGRATIONS: tuple[str, ...] = (
     "audience TEXT NOT NULL DEFAULT ''",
     "condition_text TEXT NOT NULL DEFAULT ''",
@@ -149,7 +162,17 @@ CREATE TABLE IF NOT EXISTS inbox_marks (
     reason TEXT NOT NULL DEFAULT '',
     method TEXT NOT NULL DEFAULT '',
     classified_at TEXT NOT NULL,
-    task_id INTEGER
+    task_id INTEGER,
+    bucket TEXT NOT NULL DEFAULT '',
+    event_class TEXT NOT NULL DEFAULT '',
+    category TEXT NOT NULL DEFAULT '',
+    action TEXT NOT NULL DEFAULT '',
+    summary TEXT NOT NULL DEFAULT '',
+    audience TEXT NOT NULL DEFAULT '',
+    deadline TEXT NOT NULL DEFAULT '',
+    details TEXT NOT NULL DEFAULT '[]',
+    confidence REAL NOT NULL DEFAULT 0,
+    event_id TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_inbox_verdict ON inbox_marks(verdict, classified_at);
 
@@ -217,6 +240,7 @@ _INBOX_PLACEHOLDER_LABELS = (
 )
 
 INBOX_KINDS = ("text", "image", "link", "file")
+INBOX_BUCKETS = ("must", "optional", "info", "filtered")
 
 
 def _inbox_stripped(column: str = "m.content") -> str:
@@ -421,6 +445,7 @@ class Store:
             connection.executescript(SCHEMA)
             self._add_columns(connection, "messages", MESSAGE_COLUMN_MIGRATIONS)
             self._add_columns(connection, "tasks", TASK_COLUMN_MIGRATIONS)
+            self._add_columns(connection, "inbox_marks", INBOX_COLUMN_MIGRATIONS)
             connection.execute("PRAGMA user_version=%d" % SCHEMA_VERSION)
             if recovered:
                 connection.execute(
@@ -896,21 +921,67 @@ class Store:
         reason: str = "",
         method: str = "",
         task_id: Any = None,
+        *,
+        extra: Mapping[str, Any] | None = None,
     ) -> None:
-        with self._connect() as connection:
-            connection.execute(
-                "INSERT OR REPLACE INTO inbox_marks"
-                " (msg_id, verdict, reason, method, classified_at, task_id)"
-                " VALUES (?, ?, ?, ?, ?, ?)",
-                (
-                    str(msg_id or ""),
-                    str(verdict or ""),
-                    str(reason or ""),
-                    str(method or ""),
-                    iso(now_local()),
-                    None if task_id is None else _as_int(task_id),
-                ),
+        base_columns = ["msg_id", "verdict", "reason", "method", "classified_at", "task_id"]
+        base_values: list[Any] = [
+            str(msg_id or ""),
+            str(verdict or ""),
+            str(reason or ""),
+            str(method or ""),
+            iso(now_local()),
+            None if task_id is None else _as_int(task_id),
+        ]
+        if isinstance(extra, Mapping) and extra:
+            details = extra.get("details")
+            if isinstance(details, (list, tuple)):
+                details_text = _json_text([str(value) for value in details if str(value).strip()])
+            elif isinstance(details, str):
+                details_text = details
+            else:
+                details_text = "[]"
+            extra_columns = [
+                "bucket", "event_class", "category", "action", "summary",
+                "audience", "deadline", "details", "confidence", "event_id",
+            ]
+            extra_values: list[Any] = [
+                str(extra.get("bucket") or ""),
+                str(extra.get("event_class") or ""),
+                str(extra.get("category") or ""),
+                str(extra.get("action") or ""),
+                str(extra.get("summary") or ""),
+                str(extra.get("audience") or ""),
+                str(extra.get("deadline") or ""),
+                details_text,
+                _as_float(extra.get("confidence"), 0.0),
+                str(extra.get("event_id") or ""),
+            ]
+            columns = base_columns + extra_columns
+            update_parts = ["%s = excluded.%s" % (column, column) for column in columns[1:]]
+            # 重新判定时保留已经建好的待办关联，别让用户点过的「转成待办」凭空消失。
+            update_parts = [
+                "task_id = CASE WHEN excluded.task_id IS NULL THEN inbox_marks.task_id ELSE excluded.task_id END"
+                if part.startswith("task_id =") else part
+                for part in update_parts
+            ]
+            sql = (
+                "INSERT INTO inbox_marks (%s) VALUES (%s)"
+                " ON CONFLICT(msg_id) DO UPDATE SET %s"
+                % (", ".join(columns), ", ".join("?" for _ in columns), ", ".join(update_parts))
             )
+            values = base_values + extra_values
+        else:
+            sql = (
+                "INSERT INTO inbox_marks (%s) VALUES (%s)"
+                " ON CONFLICT(msg_id) DO UPDATE SET "
+                "verdict = excluded.verdict, reason = excluded.reason, method = excluded.method,"
+                " classified_at = excluded.classified_at, task_id = excluded.task_id"
+                % (", ".join(base_columns), ", ".join("?" for _ in base_columns))
+            )
+            values = base_values
+        with self._connect() as connection:
+            connection.execute(sql, values)
 
     def unmarked_messages(
         self,
@@ -953,12 +1024,19 @@ class Store:
         promoted: Any = None,
         kind: Any = None,
         include_noise: Any = False,
+        bucket: Any = None,
     ) -> list[dict[str, Any]]:
         clauses = ["1 = 1"]
         params: list[Any] = []
         if verdict:
             clauses.append("k.verdict = ?")
             params.append(str(verdict))
+        if bucket:
+            selected_bucket = str(bucket)
+            if selected_bucket not in INBOX_BUCKETS:
+                raise ValueError("未知的分类：%s" % selected_bucket)
+            clauses.append("k.bucket = ?")
+            params.append(selected_bucket)
         if group_id:
             clauses.append("m.group_id = ?")
             params.append(str(group_id))
@@ -980,6 +1058,8 @@ class Store:
         sql = (
             "SELECT m.msg_id, m.source, m.event, m.received_at, m.group_id, m.group_name,"
             " m.sender_name, m.content, k.verdict, k.reason, k.method, k.task_id,"
+            " k.bucket, k.event_class, k.category, k.action, k.summary, k.audience,"
+            " k.deadline, k.details, k.confidence, k.event_id,"
             " %s AS kind" % _inbox_kind_expression()
             + " FROM messages AS m JOIN inbox_marks AS k ON k.msg_id = m.msg_id"
             # 同一秒收到的一批消息要按入库顺序给出来（rowid 升序），否则「最近的几条」
@@ -990,7 +1070,12 @@ class Store:
         params.extend([int(limit), int(offset)])
         with self._connect() as connection:
             rows = connection.execute(sql, params).fetchall()
-        return [dict(row) for row in rows]
+        items: list[dict[str, Any]] = []
+        for row in rows:
+            item = dict(row)
+            item["details"] = _json_list(item.get("details"))
+            items.append(item)
+        return items
 
     def inbox_counts(self, *, include_noise: Any = False) -> dict[str, int]:
         with self._connect() as connection:
@@ -1008,6 +1093,11 @@ class Store:
                 " FROM messages AS m JOIN inbox_marks AS k ON k.msg_id = m.msg_id"
                 " WHERE %s GROUP BY kind" % (_inbox_kind_expression(), visible_where)
             ).fetchall()
+            bucket_rows = connection.execute(
+                "SELECT k.bucket AS bucket, COUNT(*) AS amount"
+                " FROM messages AS m JOIN inbox_marks AS k ON k.msg_id = m.msg_id"
+                " WHERE %s AND k.bucket <> '' GROUP BY k.bucket" % visible_where
+            ).fetchall()
         counts = {"notice": 0, "suspect": 0, "noise": 0}
         for row in rows:
             counts[str(row["verdict"] or "")] = _as_int(row["amount"])
@@ -1016,6 +1106,12 @@ class Store:
             counts[kind_name] = 0
         for row in kind_rows:
             counts[str(row["kind"] or "text")] = _as_int(row["amount"])
+        for bucket_name in INBOX_BUCKETS:
+            counts[bucket_name] = 0
+        for row in bucket_rows:
+            key = str(row["bucket"] or "")
+            if key in INBOX_BUCKETS:
+                counts[key] = _as_int(row["amount"])
         counts["visible"] = sum(counts[kind_name] for kind_name in INBOX_KINDS)
         return counts
 

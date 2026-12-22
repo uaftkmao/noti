@@ -77,7 +77,7 @@ key 格式错误返回 `400 {"ok": false, "error": "Idempotency-Key 格式无效
 | `GET` | `/api/health` | **公开** | — | `200/503 {ok, service, database, receivers{dingtalk,wechat,chaoxing}, last_push_at, update_source, channels}` |
 | `GET` | `/health` | **公开** | — | 同上 |
 | `GET` | `/api/announcements` | 需要 | `refresh=1\|true\|yes` | `{ok, items[], current_version, checked_at, checking, from_cache, error}` |
-| `GET` | `/api/notices` | 需要 | — | `{items[], error?}`（推送记录） |
+| `GET` | `/api/notices` | 需要 | — | `{items[], error?}`（推送记录）；规则 v3 摘要的条目额外带 `events[]`（结构化事件）与 `buckets`（各分桶数量） |
 | `GET` | `/api/config/audit` | 需要 | — | `{ok, items[]}`（只报已生效的值，不重复探测） |
 | `GET` | `/api/insights` | 需要 | `days`（1–365，默认 30） | `{stats, insights}` |
 
@@ -132,7 +132,7 @@ curl.exe -s -X POST "http://127.0.0.1:8766/api/tasks/12?token=<token>" -H "Conte
 
 | 方法 | 路径 | 鉴权 | 参数 | 返回 |
 |---|---|---|---|---|
-| `GET` | `/api/inbox` | 需要 | `verdict`（`notice`/`suspect`/`noise`/`promoted`/空）、`group_id`、`q`、`limit`（1–100，默认 50）、`offset`（默认 0） | `{ok, items[], counts, total}` |
+| `GET` | `/api/inbox` | 需要 | `verdict`（`notice`/`suspect`/`noise`/`promoted`/空）、`kind`（`text`/`image`/`link`/`file`/空）、`bucket`（`must`/`optional`/`info`/`filtered`/空）、`include_noise`（`0`/`1`）、`group_id`、`q`、`limit`（1–100，默认 50）、`offset`（默认 0） | `{ok, items[], counts, total, kind, bucket, include_noise}` |
 | `GET` | `/api/inbox/image` | 需要 | `msg_id`（必填、唯一） | 图片字节；缺失回 404 |
 | `POST` | `/api/inbox/classify` | 需要 | `groups[]`、`since`、`until`、`limit`（1–20000，默认 1000） | `{ok, started}`；已有任务在跑回 409 |
 | `GET` | `/api/inbox/classify/status` | 需要 | — | `{running, stage, done, total, note, result, detail, state}` |
@@ -143,8 +143,9 @@ curl.exe -s -X POST "http://127.0.0.1:8766/api/tasks/12?token=<token>" -H "Conte
 行为要点：
 
 - `verdict=promoted` 是「已转待办」这个视图，不是第四种判定（`webapp.py:3183`）。
-- `counts` 无论筛选与否都返回全量四类计数；`total` 在带 `group_id`/`q` 时是实际重新数出来的，可能比 `counts` 小。
-- `items[]` 每项额外带 `has_image`（`webapp.py:3188`）。
+- `counts` 除 `notice`/`suspect`/`noise`/`promoted`/`visible`/四种 `kind` 外，还带 `must`/`optional`/`info`/`filtered` 分桶计数（只数收件箱可见条目）。
+- `items[]` 每项额外带 `has_image`、`bucket`、`event_class`、`category`、`action`、`summary`、`audience`、`deadline`、`details[]`、`confidence`、`event_id`；`bucket` 筛选取值非法回 400「分类筛选无效」。
+- 新消息落库后，规则 v3（`NOTICEHUB_RULES_V2=1`）会自动增量判定收件箱；手动「提取通知」用于回溯旧消息。
 - `/api/inbox/image` 只服务 `data/files/` 下的图片，拒绝 `..`、斜杠、非图片 MIME（含 `image/svg+xml`）。**副作用**：`POST /api/inbox/delete` 会把原图一起删掉，不留孤儿（`webapp.py:4083`）。
 - 分类任务与历史回溯**共用一把任务锁**：一个在跑时另一个回 409，提示「已有回溯任务在进行」。
 
