@@ -882,6 +882,7 @@ class ServiceTest(unittest.TestCase):
             "llm-defer",
             window_minutes=1,
             dashscope_api_key="test-key",
+            llm_enabled=True,
             llm_max_retries=0,
             llm_retry_backoff=0.0,
             llm_defer_max_attempts=3,
@@ -910,6 +911,7 @@ class ServiceTest(unittest.TestCase):
             "llm-auth",
             window_minutes=1,
             dashscope_api_key="test-key",
+            llm_enabled=True,
             llm_max_retries=0,
             llm_retry_backoff=0.0,
         )

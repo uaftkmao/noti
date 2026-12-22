@@ -218,7 +218,7 @@ class SummarizerTest(unittest.TestCase):
         self.assertIn("18:00", text)
 
     def test_missing_llm_key_reports_local_fallback(self) -> None:
-        settings = settings_for(dashscope_api_key="", llm_backend="ollama")
+        settings = settings_for(dashscope_api_key="", llm_backend="ollama", llm_enabled=True)
         digest = build_digest(settings, [record("m1", "请各班班长今天18:00前提交材料")], now=NOW)
         self.assertFalse(digest.llm_used)
         self.assertIn("未配置", digest.llm_error)
@@ -227,7 +227,7 @@ class SummarizerTest(unittest.TestCase):
         self.assertIn("本地规则筛选", digest.body)
 
     def test_codebuddy_runs_without_dashscope_key(self) -> None:
-        settings = settings_for(dashscope_api_key="", llm_backend="codebuddy")
+        settings = settings_for(dashscope_api_key="", llm_backend="codebuddy", llm_enabled=True)
         refine_path = "noticehub.summarizer.qq_digest.refine_with_dashscope"
         patched = mock.patch(refine_path, side_effect=lambda items, *a, **k: items)
         with patched as refine:
@@ -236,7 +236,7 @@ class SummarizerTest(unittest.TestCase):
         self.assertTrue(digest.llm_used)
 
     def test_ollama_without_dashscope_key_skips_llm(self) -> None:
-        settings = settings_for(dashscope_api_key="", llm_backend="ollama")
+        settings = settings_for(dashscope_api_key="", llm_backend="ollama", llm_enabled=True)
         with mock.patch("noticehub.summarizer.qq_digest.refine_with_dashscope") as refine:
             digest = build_digest(settings, [record("m1", "请各班班长今天18:00前提交材料")], now=NOW)
         refine.assert_not_called()
@@ -250,6 +250,7 @@ class SummarizerTest(unittest.TestCase):
             llm_max_retries=0,
             llm_retry_backoff=0.0,
             llm_backend="openai",
+            llm_enabled=True,
         )
         digest = build_digest(settings, [record("m1", "请各班班长今天18:00前提交材料")], now=NOW)
         self.assertEqual(len(digest.items), 1)
@@ -265,6 +266,7 @@ class SummarizerTest(unittest.TestCase):
             llm_backend="ollama",
             llm_max_retries=0,
             llm_retry_backoff=0.0,
+            llm_enabled=True,
         )
         with mock.patch("qq_digest.run_codebuddy") as codebuddy:
             build_digest(settings, [record("m1", "请各班班长今天18:00前提交材料")], now=NOW)
@@ -274,11 +276,19 @@ class SummarizerTest(unittest.TestCase):
         cases = (("codebuddy", True), ("ollama", False))
         for backend, expected in cases:
             with self.subTest(backend=backend):
-                settings = Settings(llm_backend=backend, dashscope_api_key="")
+                settings = Settings(llm_backend=backend, dashscope_api_key="", llm_enabled=True)
                 if expected:
                     self.assertTrue(settings.llm_active)
                 else:
                     self.assertFalse(settings.llm_active)
+
+    def test_llm_switch_off_skips_model_even_when_configured(self) -> None:
+        settings = settings_for(dashscope_api_key="sk-test", llm_backend="openai", llm_enabled=False)
+        with mock.patch("noticehub.summarizer.qq_digest.refine_with_dashscope") as refine:
+            digest = build_digest(settings, [record("m1", "请各班班长今天18:00前提交材料")], now=NOW)
+        refine.assert_not_called()
+        self.assertFalse(digest.llm_used)
+        self.assertEqual(digest.llm_error, "")
 
     def test_llm_summary_is_used_and_raw_text_is_hidden(self) -> None:
         stub = StubLlm({"items": [STUB_ITEM]}).start()
@@ -288,6 +298,7 @@ class SummarizerTest(unittest.TestCase):
             dashscope_endpoint=stub.endpoint,
             http_timeout=5,
             llm_backend="openai",
+            llm_enabled=True,
         )
         records = [record("m1", "请各班班长今天18:00前提交材料，这段原文不应该出现在推送中。")]
         digest = build_digest(settings, records, now=NOW)
