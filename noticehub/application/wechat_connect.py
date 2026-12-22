@@ -83,7 +83,7 @@ class WechatConnectRunner:
             self._finish(
                 "failed",
                 error="没能启动接入任务：%s" % (str(error) or "后台任务没有启动"),
-                hint="再点一次「一键接入电脑微信」；还不行就重启群务台。",
+                hint="再点一次「一键接入电脑微信」；还不行就重启小诺。",
                 category="other",
             )
         return self.snapshot()
@@ -142,7 +142,7 @@ class WechatConnectRunner:
             self._finish(
                 "failed",
                 error="一键接入只支持 Windows 电脑上的微信。",
-                hint="换到装了微信的 Windows 电脑上运行群务台，或在下面「手动填写密钥」里填 64 位十六进制密钥。",
+                hint="换到装了微信的 Windows 电脑上运行小诺，或在下面「手动填写密钥」里填 64 位十六进制密钥。",
                 category="unsupported",
             )
             return
@@ -152,7 +152,7 @@ class WechatConnectRunner:
             self._finish(
                 "failed",
                 error="找不到 .env 文件路径，密钥没有保存。",
-                hint="确认群务台安装目录里的 .env 可写，再重试。",
+                hint="确认小诺安装目录里的 .env 可写，再重试。",
                 category="env_write_failed",
             )
             return

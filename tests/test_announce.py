@@ -368,7 +368,7 @@ class ParseTest(unittest.TestCase):
         for keyword in ("日历", "手机端", "网页端", "NapCat", "自检", "Esc", "更新通道"):
             self.assertIn(keyword, body)
         # 10-31 这批：收件箱原图、标签式关键词、提速的具体数字、假按钮、产品名
-        for keyword in ("收件箱", "原图", "标签", "76–84 秒", "47 秒", "微信", "清空已完成", "群务台"):
+        for keyword in ("收件箱", "原图", "标签", "76–84 秒", "47 秒", "微信", "清空已完成", "小诺"):
             self.assertIn(keyword, body)
         # 面向用户的公告不许漏内部名词（漏一个就说明是从提交信息直接搬的）
         for jargon in ("onebot-attachment", "前缀", "CIM", "覆盖索引", "线程池", "payload"):

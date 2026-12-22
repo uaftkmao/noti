@@ -326,8 +326,8 @@ class Settings:
     wecom_ai_enabled: bool = False
     wecom_ai_token: str = ""
     wecom_ai_aes_key: str = ""
-    wecom_ai_bot_name: str = "小助手"
-    wecom_wake_words: tuple[str, ...] = ("小助手", "群务通")
+    wecom_ai_bot_name: str = "小诺"
+    wecom_wake_words: tuple[str, ...] = ("小诺", "小助手")
     wecom_corp_id: str = ""
     wecom_agent_id: str = ""
     wecom_secret: str = ""

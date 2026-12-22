@@ -7,8 +7,8 @@
 NOTICEHUB_WECOM_AI_ENABLED=1
 NOTICEHUB_WECOM_AI_TOKEN=随机获取的 Token
 NOTICEHUB_WECOM_AI_AES_KEY=随机获取的 EncodingAESKey
-NOTICEHUB_WECOM_AI_BOT_NAME=小助手
-NOTICEHUB_WECOM_WAKE_WORDS=小助手,群务通
+NOTICEHUB_WECOM_AI_BOT_NAME=小诺
+NOTICEHUB_WECOM_WAKE_WORDS=小诺,小助手
 
 # 主动提醒兜底：自建应用（私聊）
 NOTICEHUB_WECOM_CORP_ID=
@@ -53,7 +53,7 @@ https://<你的公网地址>/wecom/ai/callback
 ## 使用
 
 - 私聊：直接发消息。
-- 群聊：@机器人，或消息以“小助手 / 群务通”开头。
+- 群聊：@机器人，或消息以“小诺 / 小助手”开头。
 - 命令：`/notices`（最近通知汇总）、`/must`（只看必看）、`/optional`（只看可选参加）、`/info`（只看了解知悉）、`/tasks`、`/remind 明天下午3点交材料`、`/persona ...`、`/memory`、`/forget`、`/privacy on|off`、`/new`。
 - 工具：`get_notices` 按分桶查询最近通知，`search_notices` 按关键词搜索通知的对象、截止时间、要求与原文；模型也会收到最近 3 条必看通知作为上下文。
 - 上传知识库：网页“企业微信机器人 → 知识库”粘贴内容；后续可接聊天文件上传。

@@ -280,7 +280,7 @@ class QrViewportBrowserTest(unittest.TestCase):
         body = json.dumps({
             "ok": True, "installed": True, "running": True, "online": False, "engine_up": True,
             "phase": "waiting_qq", "stage": "waiting_qq", "nickname": "", "user_id": "",
-            "error": "引擎已就绪，等待 QQ 登录：请在你电脑上打开 QQ 并登录，群务台会自动接入。",
+            "error": "引擎已就绪，等待 QQ 登录：请在你电脑上打开 QQ 并登录，小诺会自动接入。",
         })
         route.fulfill(status=200, content_type="application/json", body=body)
 
@@ -295,7 +295,7 @@ class QrViewportBrowserTest(unittest.TestCase):
                 body = json.dumps({"ok": True, "pid": 1, "already_running": False})
             else:
                 body = json.dumps({"ok": False, "pid": None,
-                                   "error": "QQ 启动后没有出现在进程列表里；请手动打开 QQ，群务台会自动接入。"})
+                                   "error": "QQ 启动后没有出现在进程列表里；请手动打开 QQ，小诺会自动接入。"})
             route.fulfill(status=200, content_type="application/json", body=body)
 
         with sync_playwright() as playwright:
@@ -371,7 +371,7 @@ class QrViewportBrowserTest(unittest.TestCase):
                                                         const texts = [
                               'QQ 未登录',
                               '引擎还没安装：点「安装引擎」，装好会自动启动。',
-                              '引擎已就绪，等待 QQ 登录：请在你电脑上打开 QQ 并登录，群务台会自动接入，不用再点别处。',
+                              '引擎已就绪，等待 QQ 登录：请在你电脑上打开 QQ 并登录，小诺会自动接入，不用再点别处。',
                               '引擎正在启动，等几秒再刷新；一直不动就点「重启引擎」。'
                             ];
                             const rows = [];

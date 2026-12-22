@@ -78,7 +78,7 @@ class FakeResponse:
         return False
 
 
-def release_payload(tag="v1.1.0", *, name="群务台 1.1.0", digest="sha256:" + "a" * 64, size=1234):
+def release_payload(tag="v1.1.0", *, name="小诺 1.1.0", digest="sha256:" + "a" * 64, size=1234):
     asset = {
         "name": updater.ASSET_NAME,
         "size": size,
@@ -216,13 +216,13 @@ class CheckUrlTests(SignedManifestCheckMixin, unittest.TestCase):
         self.assertEqual(result["latest"]["tag"], "v2026.10.27")
 
     def test_latest_carries_name_notes_and_html_url_verbatim(self):
-        payload = release_payload(tag="v1.1.0", name="群务台 1.1.0 · 更新说明")
+        payload = release_payload(tag="v1.1.0", name="小诺 1.1.0 · 更新说明")
 
         with patch.object(updater.urllib.request, "urlopen", lambda request, timeout=None: FakeResponse([payload])):
             result = updater.check(channel="stable")
 
         latest = result["latest"]
-        self.assertEqual(latest["name"], "群务台 1.1.0 · 更新说明")
+        self.assertEqual(latest["name"], "小诺 1.1.0 · 更新说明")
         # notes 必须是 body 原文，不许格式化/截断
         self.assertEqual(latest["notes"], payload["body"])
         self.assertEqual(
@@ -451,7 +451,7 @@ class CheckDegradationTests(SignedManifestCheckMixin, unittest.TestCase):
 
     def test_ok_true_but_error_explains_missing_asset(self):
         # 线上版本必须比本机新，否则 updater 会先判「还没发布」根本不看附件。
-        payload = release_payload(tag="v" + APP_VERSION + ".1", name="群务台 " + APP_VERSION + ".1")
+        payload = release_payload(tag="v" + APP_VERSION + ".1", name="小诺 " + APP_VERSION + ".1")
         payload["assets"] = []
         with patch.object(updater.urllib.request, "urlopen", lambda request, timeout=None: FakeResponse([payload])):
             result = updater.check(channel="stable")
@@ -462,7 +462,7 @@ class CheckDegradationTests(SignedManifestCheckMixin, unittest.TestCase):
 
     def test_ok_true_but_error_explains_missing_digest(self):
         payload = release_payload(
-            tag="v" + APP_VERSION + ".1", name="群务台 " + APP_VERSION + ".1", digest=None
+            tag="v" + APP_VERSION + ".1", name="小诺 " + APP_VERSION + ".1", digest=None
         )
         with patch.object(updater.urllib.request, "urlopen", lambda request, timeout=None: FakeResponse([payload])):
             result = updater.check(channel="stable")
@@ -1271,7 +1271,7 @@ class ApplyAsyncTests(unittest.TestCase):
     def test_autostart_task_action_passes_no_browser(self):
         """开机自启是后台行为：计划任务的 launcher 分支必须带 --no-browser。
 
-        只注册 NoticeHub 一个任务；引擎由群务台自己启动，不再有 NapCat/看门狗任务。
+        只注册 NoticeHub 一个任务；引擎由小诺自己启动，不再有 NapCat/看门狗任务。
         """
         script = Path(__file__).parents[1] / "install-task.ps1"
         with tempfile.TemporaryDirectory() as tmp:
@@ -1480,7 +1480,7 @@ class LauncherUpdateCheckTests(unittest.TestCase):
                 "checked_at": "2026-10-11 13:00:00",
                 "has_update": True,
                 "error": "",
-                "latest": {"tag": "v1.1.0", "name": "群务台 1.1.0"},
+                "latest": {"tag": "v1.1.0", "name": "小诺 1.1.0"},
             }
             shown = []
             with patch.object(updater, "check", return_value=info):
@@ -1491,7 +1491,7 @@ class LauncherUpdateCheckTests(unittest.TestCase):
                     launcher._update_check_worker(root, data, "beta")
             self.assertEqual(len(shown), 1)
             self.assertIn("v1.1.0", shown[0][0])
-            self.assertEqual(shown[0][1], "群务台 有新版本")
+            self.assertEqual(shown[0][1], "小诺 有新版本")
             state = json.loads((data / "updates" / "state.json").read_text(encoding="utf-8"))
             self.assertEqual(state["notified_tag"], "v1.1.0")
             self.assertEqual(state["last_check"], "2026-10-11 13:00:00")

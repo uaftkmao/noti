@@ -31,7 +31,7 @@
 5. **S16【事实·中高】规则引擎的正则防护是启发式，能写出灾难性回溯**
    静态拦截只挡嵌套量词与多个无界 `.*`；实测 `(a|aa)+$` **通过校验**，且实测回溯耗时随长度指数增长：n=24 0.025s、n=26 0.068s、n=28 0.191s、n=30 0.463s（每 +2 字符约 ×2.5）。该正则对**每条群消息**执行（`service._apply_rules` → `rules.match`），而消息正文由群成员控制 → 一人在群里发 40~50 个 `a` 加一个 `b` 就能把收消息线程挂住数分钟。
 6. **S17【事实·中高】防火墙放行规则不限配置文件与来源**
-   `host_actions.firewall_allow_command()` 生成的是 `netsh advfirewall firewall add rule name="群务台 8766" dir=in action=allow protocol=TCP localport=8766` —— **没有 `profile=`、没有 `remoteip=`**，netsh 默认对所有配置文件生效（含「公用网络」）且允许任意来源。叠加 S13 默认监听 `0.0.0.0`：在咖啡厅/酒店 Wi-Fi 上，同一网络里每台设备都能访问登录页与所有公开端点。
+   `host_actions.firewall_allow_command()` 生成的是 `netsh advfirewall firewall add rule name="小诺 8766" dir=in action=allow protocol=TCP localport=8766` —— **没有 `profile=`、没有 `remoteip=`**，netsh 默认对所有配置文件生效（含「公用网络」）且允许任意来源。叠加 S13 默认监听 `0.0.0.0`：在咖啡厅/酒店 Wi-Fi 上，同一网络里每台设备都能访问登录页与所有公开端点。
 7. **S4【事实·中高】数据库无版本号、损坏无自愈、备份只靠手点**
    只有 `store.py:184-202` 的加列式迁移；坏库直接 `DatabaseError: file is not a database`，文件原样留着，无 `.bak`、无重建、无隔离；备份仅 `GET /api/backup`（`webapp.py:2259-2295`）手动触发。
 8. **S5【事实·中】`upsert_task` 竞态无 IntegrityError 兜底**
@@ -70,7 +70,7 @@
 | S3 | 安装前不复算哈希、无签名 | `updater.py:791-800` | 校验与安装之间文件被替换 | 装上未验证代码 | 高 | 中 | 事实（TOCTOU） | 校验后替换 zip 再安装 | 安装脚本内复算 + 代码签名 |
 | S15 | 清单同时给 URL 与哈希 | `updater.py:download()` 用 `info["download_url"]`/`fallbacks` | 清单被篡改 | 任意来源安装包 | 中高 | 高 | 事实 | 改本地清单指向自建 URL | 域名白名单 + 哈希硬编码在代码里 |
 | S16 | 正则防护可绕过，回溯爆炸 | `rules.py` 静态检查；实测 `(a|aa)+$` 通过；n=30→0.463s | 规则写错 + 群成员发特定文本 | 收消息线程长时间阻塞 | 中高 | 高 | 事实（实测） | `parse_rules` 传 `(a|aa)+$` 看是否通过 | 换 `re2`/超时执行/长度上限 |
-| S17 | 防火墙规则不限配置文件/来源 | `host_actions.firewall_allow_command()` | 首次放行后接入公共网络 | 公共同网设备可访问 | 中高 | 高 | 事实 | `netsh ... show rule name="群务台 8766"` 看 Profile/RemoteIP | 加 `profile=private,domain` + `remoteip=localsubnet` |
+| S17 | 防火墙规则不限配置文件/来源 | `host_actions.firewall_allow_command()` | 首次放行后接入公共网络 | 公共同网设备可访问 | 中高 | 高 | 事实 | `netsh ... show rule name="小诺 8766"` 看 Profile/RemoteIP | 加 `profile=private,domain` + `remoteip=localsubnet` |
 | S4 | 库无版本/无自愈/无自动备份 | `store.py:184-202`；`webapp.py:2259-2295` | 断电、磁盘错误 | 历史不可恢复 | 中高 | 高 | 事实 | 写随机字节后启动 | `user_version`+`integrity_check`+每日快照 |
 | S5 | upsert 竞态无兜底 | `store.py:76,649-665` | 两线程同 task_key | 待办丢失/同步中断 | 中 | 中高 | 事实 | 并发同 key | `ON CONFLICT DO UPDATE` |
 | S18 | OneBot 空令牌全放行 | `receiver.py:116-119`；`config.py:270,454` | 未设令牌且绑定改 `0.0.0.0` | 伪造消息注入 | 中 | 高 | 事实 | 空 token + 改 host 后 POST 事件 | 启动时自动生成令牌并强制鉴权 |

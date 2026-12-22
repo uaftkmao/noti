@@ -68,7 +68,7 @@ def command_run(args: argparse.Namespace) -> int:
                 logger.info("已随程序自动安装 QQ 引擎：%s", auto.get("version") or "")
             else:
                 logger.warning("没有自动安装 QQ 引擎：%s", auto.get("error") or "")
-        except Exception:  # noqa: BLE001 - 自动安装失败不能挡住群务台本身启动
+        except Exception:  # noqa: BLE001 - 自动安装失败不能挡住小诺本身启动
             logging.getLogger("main").exception("自动安装 QQ 引擎时出错")
         service.run_forever(poll_seconds=args.poll)
     finally:

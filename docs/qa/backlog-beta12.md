@@ -28,7 +28,7 @@
 ## P2 代码质量与品牌
 
 - [x] 托盘加真机 CI（现在只有假 pystray） —— 托盘是常驻入口，却只在 mock 上验证过，真机崩溃无人发现；验收：CI 在真实 Windows 环境启动一次托盘、断言图标出现与菜单可用，失败能让发布红。已完成 - 落地（CI 进程链路 + 本地真机脚本）：`.github/workflows/tests.yml` 的 `tray-smoke` 跑进程链路（runner 无桌面会话，硬断图标必然 flaky），真图标/菜单留在 `tools/tray-smoke.ps1`（不带 `-NoUi` 时跑）。
-- [x] 统一三个名字（群务台 / notice-hub / qq-live-digest） —— 同一产品三种叫法，用户搜文档、报错、提 issue 都对不上；验收：定一个对外名与一个仓库名并写入术语表，对外文案、页面标题、文档一律用对外名，代码/包名保留仓库名，全文检索不再出现混用。已完成 - 已改 9 处 + 建 `docs/qa/glossary.md`。
+- [x] 统一三个名字（小诺 / notice-hub / qq-live-digest） —— 同一产品三种叫法，用户搜文档、报错、提 issue 都对不上；验收：定一个对外名与一个仓库名并写入术语表，对外文案、页面标题、文档一律用对外名，代码/包名保留仓库名，全文检索不再出现混用。已完成 - 已改 9 处 + 建 `docs/qa/glossary.md`。
 
 ## 不在这份清单里的派生清理（本轮已完成）
 
@@ -97,7 +97,7 @@
 来源：2026-10-27 开发负责人确认。两条都是**已落地、记进清单备查**，不是待开工项。
 
 - [x] S1 自定义消息提取逻辑（已落地：`qq_live_digest/service.py:982-1007` `_enrich_item_from_events`；`_sync_tasks` 在 `service.py:1016-1017` 调用；抽取器 `qq_live_digest/event_extract.py`） —— LLM 没给 deadline 的行动项以前在 `is_task_eligible` 就被当「纯信息」筛掉，所以待办提取不准；现在先跑 `extract_events(text, min_level="medium")` 补时间（顺带把地点写进 details），补完再判门槛。用 `medium` 作下限是因为 `low` 只有地点没有时间，拿来当待办依据太噪。验收：一条只写「明天下午三点开会」的群消息，在 LLM 不出 deadline 的情况下也能进待办并带截止时间；没有时间也没有地点的纯信息仍然不进待办。
-- [x] S2 群务台↔电脑同步从 WiFi 改为 ICS 文件导入（已落地：`qq_live_digest/webapp.py:960-988` `_tailscale_calendar_url`、`:1339-1351` `_advertised_calendars`、`:3175` `/api/sync/test` 放行公网地址） —— 以前手机离开同一 Wi-Fi 就订阅不到日历，是「手机上看待办」这条主链路的断点；现在读回 `tailscale serve status --json`，只要 `:443` 上有一条把 `*.ics` 反代到本机端口的规则，就把公网 https 地址排在局域网地址前面，手机日历用流量或任意 Wi-Fi 都能订阅。验收：装好 Tailscale 并开通 Funnel 后，订阅卡片第一条是公网 `https://<机器名>.ts.net/xxx.ics`，iPhone 蜂窝网络下能刷新出条目；没开 Funnel 时退回局域网地址并照旧给开通入口。（公网地址依赖本机装 Tailscale 并开 Funnel，属环境依赖，不是代码缺口。）
+- [x] S2 小诺↔电脑同步从 WiFi 改为 ICS 文件导入（已落地：`qq_live_digest/webapp.py:960-988` `_tailscale_calendar_url`、`:1339-1351` `_advertised_calendars`、`:3175` `/api/sync/test` 放行公网地址） —— 以前手机离开同一 Wi-Fi 就订阅不到日历，是「手机上看待办」这条主链路的断点；现在读回 `tailscale serve status --json`，只要 `:443` 上有一条把 `*.ics` 反代到本机端口的规则，就把公网 https 地址排在局域网地址前面，手机日历用流量或任意 Wi-Fi 都能订阅。验收：装好 Tailscale 并开通 Funnel 后，订阅卡片第一条是公网 `https://<机器名>.ts.net/xxx.ics`，iPhone 蜂窝网络下能刷新出条目；没开 Funnel 时退回局域网地址并照旧给开通入口。（公网地址依赖本机装 Tailscale 并开 Funnel，属环境依赖，不是代码缺口。）
 
 ## 搁置：task-113 stash（2026-10-10 10:26）
 

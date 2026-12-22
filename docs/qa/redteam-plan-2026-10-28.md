@@ -11,7 +11,7 @@
 |---|---|---|---|---|
 | S1a | 令牌不再进 URL：`?token=` 仅用于换取 `HttpOnly; SameSite=Lax` 会话 Cookie，之后页面不再依赖 URL 令牌 | 后端 | `qq_live_digest/webapp.py`（`_authorized`、`_route_get_root`）、`tests/test_webapp.py` | 浏览器实测：首次访问后刷新，URL 无 token 仍可操作；`localStorage['qq_digest_token']` 不再写入 |
 | S1b | 配对二维码改用 5 分钟一次性配对码，不再编入长期令牌 | 后端+前端 | `webapp.py:758` 一带、`pairing.py`、`web_static/js/pair.js` | 手机扫码完成配对，桌面端会话不受影响；旧令牌二维码失效 |
-| S17 | 防火墙规则限定 `profile=private,domain` + `remoteip=localsubnet` | Yukino（脚本） | `qq_live_digest/host_actions.py`、`packaging/launcher.py`、`tests/test_host_actions.py` | `netsh advfirewall firewall show rule name="群务台 8766"` 输出含 Profile=Private,Domain 与 RemoteIP=LocalSubnet |
+| S17 | 防火墙规则限定 `profile=private,domain` + `remoteip=localsubnet` | Yukino（脚本） | `qq_live_digest/host_actions.py`、`packaging/launcher.py`、`tests/test_host_actions.py` | `netsh advfirewall firewall show rule name="小诺 8766"` 输出含 Profile=Private,Domain 与 RemoteIP=LocalSubnet |
 | S20 | `/api/health` 说真话：纳入「库可写、接收线程存活、上次成功推送时间、更新源可达」，坏项降级返回 503 | 后端 | `webapp.py`（`_route_get_health`）、`service.py`（暴露状态）、`tests/test_webapp.py` | 手工占住 8765 后启动，`/api/health` 返回 503 且 `reasons` 指出 onebot 未起来 |
 
 红线：不动 `data/**`、`.env*`、`logs/**`、`.venv/**`、`.reports/**`、`packaging/**`（S17 的 `packaging/launcher.py` 属例外，单独授权）；不 commit / 不打包 / 不重启 `F:\notice-hub`。

@@ -31,7 +31,7 @@ function applyQQConnectState(state, accountLabel, statusOwnsMessage) {
     engine_missing: { primary: ['auto-setup', '安装引擎'], secondary: null, engine: '还没装 QQ 引擎。', nextStep: '点「安装引擎」，装好会自动启动。' },
     installed_not_running: { primary: ['go', '启动引擎'], secondary: null, engine: '引擎已安装，还没启动。', nextStep: '点「启动引擎」，然后打开你电脑上的 QQ 并登录。' },
     starting: { primary: null, secondary: ['restart-engine', '重启引擎'], engine: '引擎正在启动…', nextStep: '等几秒，状态会自动刷新；一直不动就点「重启引擎」。' },
-    waiting_qq: { primary: ['open-qq', '打开 QQ'], secondary: ['restart-engine', '重启引擎'], engine: '引擎已就绪，等待 QQ 登录。', nextStep: '在你电脑上打开 QQ 并登录；登录后群务台会自动接入，不用再点别处。' },
+    waiting_qq: { primary: ['open-qq', '打开 QQ'], secondary: ['restart-engine', '重启引擎'], engine: '引擎已就绪，等待 QQ 登录。', nextStep: '在你电脑上打开 QQ 并登录；登录后小诺会自动接入，不用再点别处。' },
     running_online: { primary: null, secondary: ['restart-engine', '重启引擎'], engine: 'QQ 已接入。', nextStep: '已接入：' + (accountLabel || '当前账号') + '，等通知就行。' },
     error: { primary: ['restart-engine', '重启引擎'], secondary: null, engine: '引擎状态异常。', nextStep: '点「重启引擎」；还不行就看设置页里的引擎日志。' }
   };
@@ -568,7 +568,7 @@ function runOpenQq() {
   setupApi('/api/engine/open-qq', {method: 'POST', body: '{}', headers: {'Content-Type': 'application/json'}, timeoutMs: 60000})
     .then(function (x) {
       if (!x.ok) throw Error(x.error || '打开 QQ 失败');
-      if (steps) steps.textContent = '已打开 QQ，请登录；登录后群务台会自动接入。';
+      if (steps) steps.textContent = '已打开 QQ，请登录；登录后小诺会自动接入。';
       checkSetup();
     })
     .catch(function (e) { holdSetupStatus(); if (steps) steps.textContent = '打开 QQ 失败：' + e.message; })
@@ -678,7 +678,7 @@ function renderJourney(status){
   var titles=['先启动引擎，QQ 消息才能被接手','在你电脑上打开 QQ 并登录','挑出要订阅的 QQ 群'];
   var texts=[
     '在「设置 → 托管设置」里点「开始托管」启动引擎；你自己的 QQ 不会被关掉。',
-    '到「设置 → 消息源 → QQ」点「打开 QQ」，在 QQ 窗口里登录；登录后群务台会自动接入。',
+    '到「设置 → 消息源 → QQ」点「打开 QQ」，在 QQ 窗口里登录；登录后小诺会自动接入。',
     '在「设置 → 消息源 → QQ」里点「选择订阅群」，勾选要变成待办的群，再点「保存订阅」。'
   ];
   var labels=['去开启托管','去登录 QQ','去选群'];

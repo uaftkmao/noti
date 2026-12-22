@@ -67,7 +67,7 @@ def base_document() -> dict:
             {
                 "tag": "v1.2.0",
                 "version": "1.2.0",
-                "name": "群务台 1.2.0",
+                "name": "小诺 1.2.0",
                 "notes": "中文说明也要参与签名",
                 "published_at": "2026-10-28T00:00:00Z",
                 "asset_name": "QQ-Notice-Hub.zip",
@@ -423,7 +423,7 @@ class FailClosedWiringTest(_PatchedKey):
         ]
         release = {
             "tag_name": "v9.9.9",
-            "name": "群务台 9.9.9",
+            "name": "小诺 9.9.9",
             "body": "notes",
             "published_at": "2026-10-28T00:00:00Z",
             "assets": [

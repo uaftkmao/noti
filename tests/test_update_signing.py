@@ -56,7 +56,7 @@ def base_document() -> dict:
             {
                 "tag": "v1.2.0",
                 "version": "1.2.0",
-                "name": "群务台 1.2.0",
+                "name": "小诺 1.2.0",
                 "notes": "中文说明也要参与签名",
                 "published_at": "2026-10-28T00:00:00Z",
                 "asset_name": "QQ-Notice-Hub.zip",

@@ -8,7 +8,7 @@
 
 1. 打开 [Releases](https://github.com/uaftkmao/notice-hub/releases)，选择最新版本。
 2. 下载 `QQ-Notice-Hub.zip`。
-3. 退出群务台，把压缩包内容解压覆盖到安装目录。
+3. 退出小诺，把压缩包内容解压覆盖到安装目录。
 4. 启动 `QQ-Notice-Hub.exe`。
 
 升级同样覆盖安装目录即可；`data\` 与 `.env` 不会被覆盖。当前包没有代码签名，SmartScreen 可能提示「Windows 已保护你的电脑」，需要点「更多信息 → 仍要运行」。
@@ -36,7 +36,7 @@ Copy-Item .env.example .env
 .\install-task.ps1
 ```
 
-脚本只注册 `NoticeHub` 主任务，不会再注册任何引擎任务：引擎由群务台在「开始托管 / 启动引擎」时启动。如果你从托盘菜单主动选择「退出」，它会记录人工退出标记，不会被自动拉起。
+脚本只注册 `NoticeHub` 主任务，不会再注册任何引擎任务：引擎由小诺在「开始托管 / 启动引擎」时启动。如果你从托盘菜单主动选择「退出」，它会记录人工退出标记，不会被自动拉起。
 
 移除计划任务运行 `uninstall-task.ps1`。不要用管理员权限直接运行服务主进程；需要防火墙放行时由托盘按请求单独提权。
 
@@ -70,7 +70,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File packaging\build.ps1
 
 ### 推荐：下载新版压缩包覆盖
 
-从 [Releases](https://github.com/uaftkmao/notice-hub/releases) 下载最新 `QQ-Notice-Hub.zip`，退出群务台后解压覆盖安装目录。`data\` 与 `.env` 会保留，不需要重新配置。
+从 [Releases](https://github.com/uaftkmao/notice-hub/releases) 下载最新 `QQ-Notice-Hub.zip`，退出小诺后解压覆盖安装目录。`data\` 与 `.env` 会保留，不需要重新配置。
 
 ### 从源码更新
 

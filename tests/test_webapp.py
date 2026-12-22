@@ -2114,7 +2114,7 @@ class DashboardThemeTest(unittest.TestCase):
         self.assertIn('class="connect-hint"', PAGE_SOURCE)
         self.assertIn('title="第一次用点这个：安装引擎并启动"', PAGE_SOURCE)
         self.assertIn('title="启动 QQ 接入引擎；不会退出你正在用的 QQ"', PAGE_SOURCE)
-        self.assertIn('title="打开你电脑上的 QQ；登录后群务台会自动接入"', PAGE_SOURCE)
+        self.assertIn('title="打开你电脑上的 QQ；登录后小诺会自动接入"', PAGE_SOURCE)
         self.assertIn('title="引擎卡住时点这个：停掉本安装的引擎再启动一次"', PAGE_SOURCE)
         self.assertIn(".connect-hint,.star-note{margin:var(--space-2) 0 0;color:var(--faint);font-size:var(--fs-2)}", self._current_stylesheet())
 
@@ -3537,7 +3537,7 @@ class TaskApiTest(unittest.TestCase):
             "allowed": False,
             "port": 8766,
             "command": (
-                'netsh advfirewall firewall add rule name="群务台 8766" '
+                'netsh advfirewall firewall add rule name="小诺 8766" '
                 "dir=in action=allow protocol=TCP localport=8766"
             ),
         }
@@ -4684,7 +4684,7 @@ class TaskApiTest(unittest.TestCase):
             "update_result": {
                 "ok": True, "checked_at": "2026-10-11 12:00:00", "channel": "beta",
                 "current": {"version": current_version, "tag": "v" + current_version},
-                "latest": {"tag": tag, "version": tag[1:], "name": "群务台 " + tag, "notes": "", "notes_html": "",
+                "latest": {"tag": tag, "version": tag[1:], "name": "小诺 " + tag, "notes": "", "notes_html": "",
                            "published_at": "2026-10-11T01:02:03Z", "asset_name": "QQ-Notice-Hub.zip", "size": 1048576,
                            "sha256": "ab" * 32, "download_url": "https://example.invalid/x.zip", "html_url": "https://example.invalid/rel"},
                 "has_update": True, "error": "",
@@ -4712,7 +4712,7 @@ class TaskApiTest(unittest.TestCase):
         info = {
             "ok": True, "checked_at": "2026-10-11 12:00:00", "channel": "beta",
             "current": {"version": "1.0.0", "tag": "v1.0.0"},
-            "latest": {"tag": "v9.9.9", "version": "9.9.9", "name": "群务台 v9.9.9", "notes": notes,
+            "latest": {"tag": "v9.9.9", "version": "9.9.9", "name": "小诺 v9.9.9", "notes": notes,
                        "published_at": "2026-10-11T01:02:03Z", "asset_name": "QQ-Notice-Hub.zip", "size": 1048576,
                        "sha256": "ab" * 32, "download_url": "https://example.invalid/x.zip", "html_url": "https://example.invalid/rel"},
             "has_update": True, "error": "",
@@ -5581,7 +5581,7 @@ class TaskApiTest(unittest.TestCase):
         self.assertEqual(self._post("/api/onboarding/accept", {}, token="")["accepted_at"], first["accepted_at"])
 
     def test_page_contains_onboarding_and_donation_copy(self) -> None:
-        for text in ("支持开发者", "/api/donate/qr.png", "欢迎使用群务台", "我知道了，开始使用", "/api/onboarding", 'id="onboarding-close"', 'aria-label="关闭"', 'id="onboarding-error"'):
+        for text in ("支持开发者", "/api/donate/qr.png", "欢迎使用小诺", "我知道了，开始使用", "/api/onboarding", 'id="onboarding-close"', 'aria-label="关闭"', 'id="onboarding-error"'):
             self.assertIn(text, PAGE_SOURCE)
         # 这是风险提示而不是要用户签的协议：不许再出现「我已阅读并理解 / 稍后再说」这种
         # 假装要同意、不同意也能用的假门。
@@ -6090,7 +6090,7 @@ class TaskApiTest(unittest.TestCase):
         with urllib.request.urlopen(request, timeout=5) as response:
             body = response.read().decode("utf-8")
         # 页签写的是产品名：锁标签本身，别用页面里到处都有的品牌字样冒充。
-        self.assertIn("<title>群务台</title>", body)
+        self.assertIn("<title>小诺</title>", body)
         self.assertNotIn("群消息待办", body)
         self.assertIn("/api/tasks", body)
 
@@ -7587,7 +7587,7 @@ class TaskApiTest(unittest.TestCase):
             page = response.read().decode("utf-8")
         # QQ 卡文案精简后只留：独立目录不动平时 QQ、保持登录、点启动引擎/打开 QQ、登录后自动接入。
         for text in ("引擎装在独立目录，不会动你平时用的 QQ。", "保持 QQ 登录。",
-                     "登录后群务台会自动接入，不用在这里扫码。",
+                     "登录后小诺会自动接入，不用在这里扫码。",
                      "点「启动引擎」，再点「打开 QQ」，在 QQ 窗口里登录要接入的账号。",
                      "选择订阅群", "QQ 接入由第三方运行时 SnowLuma 完成"):
             self.assertIn(text, PAGE_SOURCE, text)
@@ -7809,7 +7809,7 @@ class PairingNetworkDiagnosticsTest(unittest.TestCase):
     @staticmethod
     def _inbound_rule(**overrides: str) -> dict[str, str]:
         rule = {
-            "rule name": "群务台 8766",
+            "rule name": "小诺 8766",
             "enabled": "Yes",
             "direction": "In",
             "action": "Allow",
@@ -7823,7 +7823,7 @@ class PairingNetworkDiagnosticsTest(unittest.TestCase):
             result = webapp._firewall_allows(8766)
         self.assertTrue(result["checked"])
         self.assertTrue(result["allowed"])
-        self.assertEqual(result["rule"], "群务台 8766")
+        self.assertEqual(result["rule"], "小诺 8766")
         self.assertIn("localport=8766", result["command"])
 
     def test_firewall_does_not_treat_other_ports_as_open(self) -> None:
@@ -8638,7 +8638,7 @@ function scenarioWechatKeySaveValidatesAndPosts() {
         && body.wechat_key === '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
       const cleared = env.elements['wx-key'].value === '';
       const statusText = env.elements['wx-key-status'].textContent;
-      // 手动密钥保存会 reload reader，立刻生效；本轮删掉了「重启群务台后生效」这句误导文案，
+      // 手动密钥保存会 reload reader，立刻生效；本轮删掉了「重启小诺后生效」这句误导文案，
       // 所以既要认新文案，也要守住「不许再让用户去重启」。
       const okText = statusText.indexOf('已保存并生效') >= 0 && statusText.indexOf('重启') < 0;
       resolve({
@@ -9405,7 +9405,7 @@ chain.then(function () {
         self.assertIn("if (loadButton && !loadButton.disabled) loadButton.click();", PAGE_SOURCE)
         # 旧文案（把整句话发给 AI 助手代做、跑 --write-env 命令行、死路脚本）都不许残留。
         self.assertNotIn("首选：让 AI 助手代做", PAGE_SOURCE)
-        self.assertNotIn("帮我取微信密钥并写进群务台的 .env", PAGE_SOURCE)
+        self.assertNotIn("帮我取微信密钥并写进小诺的 .env", PAGE_SOURCE)
         self.assertNotIn("wechat_receiver --write-env", PAGE_SOURCE)
         self.assertNotIn("写进 .env 的 NOTICEHUB_WECHAT_KEY", PAGE_SOURCE)
         self.assertNotIn(r"tools\\wechat_probe.py --help", PAGE_SOURCE)

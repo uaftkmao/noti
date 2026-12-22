@@ -14,7 +14,7 @@
 
 ## 升级 QQ 之后接入失败 / 老是掉线怎么办
 
-先看右下角托盘图标还在不在。不在就是群务台没在跑，双击安装目录里的 `QQ-Notice-Hub.exe` 启动它。
+先看右下角托盘图标还在不在。不在就是小诺没在跑，双击安装目录里的 `QQ-Notice-Hub.exe` 启动它。
 
 托盘在、网页显示没接入，去「设置 → 消息源 → QQ」点「重启引擎」。引擎会只停掉本安装目录的进程，再重新拉起。
 
@@ -30,7 +30,7 @@
 NOTICEHUB_SNOWLUMA_PACKAGE=E:\path\to\SnowLuma-win-x64.zip
 ```
 
-重启群务台后再点「安装引擎」。安装会校验 `release.json`，解压失败会保留原因在 `/api/engine/install/status` 与页面提示里。
+重启小诺后再点「安装引擎」。安装会校验 `release.json`，解压失败会保留原因在 `/api/engine/install/status` 与页面提示里。
 
 ## 引擎和 QQ 版本必须匹配
 
@@ -43,7 +43,7 @@ NOTICEHUB_SNOWLUMA_PACKAGE=E:\path\to\SnowLuma-win-x64.zip
 3. 还不行就点「重启引擎」，再看设置页的引擎日志；
 4. 引擎与 QQ 实在对不上时，只能等匹配的新引擎包；这期间微信、钉钉、学习通和手动导入仍然可用。
 
-## 登录了但群务台没接入
+## 登录了但小诺没接入
 
 登录发生在 QQ 客户端里，不在网页上。确认三件事：
 
@@ -57,7 +57,7 @@ NOTICEHUB_SNOWLUMA_PACKAGE=E:\path\to\SnowLuma-win-x64.zip
 
 服务默认用 8766（网页）、8765（引擎上报）、3000（反查引擎）、5099（引擎 WebUI）。启动报端口占用时：
 
-1. 先确认不是自己开着的另一个群务台：任务管理器里看有没有多出来的 `QQ-Notice-Hub.exe` / `qq-live-digest.exe`。
+1. 先确认不是自己开着的另一个小诺：任务管理器里看有没有多出来的 `QQ-Notice-Hub.exe` / `qq-live-digest.exe`。
 2. 改了端口就得跟着改 `.env` 里的 `NOTICEHUB_WEB_PORT` / `NOTICEHUB_ONEBOT_PORT`，并重启服务。
 3. 改完端口，手机端和日历订阅的地址也要跟着换。
 
@@ -65,7 +65,7 @@ NOTICEHUB_SNOWLUMA_PACKAGE=E:\path\to\SnowLuma-win-x64.zip
 
 按以下顺序排查：
 
-1. **防火墙**（最常见）。在跑群务台的那台电脑上用管理员 PowerShell 执行：
+1. **防火墙**（最常见）。在跑小诺的那台电脑上用管理员 PowerShell 执行：
    ```powershell
    netsh advfirewall firewall add rule name="notice-hub 8766" dir=in action=allow protocol=TCP localport=8766
    ```

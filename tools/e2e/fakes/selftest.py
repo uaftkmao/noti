@@ -235,7 +235,7 @@ def selftest_dingtalk(root: Path) -> None:
 def selftest_push(root: Path) -> None:
     sink = start("push", root=str(root / "push_ok"))
     try:
-        status, body = http_json(sink.base_url + "/hook", {"content": "【学院通知】请提交材料", "title": "群务台"})
+        status, body = http_json(sink.base_url + "/hook", {"content": "【学院通知】请提交材料", "title": "小诺"})
         check("push: 收包回 200", status == 200 and body == {}, "status=%s" % status)
         http_json(sink.base_url + "/other", {"x": 1})
         status, state = http_json(sink.base_url + "/__state")

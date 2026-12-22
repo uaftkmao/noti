@@ -14,7 +14,7 @@ _SPEC = importlib.util.spec_from_file_location("version_bump", _SCRIPT)
 version_bump = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(version_bump)
 
-_README = """# 群务台
+_README = """# 小诺
 
 [下载测试版 v1.1.0-beta.11](https://example.com/releases/tag/v1.1.0-beta.11)
 
@@ -33,8 +33,8 @@ _GRADLE = """android {
 """
 
 _ANNOUNCEMENTS = """{"version": 1, "items": [
-  {"id": "a", "date": "2026-10-15", "title": "群务台 1.1.0 测试版（beta.1）已发布"},
-  {"id": "b", "date": "2026-10-24", "title": "群务台 1.1.0 测试版（beta.11）已发布"}
+  {"id": "a", "date": "2026-10-15", "title": "小诺 1.1.0 测试版（beta.1）已发布"},
+  {"id": "b", "date": "2026-10-24", "title": "小诺 1.1.0 测试版（beta.11）已发布"}
 ]}
 """
 

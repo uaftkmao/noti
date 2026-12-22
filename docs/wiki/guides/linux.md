@@ -49,9 +49,9 @@ systemctl --user disable notice-hub.service
 
 ## 可选：自备 OneBot v11 引擎
 
-SnowLuma 引擎目前只提供 Windows 构建；Linux 上的群务台可以正常跑网页、推送、日历和其他来源，但不负责启动 QQ 引擎。
+SnowLuma 引擎目前只提供 Windows 构建；Linux 上的小诺可以正常跑网页、推送、日历和其他来源，但不负责启动 QQ 引擎。
 
-需要接入 QQ 时，可自行在 Linux 上部署一个兼容 OneBot v11 的实现，向群务台接收器上报事件，并在 `.env` 中启用：
+需要接入 QQ 时，可自行在 Linux 上部署一个兼容 OneBot v11 的实现，向小诺接收器上报事件，并在 `.env` 中启用：
 
 ```dotenv
 NOTICEHUB_ONEBOT_ENABLED=1
@@ -62,7 +62,7 @@ NOTICEHUB_SNOWLUMA_API_URL=http://<引擎地址>:3000
 NOTICEHUB_SNOWLUMA_API_TOKEN=<同上>
 ```
 
-接收器监听 `127.0.0.1:8765`，事件 POST 到 `/onebot/event`；群务台通过 `NOTICEHUB_SNOWLUMA_API_URL` 调 `get_group_list` 与历史消息。容器内的 `127.0.0.1` 指向容器本身：跨容器访问时改用 `host.docker.internal` 或宿主机网桥地址，并限制防火墙访问。
+接收器监听 `127.0.0.1:8765`，事件 POST 到 `/onebot/event`；小诺通过 `NOTICEHUB_SNOWLUMA_API_URL` 调 `get_group_list` 与历史消息。容器内的 `127.0.0.1` 指向容器本身：跨容器访问时改用 `host.docker.internal` 或宿主机网桥地址，并限制防火墙访问。
 
 ## 当前不支持
 

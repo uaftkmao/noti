@@ -50,7 +50,7 @@ def _settings(**over):
         "wecom_ai_enabled": True,
         "wecom_ai_token": TOKEN,
         "wecom_ai_aes_key": AES_KEY,
-        "wecom_ai_bot_name": "小助手",
+        "wecom_ai_bot_name": "小诺",
         "wecom_corp_id": "",
         "wecom_agent_id": "",
         "wecom_secret": "",
@@ -86,13 +86,13 @@ class WeComCryptoTests(unittest.TestCase):
         event = normalize_ai_bot_event(
             {
                 "msgtype": "text",
-                "text": {"content": "@小助手 我明天有什么待办"},
+                "text": {"content": "@小诺 我明天有什么待办"},
                 "from": {"userid": "u1"},
                 "chattype": "group",
                 "chatid": "g1",
                 "msgid": "m1",
             },
-            bot_name="小助手",
+            bot_name="小诺",
         )
         self.assertIsNotNone(event)
         assert event is not None
@@ -177,7 +177,7 @@ class ChatEngineTests(unittest.TestCase):
         self.store = WeComStore(self.db)
         self.kb = KnowledgeBase(self.store, embedder=NoEmbedder())
         self.llm = FakeLLM("明天下午三点交材料，别忘了。")
-        self.engine = ChatEngine(self.store, self.llm, self.kb, bot_name="小助手")
+        self.engine = ChatEngine(self.store, self.llm, self.kb, bot_name="小诺")
 
     def tearDown(self):
         self.tmp.cleanup()

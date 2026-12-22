@@ -2,7 +2,7 @@
 
 建立：2026-12-10
 项目：`E:\codex-project\1-afternoon-gpt\notice-hub`
-目标：QQ 接入引擎 NapCat → SnowLuma，用户体验保持「打开群务台 → 打开 QQ 登录 → 自动接入」。
+目标：QQ 接入引擎 NapCat → SnowLuma，用户体验保持「打开小诺 → 打开 QQ 登录 → 自动接入」。
 
 ## 一、已确认的决策
 
@@ -106,5 +106,5 @@
 - SnowLuma 三个仓库均无 Releases/Tags，必须本地构建。
 - SnowLuma 注入需要与 QQ 版本匹配；后续在 doctor 中显示 QQ 版本与引擎日志。
 - 引擎端口默认 3000/5099；启动前需探测占用。
-- WebUI 首次启动会要求 EULA/PRIVACY 同意；群务台不使用 WebUI，不受影响。
+- WebUI 首次启动会要求 EULA/PRIVACY 同意；小诺不使用 WebUI，不受影响。
 - 许可证非商用：`packaging/snowluma/*.zip` 只在本机生成，不提交仓库、不随发行包分发。

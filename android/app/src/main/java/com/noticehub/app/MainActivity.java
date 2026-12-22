@@ -88,7 +88,7 @@ public final class MainActivity extends Activity {
         try {
             IntentIntegrator scanner = new IntentIntegrator(this);
             scanner.setDesiredBarcodeFormats(java.util.Collections.singletonList("QR_CODE"));
-            scanner.setPrompt("扫描电脑群务台「手机 App」页面里的二维码");
+            scanner.setPrompt("扫描电脑小诺「手机 App」页面里的二维码");
             scanner.setBeepEnabled(false);
             scanner.setOrientationLocked(false);
             scanner.initiateScan();
@@ -135,11 +135,11 @@ public final class MainActivity extends Activity {
             return;
         }
         if (!"noticehub".equalsIgnoreCase(scanned.getScheme()) || !"connect".equalsIgnoreCase(scanned.getHost())) {
-            showManualPairingMessage("这不是群务台的二维码，请扫描电脑端群务台「手机 App」页面里的二维码。");
+            showManualPairingMessage("这不是小诺的二维码，请扫描电脑端小诺「手机 App」页面里的二维码。");
             return;
         }
         if (!handleDeepLink(scanned)) {
-            showManualPairingMessage("群务台二维码信息无效，请刷新电脑端二维码后重试，或手动填写地址。");
+            showManualPairingMessage("小诺二维码信息无效，请刷新电脑端二维码后重试，或手动填写地址。");
         }
     }
 
@@ -230,7 +230,7 @@ public final class MainActivity extends Activity {
         String base = addressInput.getText().toString().trim();
         Uri uri = Uri.parse(base);
         if (!("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme())) || uri.getHost() == null) {
-            statusView.setText("地址应类似 http://电脑IP:端口，或 https://域名；端口见电脑上群务台的连接信息"); return;
+            statusView.setText("地址应类似 http://电脑IP:端口，或 https://域名；端口见电脑上小诺的连接信息"); return;
         }
         currentBase = base.endsWith("/") ? base.substring(0, base.length() - 1) : base;
         prefs().edit().putString(BASE, currentBase).remove(TOKEN).apply();
@@ -248,7 +248,7 @@ public final class MainActivity extends Activity {
                         handler.postDelayed(poller, 2000);
                     } else statusView.setText(o.optString("error", "电脑拒绝了配对请求"));
                 });
-            } catch (Exception e) { runOnUiThread(() -> statusView.setText("连不上电脑，请确认群务台正在运行。")); }
+            } catch (Exception e) { runOnUiThread(() -> statusView.setText("连不上电脑，请确认小诺正在运行。")); }
         });
     }
 

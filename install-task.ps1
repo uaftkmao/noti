@@ -54,7 +54,7 @@ if (Test-Path -LiteralPath $launcher) {
 # 任务计划先写成纯数据：名字、动作、触发器种类。
 # 真正的 ScheduledTask 对象留到注册前才构造——构造它们要走 CIM，普通/低权限进程会被拒（拒绝访问），
 # 而「预览」不该依赖注册权限。
-# SnowLuma 引擎由群务台自己启动/停止（跟随用户已登录的 QQ），不需要单独注册引擎任务。
+# SnowLuma 引擎由小诺自己启动/停止（跟随用户已登录的 QQ），不需要单独注册引擎任务。
 $tasks = @()
 $tasks += @{ Name = 'NoticeHub'; Execute = $serviceExe; Arguments = $serviceArgs; WorkDirectory = $root; Triggers = @(@{ Kind = 'Logon' }) }
 
@@ -135,7 +135,7 @@ if ($registered.Count -gt 0) {
             }
         }
     }
-    $firewallRuleName = "群务台 $webPort"
+    $firewallRuleName = "小诺 $webPort"
     $firewallRuleExists = $false
     try {
         $firewallRuleExists = @(Get-NetFirewallRule -DisplayName $firewallRuleName -ErrorAction SilentlyContinue).Count -gt 0

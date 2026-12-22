@@ -409,14 +409,14 @@ def _notify_user(root: Path, message: str) -> None:
 
         user32 = ctypes.windll.user32
         user32.MessageBeep(0x40)  # MB_ICONEXCLAMATION
-        user32.MessageBoxW(None, message, "群务台 启动失败", 0x10)  # MB_ICONERROR
+        user32.MessageBoxW(None, message, "小诺 启动失败", 0x10)  # MB_ICONERROR
         return
     except Exception:
         pass
     _log_launcher(root, "弹窗也弹不出来，请看 logs\\launcher.log：" + message)
 
 
-def _notify_info(root: Path, message: str, title: str = "群务台 有新版本") -> None:
+def _notify_info(root: Path, message: str, title: str = "小诺 有新版本") -> None:
     """好消息用信息框（0x40 图标），别跟「启动失败」的红色错误框混在一起。"""
     try:
         import ctypes
@@ -715,7 +715,7 @@ def _update_check_worker(root: Path, data_dir: Path, channel: str | None = None)
             root,
             "发现新版本 %s：%s\n\n新版会在后台自动下载；下好后点右下角托盘图标 →「重启并更新」，"
             "或打开网页 →「设置 → 版本更新」手动更新。" % (tag, name),
-            title="群务台 有新版本",
+            title="小诺 有新版本",
         )
         _write_update_state(data_dir, {"notified_tag": tag})
     except Exception as error:  # noqa: BLE001 - 后台检查更新失败绝不能影响服务启动
@@ -1301,7 +1301,7 @@ class TrayHost:
         if _open_browser(self.url, force=True):
             return
         self._log_watchdog("打开控制台失败：默认浏览器没有接受这个地址")
-        self._notify("没能自动打开浏览器，请用桌面「群务台」快捷方式打开。")
+        self._notify("没能自动打开浏览器，请用桌面「小诺」快捷方式打开。")
 
     def _pending_update(self) -> dict | None:
         try:
@@ -1337,10 +1337,10 @@ class TrayHost:
                 with urllib.request.urlopen(request, timeout=45) as response:
                     result = json.loads(response.read().decode("utf-8"))
             except (OSError, ValueError):
-                self._notify("群务台服务没有响应，请确认它在运行")
+                self._notify("小诺服务没有响应，请确认它在运行")
                 return
             if not isinstance(result, dict):
-                self._notify("群务台服务没有响应，请确认它在运行")
+                self._notify("小诺服务没有响应，请确认它在运行")
                 return
             if result.get("ok") is True:
                 self._notify("已读取学习通 Cookie，并自动启用学习通")
@@ -1419,10 +1419,10 @@ class TrayHost:
                 with urllib.request.urlopen(request, timeout=20) as response:
                     result = json.loads(response.read().decode("utf-8"))
             except (OSError, ValueError):
-                self._notify("群务台服务没有响应，请确认它在运行")
+                self._notify("小诺服务没有响应，请确认它在运行")
                 return
             if not isinstance(result, dict):
-                self._notify("群务台服务没有响应，请确认它在运行")
+                self._notify("小诺服务没有响应，请确认它在运行")
             elif result.get("ok") is True:
                 self._notify("已从剪贴板导入学习通 Cookie")
             else:
@@ -1776,7 +1776,7 @@ def main() -> int:
         if selected_port is None:
             reason = (
                 "端口 %d 已被占用，附近没有可用端口。\n"
-                "请关闭占用端口的程序后，再启动群务台；用户 .env 没有被修改。"
+                "请关闭占用端口的程序后，再启动小诺；用户 .env 没有被修改。"
             ) % port
             _log_launcher(root, "启动前探测发现端口 %d 已被占用，未找到可用端口" % port)
             _notify_user(root, reason)

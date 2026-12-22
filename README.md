@@ -1,6 +1,6 @@
 <div align="center">
 
-# 群务台 · notice-hub
+# 小诺（Noti）· notice-hub
 
 **把群里的通知，自动变成待办和日历。**
 
@@ -60,7 +60,7 @@ Linux 以用户级 systemd 服务运行，QQ 引擎需自行部署，没有 Wind
 1. 打开本仓库的 [Releases](https://github.com/uaftkmao/notice-hub/releases) 页面。
 2. 找到最新版本，例如 `v1.4.0`。
 3. 下载 `QQ-Notice-Hub.zip`。
-4. 退出群务台，把压缩包内容解压覆盖到安装目录，再启动 `QQ-Notice-Hub.exe`。
+4. 退出小诺，把压缩包内容解压覆盖到安装目录，再启动 `QQ-Notice-Hub.exe`。
 
 `data\`、`.env` 和日志不会被覆盖；订阅群、待办、密钥与推送配置都会保留。当前没有附带安卓 APK，安卓端请按 [安卓 App](docs/wiki/guides/android-app.md) 从源码构建。
 

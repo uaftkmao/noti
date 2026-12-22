@@ -911,7 +911,7 @@ class LauncherWatchdogTests(unittest.TestCase):
             return_value={
                 "ok": True,
                 "has_update": True,
-                "latest": {"tag": "v1.1.0-beta.9", "name": "群务台 1.1.0-beta.9"},
+                "latest": {"tag": "v1.1.0-beta.9", "name": "小诺 1.1.0-beta.9"},
                 "checked_at": "now",
                 "error": "",
             },
@@ -1353,7 +1353,7 @@ class LauncherFirewallTests(unittest.TestCase):
                 "LocalPort:                            8081-8112",
                 "Action:                               Allow",
                 "",
-                "Rule Name:                            群务台 8766",
+                "Rule Name:                            小诺 8766",
                 "----------------------------------------------------------------------",
                 "Enabled:                              Yes",
                 "Direction:                            In",
@@ -1385,7 +1385,7 @@ class LauncherFirewallTests(unittest.TestCase):
             result = launcher._firewall_allows(8766)
         self.assertTrue(result["checked"])
         self.assertTrue(result["allowed"], "端口列表里的 8766 也算放行")
-        self.assertEqual(result["rule"], "群务台 8766")
+        self.assertEqual(result["rule"], "小诺 8766")
 
     def _firewall_host(self, self_name: str = "notice-hub-firewall-request-"):
         root = _mkdtemp(self, self_name)

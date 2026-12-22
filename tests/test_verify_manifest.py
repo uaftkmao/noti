@@ -20,7 +20,7 @@ def _item(version, sha=_SHA, size=50757062):
     return {
         "tag": "v" + version,
         "version": version,
-        "name": "群务台 %s" % version,
+        "name": "小诺 %s" % version,
         "size": size,
         "sha256": sha,
         "download_url": "https://gitee.com/Yukino/notice-hub-mirror/releases/download/v%s/QQ-Notice-Hub.zip" % version,

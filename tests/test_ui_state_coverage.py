@@ -109,7 +109,7 @@ ENGINE_SCENARIOS: dict[str, dict] = {
                  "running": True, "online": False, "error": "引擎正在启动，等几秒再刷新。"},
     "waiting_qq": {"ok": True, "phase": "waiting_qq", "installed": True,
                    "running": True, "online": False,
-                   "error": "引擎已就绪，等待 QQ 登录：请在你电脑上打开 QQ 并登录，群务台会自动接入。"},
+                   "error": "引擎已就绪，等待 QQ 登录：请在你电脑上打开 QQ 并登录，小诺会自动接入。"},
     "online": {"ok": True, "phase": "online", "installed": True,
                "running": True, "online": True, "nickname": "123456789", "error": ""},
     "error": {"ok": False, "phase": "error", "installed": True,

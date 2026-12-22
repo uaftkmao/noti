@@ -5,7 +5,7 @@ FLOATBALL_PAGE_HTML = r'''<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>群务台 · 浮球</title>
+<title>小诺 · 浮球</title>
 <style>
 :root{color-scheme:light;--page:#E6EEF0;--paper:#FBFDFD;--paper-alt:#EDF3F3;--ink:#112E37;--muted:#40606A;--line:#8FAAB2;--teal:#2358C8;--teal-soft:#DCE6FA;--amber:#93620F;--amber-soft:#F8EFD9;--red:#B83B25;--red-soft:#FBE5DF;--ease-in:cubic-bezier(.2,.8,.2,1);--ease-out:cubic-bezier(.4,0,1,1)}
 html[data-theme=dark]{color-scheme:dark;--page:#101D24;--paper:#182B33;--paper-alt:#142730;--ink:#E8F3F4;--muted:#BBD0D4;--line:#5E808B;--teal:#8FB4FF;--teal-soft:#22364A;--amber:#E0B25E;--amber-soft:#3A2E18;--red:#F08A6E;--red-soft:#3A211C}

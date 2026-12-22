@@ -219,7 +219,7 @@ class WechatConnectFailureTests(_RunnerCase):
         self.assertEqual(snap["state"], "failed")
         self.assertEqual(snap["error_category"], "env_write_failed")
         self.assertIn("找不到 .env 文件路径", snap["error"])
-        self.assertEqual(snap["hint"], "确认群务台安装目录里的 .env 可写，再重试。")
+        self.assertEqual(snap["hint"], "确认小诺安装目录里的 .env 可写，再重试。")
         self.locate.assert_not_called()
         self.resolve.assert_not_called()
         self.assertEqual(self.server.reloads, 0)
@@ -353,7 +353,7 @@ class WechatConnectFailureTests(_RunnerCase):
             job = runner.start()
         self.assertEqual(job["state"], "failed")
         self.assertIn("没能启动接入任务", job["error"])
-        self.assertIn("重启群务台", job["hint"])
+        self.assertIn("重启小诺", job["hint"])
         self.assertEqual(runner.wait(1)["state"], "failed")
 
 

@@ -30,7 +30,7 @@ AUDIT_FILE_NAME = "host-actions.log"
 FIREWALL_LOOKUP_TIMEOUT = 3.0
 FIREWALL_CACHE_SECONDS = 60.0
 FIREWALL_CACHE_KEY = "host_actions.firewall_rules"
-RULE_NAME_TEMPLATE = "群务台 {port}"
+RULE_NAME_TEMPLATE = "小诺 {port}"
 # 提权探测写下的 netsh 输出快照。部分机器上非提权跑 `netsh ... show rule` 返回 1
 # （请求的操作需要提升），解析出 0 条规则 → 误判「未放行」；提权进程把输出落盘，
 # 服务进程只读这个文件。
@@ -166,7 +166,7 @@ def firewall_delete_command(port: int) -> str:
     为什么需要：早期版本加的规则不限 profile / remoteip（等于对公用网络和整个互联网开放）。
     同名规则再 add 一次不会覆盖旧规则，旧规则会继续生效，所以必须先删再建。
     """
-    return f'netsh advfirewall firewall delete rule name="群务台 {int(port)}"'
+    return f'netsh advfirewall firewall delete rule name="小诺 {int(port)}"'
 
 
 def firewall_allow_command(port: int) -> str:
@@ -177,7 +177,7 @@ def firewall_allow_command(port: int) -> str:
     「手动放行全部网络」留给用户显式操作，不在这里默认放宽。
     """
     return (
-        f'netsh advfirewall firewall add rule name="群务台 {int(port)}" '
+        f'netsh advfirewall firewall add rule name="小诺 {int(port)}" '
         f"dir=in action=allow protocol=TCP localport={int(port)} "
         f"profile={FIREWALL_PROFILE} remoteip={FIREWALL_REMOTEIP}"
     )

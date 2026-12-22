@@ -10,10 +10,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>群务台</title>
+<title>小诺</title>
 <style>
 /* ═══════════════════════════════════════════════════════════════════
-   群务台 WebUI · 海盐信号台（2026-12 界面重设计）
+   小诺 WebUI · 海盐信号台（2026-12 界面重设计）
    令牌 → 基础 → 浮岛 → 概览 → bento → 待办 → 按钮 → 表单
    （第 21 节是重设计覆写层；上面的结构规则与测试契约保持原样）
    ═══════════════════════════════════════════════════════════════════ */
@@ -1729,10 +1729,10 @@ html[data-theme=dark] .settings-subnav button.is-active:hover{background:var(--i
     <div class="announce-modal-actions"><button id="announce-modal-prev" class="btn" type="button" hidden>上一条</button><button id="announce-modal-next" class="btn" type="button" hidden>下一条</button><span id="announce-modal-count" class="announce-modal-count"></span><button id="announce-modal-ok" class="btn primary" type="button">我知道了</button></div>
   </div>
 </div>
-<div id="onboarding" hidden style="position:fixed;inset:0;z-index:1200;background:rgba(10,20,18,.72);display:flex;align-items:center;justify-content:center;padding:20px"><section role="dialog" aria-modal="true" aria-labelledby="onboarding-title" style="position:relative;max-width:620px;max-height:90vh;overflow:auto;background:var(--paper);color:var(--ink);padding:var(--space-4);border-radius:var(--r-3);box-shadow:0 16px 40px rgba(0,0,0,.3)"><button id="onboarding-close" class="btn" type="button" aria-label="关闭" style="position:absolute;top:10px;right:10px">×</button><h2 id="onboarding-title">欢迎使用群务台</h2><p>它把群里的通知挑出来，变成待办。</p><ol><li>在「消息源」里接入 QQ、微信、学习通或钉钉</li><li>登录对应账号</li><li>勾选要订阅的群或课程</li><li>在「通知渠道」里配置提醒方式</li></ol><div role="note" style="padding:12px;margin:12px 0;background:var(--amber-soft);border-left:3px solid var(--amber)"><strong>风险提示</strong><p>QQ 接入由第三方运行时 SnowLuma 完成。用它登录主号有被风控甚至封号的风险，建议用小号。群务台只读群消息，不发言、不改群设置、不主动加好友。请遵守 QQ 用户协议，风险自负。</p><p><strong>如果登录后很快就被踢下线</strong>（刚登录几分钟就掉、反复登录反复掉、手机上收到安全提醒），这通常说明该账号已被腾讯的风控识别为第三方客户端登录。<strong>这时请停止反复登录</strong>——每次重连都是一次新的识别样本，连续重试只会让判定更重。先停几个小时到一两天，期间用手机上的官方 QQ 正常使用这个号，确认账号本身没有被限制，再回来试一次。接入问题可到「设置 → 消息源 → QQ」查看状态与处理提示。</p></div><div role="note" style="padding:12px;margin:12px 0;background:var(--amber-soft);border-left:3px solid var(--amber)"><strong>微信（默认关闭）</strong><p>打开微信接入后，群务台会读取这台电脑上微信自己的聊天数据库，用来把微信群消息变成待办。它只读：不会替你发消息、不发送好友申请、不改群设置。微信的数据库是加密的，程序需要从微信进程内存里取出解密密钥，这种做法可能被微信判定为异常，存在触发风控甚至封号的风险。默认关闭，需要你自己在设置里手动打开，风险自负。</p></div><div role="note"><strong>数据说明</strong><p>消息、待办和附件都存在这台电脑的 SQLite 里，不上传到任何服务器。只有你自己配置了通知渠道时，内容才会发给你选的那家服务商。</p></div><p>本软件按 MIT 许可「按原样」提供，不提供任何担保。</p><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button id="onboarding-accept" class="btn primary" type="button">我知道了，开始使用</button></div><p id="onboarding-error" role="alert" hidden style="margin:8px 0 0"></p></section></div>
+<div id="onboarding" hidden style="position:fixed;inset:0;z-index:1200;background:rgba(10,20,18,.72);display:flex;align-items:center;justify-content:center;padding:20px"><section role="dialog" aria-modal="true" aria-labelledby="onboarding-title" style="position:relative;max-width:620px;max-height:90vh;overflow:auto;background:var(--paper);color:var(--ink);padding:var(--space-4);border-radius:var(--r-3);box-shadow:0 16px 40px rgba(0,0,0,.3)"><button id="onboarding-close" class="btn" type="button" aria-label="关闭" style="position:absolute;top:10px;right:10px">×</button><h2 id="onboarding-title">欢迎使用小诺</h2><p>它把群里的通知挑出来，变成待办。</p><ol><li>在「消息源」里接入 QQ、微信、学习通或钉钉</li><li>登录对应账号</li><li>勾选要订阅的群或课程</li><li>在「通知渠道」里配置提醒方式</li></ol><div role="note" style="padding:12px;margin:12px 0;background:var(--amber-soft);border-left:3px solid var(--amber)"><strong>风险提示</strong><p>QQ 接入由第三方运行时 SnowLuma 完成。用它登录主号有被风控甚至封号的风险，建议用小号。小诺只读群消息，不发言、不改群设置、不主动加好友。请遵守 QQ 用户协议，风险自负。</p><p><strong>如果登录后很快就被踢下线</strong>（刚登录几分钟就掉、反复登录反复掉、手机上收到安全提醒），这通常说明该账号已被腾讯的风控识别为第三方客户端登录。<strong>这时请停止反复登录</strong>——每次重连都是一次新的识别样本，连续重试只会让判定更重。先停几个小时到一两天，期间用手机上的官方 QQ 正常使用这个号，确认账号本身没有被限制，再回来试一次。接入问题可到「设置 → 消息源 → QQ」查看状态与处理提示。</p></div><div role="note" style="padding:12px;margin:12px 0;background:var(--amber-soft);border-left:3px solid var(--amber)"><strong>微信（默认关闭）</strong><p>打开微信接入后，小诺会读取这台电脑上微信自己的聊天数据库，用来把微信群消息变成待办。它只读：不会替你发消息、不发送好友申请、不改群设置。微信的数据库是加密的，程序需要从微信进程内存里取出解密密钥，这种做法可能被微信判定为异常，存在触发风控甚至封号的风险。默认关闭，需要你自己在设置里手动打开，风险自负。</p></div><div role="note"><strong>数据说明</strong><p>消息、待办和附件都存在这台电脑的 SQLite 里，不上传到任何服务器。只有你自己配置了通知渠道时，内容才会发给你选的那家服务商。</p></div><p>本软件按 MIT 许可「按原样」提供，不提供任何担保。</p><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button id="onboarding-accept" class="btn primary" type="button">我知道了，开始使用</button></div><p id="onboarding-error" role="alert" hidden style="margin:8px 0 0"></p></section></div>
 <header class="top-shell" role="banner">
   <div class="masthead-row">
-    <button type="button" id="brand-home" class="brand" aria-label="回到页面顶部"><span class="brand-logo" id="brand-mark" aria-hidden="true"><svg class="brand-mark" viewBox="0 0 512 512" aria-hidden="true" focusable="false"><circle cx="230.4" cy="281.6" r="204.8" fill="var(--brand-ink,#3A3A28)"/><circle cx="399.36" cy="107.52" r="107.52" fill="var(--brand-cut,#F4EFE3)"/><circle cx="399.36" cy="107.52" r="76.8" fill="var(--brand-accent,#3A6FE0)"/><path d="M112.64 307.2 L184.32 378.88 L276.48 235.52" fill="none" stroke="var(--brand-cut,#F4EFE3)" stroke-width="66.56" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="brand-text"><strong>群务台</strong></span></button>
+    <button type="button" id="brand-home" class="brand" aria-label="回到页面顶部"><span class="brand-logo" id="brand-mark" aria-hidden="true"><svg class="brand-mark" viewBox="0 0 512 512" aria-hidden="true" focusable="false"><circle cx="230.4" cy="281.6" r="204.8" fill="var(--brand-ink,#3A3A28)"/><circle cx="399.36" cy="107.52" r="107.52" fill="var(--brand-cut,#F4EFE3)"/><circle cx="399.36" cy="107.52" r="76.8" fill="var(--brand-accent,#3A6FE0)"/><path d="M112.64 307.2 L184.32 378.88 L276.48 235.52" fill="none" stroke="var(--brand-cut,#F4EFE3)" stroke-width="66.56" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="brand-text"><strong>小诺</strong></span></button>
     <span class="island-sep" aria-hidden="true"></span>
   <nav class="tabs" aria-label="主导航" role="tablist">
     <button id="tab-tasks-button" data-tab="tasks" class="active" aria-current="page" role="tab" aria-selected="true" tabindex="0" aria-controls="tab-tasks" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v14H5zM8 12l2.5 2.5L16 9"/></svg><span>待办</span></button>
@@ -1950,10 +1950,10 @@ html[data-theme=dark] .settings-subnav button.is-active:hover{background:var(--i
             <div class="panel-heading"><h2 id="connect-title">QQ 接入</h2></div>
             <div class="status-slot"><div id="status" role="status" aria-live="polite">正在检查 QQ 登录状态…</div><p class="status-slot-fit" aria-hidden="true">引擎状态异常：先看设置页里的引擎日志，再点「重启引擎」。常见的两个原因：引擎端口被占用，或 QQ 版本与引擎不匹配。</p></div>
             <div id="install-box"><p id="engine-status" role="status">正在检查 QQ 引擎…</p><p>引擎装在独立目录，不会动你平时用的 QQ。</p><p id="install-result" role="status"></p></div>
-            <div class="connect-actions"><div class="connect-actions-primary"><button id="auto-setup" class="btn ghost" type="button" hidden title="第一次用点这个：安装引擎并启动">安装引擎</button><button id="go" class="btn primary" type="button" hidden title="启动 QQ 接入引擎；不会退出你正在用的 QQ">启动引擎</button><button id="open-qq" class="btn primary" type="button" hidden title="打开你电脑上的 QQ；登录后群务台会自动接入">打开 QQ</button></div><div class="connect-actions-secondary"><button id="restart-engine" class="btn" type="button" hidden title="引擎卡住时点这个：停掉本安装的引擎再启动一次">重启引擎</button></div></div>
+            <div class="connect-actions"><div class="connect-actions-primary"><button id="auto-setup" class="btn ghost" type="button" hidden title="第一次用点这个：安装引擎并启动">安装引擎</button><button id="go" class="btn primary" type="button" hidden title="启动 QQ 接入引擎；不会退出你正在用的 QQ">启动引擎</button><button id="open-qq" class="btn primary" type="button" hidden title="打开你电脑上的 QQ；登录后小诺会自动接入">打开 QQ</button></div><div class="connect-actions-secondary"><button id="restart-engine" class="btn" type="button" hidden title="引擎卡住时点这个：停掉本安装的引擎再启动一次">重启引擎</button></div></div>
             <p id="qq-next-step" class="setting-note" role="status" hidden></p>
-            <p class="login-warn" role="note"><strong>保持 QQ 登录。</strong>在电脑上打开并登录要接入的 QQ，群务台会自动接上；QQ 退出后消息会停。建议用小号。</p>
-            <details id="qq-login-guide" open><summary>怎么登录</summary><div id="qrbox" hidden><p id="qr-note">登录在 QQ 客户端里完成。</p></div><p class="setting-note">点「启动引擎」，再点「打开 QQ」，在 QQ 窗口里登录要接入的账号。登录后群务台会自动接入，不用在这里扫码。</p></details>
+            <p class="login-warn" role="note"><strong>保持 QQ 登录。</strong>在电脑上打开并登录要接入的 QQ，小诺会自动接上；QQ 退出后消息会停。建议用小号。</p>
+            <details id="qq-login-guide" open><summary>怎么登录</summary><div id="qrbox" hidden><p id="qr-note">登录在 QQ 客户端里完成。</p></div><p class="setting-note">点「启动引擎」，再点「打开 QQ」，在 QQ 窗口里登录要接入的账号。登录后小诺会自动接入，不用在这里扫码。</p></details>
             <div id="steps" role="status" aria-live="polite"></div>
             <div id="group-entry" class="group-entry">
               <div class="group-entry-text"><strong>订阅群</strong><span id="group-entry-summary" role="status" aria-live="polite">正在读取订阅…</span></div>
@@ -2390,7 +2390,7 @@ function friendlyError(raw) {
   if (/10060|timed out|超时/i.test(text)) return '连接超时：QQ 或引擎没有响应，请稍后重试。';
   if (/Chaoxing login session is invalid or expired/i.test(text)) return '学习通登录状态无效或已过期：在浏览器重新登录学习通，回设置点「自动获取登录凭证」；仍失败可展开「手动粘贴登录凭证」（可能缺少 HttpOnly 项）。';
   if (/^HTTP \d+$/.test(text)) return '请求失败（' + text.slice(5) + '），请重试。';
-  if (/Failed to fetch|NetworkError|Load failed|不能连接到远程服务器/i.test(text)) return '本机服务没有响应，先看看群务台是不是还在运行。';
+  if (/Failed to fetch|NetworkError|Load failed|不能连接到远程服务器/i.test(text)) return '本机服务没有响应，先看看小诺是不是还在运行。';
   return text || '未知错误';
 }
 // 红队 S1：URL 里的令牌先换一次 HttpOnly 会话 Cookie，换成功就把 token 从地址栏抹掉并重载，
@@ -2410,7 +2410,7 @@ function showTokenHint(message) {
 }
 function exchangeUrlToken() {
   if (!nhUrlToken) return Promise.resolve(false);
-  var wrongTokenHint = '令牌不正确或已失效：请从托盘「打开控制台」重新打开群务台，或去找一个带最新令牌的访问地址。';
+  var wrongTokenHint = '令牌不正确或已失效：请从托盘「打开控制台」重新打开小诺，或去找一个带最新令牌的访问地址。';
   return fetch('/api/session/exchange', {
     method: 'POST',
     credentials: 'same-origin',
@@ -4663,13 +4663,13 @@ function downloadFirewallScript(port){
     var url=URL.createObjectURL(blob);
     var link=document.createElement('a');
     link.href=url;
-    link.download='允许手机访问群务台.cmd';
+    link.download='允许手机访问小诺.cmd';
     link.style.display='none';
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     window.setTimeout(function(){URL.revokeObjectURL(url);},1000);
-    if(hint){hint.dataset.state='ok';hint.textContent='已生成「允许手机访问群务台.cmd」，双击运行（需要管理员）。没看到下载？检查浏览器有没有拦截提示。';}
+    if(hint){hint.dataset.state='ok';hint.textContent='已生成「允许手机访问小诺.cmd」，双击运行（需要管理员）。没看到下载？检查浏览器有没有拦截提示。';}
   }catch(error){
     fail('下载被浏览器拦截或失败了：'+((error&&error.message)||'未知原因')+'。可以改用上面的复制命令手动执行。');
   }
@@ -5069,7 +5069,7 @@ window.setInterval(refreshGroupPull, 15000);
 </script>
 <div id="star-prompt" class="star-prompt" hidden role="dialog" aria-modal="true" aria-labelledby="star-prompt-title">
   <div class="star-prompt-card surface">
-    <h2 id="star-prompt-title">群务台已经帮你推送过消息了</h2>
+    <h2 id="star-prompt-title">小诺已经帮你推送过消息了</h2>
     <p class="setting-note">如果它确实省了你的事，去 GitHub 点个 star；不方便也没关系，随时可以关掉。</p>
     <div class="star-prompt-actions">
       <a id="star-prompt-go" class="btn primary" href="https://github.com/uaftkmao/notice-hub" target="_blank" rel="noopener noreferrer">去 GitHub 点 star</a>

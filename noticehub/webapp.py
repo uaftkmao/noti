@@ -277,7 +277,7 @@ _JOB_STATE: dict[str, Any] = {
 
 
 UNAUTHORIZED_HTML = """<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>群务台 · 需要重新打开</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>小诺 · 需要重新打开</title>
 <style>body{margin:0;padding:24px;background:#0a0c12;color:#f3f5fa;font:16px/1.6 system-ui,sans-serif}
 main{max-width:560px;margin:8vh auto}h1{font-size:20px}ol{padding-left:1.2em}li{margin:6px 0}
 code{background:#1b2231;padding:2px 6px;border-radius:5px}small{color:#9aa7bd}</style></head>
@@ -1060,7 +1060,7 @@ def _pair_help(base: str) -> dict[str, Any]:
         "steps": [
             "在同一个 Wi-Fi 下，用局域网地址即可，无需公网入口。",
             "不在同一个 Wi-Fi 下时，可开通 Cloudflare 快速通道（不需要注册账号），或安装 Tailscale 后使用固定地址。",
-            "手机装好群务台 App，打开后会显示 6 位数字；在电脑上核对无误后点「允许」。",
+            "手机装好小诺 App，打开后会显示 6 位数字；在电脑上核对无误后点「允许」。",
         ],
         "no_public_hint": "同一 Wi-Fi 下直接用局域网地址。不在同一个 Wi-Fi 下时，可开通 Cloudflare 快速通道，或安装 Tailscale 使用固定地址。",
     }
@@ -1321,7 +1321,7 @@ self.addEventListener('activate', (event) => event.waitUntil(retireOldShells()))
 self.addEventListener('fetch', onFetch);
 """
 CALENDAR_HTML = """<!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>群务台 · 月历</title>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>小诺 · 月历</title>
 <style>:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;padding:16px;background:#0a0c12;color:#f3f5fa;font:15px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}main{max-width:680px;margin:auto}header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}h1{font-size:20px;margin:0}.nav{display:flex;gap:6px}button{border:1px solid #303747;background:#171c29;color:#f3f5fa;border-radius:6px;padding:7px 11px;font:inherit;cursor:pointer}.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.weekday{text-align:center;color:#9aa4b5;font-size:12px;padding:4px}.day{min-height:76px;padding:6px;background:#141925;border:1px solid #252c3b;border-radius:6px;overflow:hidden}.day.muted{opacity:.42}.day.today{border-color:#5b8cff}.num{font-size:12px;color:#b9c4d8}.event{display:block;margin-top:4px;padding:3px 4px;background:#26385e;color:#dbe7ff;border-radius:4px;font-size:11px;line-height:1.3;overflow-wrap:anywhere}@media(max-width:420px){body{padding:10px}.day{min-height:62px;padding:4px}.event{font-size:10px}.num{font-size:11px}}</style></head>
 <body><main><header><h1 id="title">月历</h1><div class="nav"><button id="prev" type="button">上一月</button><button id="next" type="button">下一月</button></div></header><div id="calendar" class="grid"></div></main>
 <script>(function(){var KEY='qq_digest_token';var params=new URLSearchParams(location.search);if(params.get('token'))localStorage.setItem(KEY,params.get('token'));var token=localStorage.getItem(KEY)||'';var cursor=new Date();cursor.setDate(1);var tasks=[];var names=['日','一','二','三','四','五','六'];function esc(s){return String(s||'').replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]});}function render(){var y=cursor.getFullYear(),m=cursor.getMonth(),root=document.getElementById('calendar');document.getElementById('title').textContent=y+'年'+(m+1)+'月';root.innerHTML='';names.forEach(function(n){var h=document.createElement('div');h.className='weekday';h.textContent=n;root.appendChild(h);});var first=new Date(y,m,1).getDay(),count=new Date(y,m+1,0).getDate(),prevCount=new Date(y,m,0).getDate();for(var i=0;i<42;i++){var d=i-first+1, date=new Date(y,m,d), cell=document.createElement('div');cell.className='day'+(date.getMonth()!==m?' muted':'');if(date.toDateString()===new Date().toDateString())cell.className+=' today';cell.innerHTML='<div class="num">'+date.getDate()+'</div>';tasks.forEach(function(t){if(!t.deadline)return;var raw=String(t.deadline), key=raw.slice(0,10);if(key===date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0')){var e=document.createElement('div');e.className='event';e.textContent=t.summary||'未命名任务';cell.appendChild(e);}});root.appendChild(cell);}}document.getElementById('prev').onclick=function(){cursor.setMonth(cursor.getMonth()-1);render();};document.getElementById('next').onclick=function(){cursor.setMonth(cursor.getMonth()+1);render();};fetch('/api/tasks',{headers:{'X-Token':token}}).then(function(r){return r.json();}).then(function(data){tasks=[].concat(data.today||[],data.week||[],data.later||[],data.done||[],data.candidates||[]);render();}).catch(function(){render();});})();</script></body></html>"""
@@ -1330,7 +1330,7 @@ SETUP_HTML = """<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>群务台 · QQ 接入</title>
+<title>小诺 · QQ 接入</title>
 <style>
 body{margin:0;padding:18px;background:#0a0c12;color:#f3f5fa;font:15px sans-serif}
 main{max-width:600px;margin:auto}
@@ -1717,7 +1717,7 @@ def _setup_advice(
     elif engine_state == "engine_missing":
         advice["qq"] = {
             "headline": "这一版没有引擎管理模块，装不了引擎",
-            "action": manual("看怎么修", "用最新的安装包覆盖安装一次群务台：双击安装包，一路点「下一步」到完成。"),
+            "action": manual("看怎么修", "用最新的安装包覆盖安装一次小诺：双击安装包，一路点「下一步」到完成。"),
         }
     elif engine_state == "installed_not_running":
         advice["qq"] = {"headline": "引擎装好了，但没启动", "action": panel("qq", "去启动引擎")}
@@ -1726,7 +1726,7 @@ def _setup_advice(
     elif qq_stage == "waiting_qq":
         advice["qq"] = {
             "headline": "引擎已就绪，等你登录 QQ",
-            "action": manual("去登录 QQ", "在你电脑上打开 QQ 并登录；群务台会自动接上，不用再点别处"),
+            "action": manual("去登录 QQ", "在你电脑上打开 QQ 并登录；小诺会自动接上，不用再点别处"),
         }
     elif qq_stage == "starting":
         advice["qq"] = {"headline": "引擎正在启动", "action": None}
@@ -1794,7 +1794,7 @@ def _friendly_engine_error(text: Any) -> str:
     if any(mark in lowered for mark in ("10061", "10060", "connection refused", "积极拒绝", "引擎接口没应答", "timed out", "超时")):
         return "引擎没在运行，或 QQ 还没登录：先点「启动引擎」，再在自己电脑上打开 QQ 登录。"
     if "401" in raw or "token" in lowered or "令牌" in raw:
-        return "引擎令牌对不上：点「重启引擎」，群务台会重新写入连接配置。"
+        return "引擎令牌对不上：点「重启引擎」，小诺会重新写入连接配置。"
     return raw
 
 
@@ -2074,7 +2074,7 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
             "not_installed": "引擎还没安装：点「安装引擎」。",
             "stopped": "引擎没在运行：点「启动引擎」。",
             "starting": "引擎正在启动，等几秒再刷新。",
-            "waiting_qq": "引擎已就绪，等待 QQ 登录：请在你电脑上打开 QQ 并登录，群务台会自动接入。",
+            "waiting_qq": "引擎已就绪，等待 QQ 登录：请在你电脑上打开 QQ 并登录，小诺会自动接入。",
             "online": "",
         }
         return {
@@ -2117,7 +2117,7 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
             "引擎进程": "点「启动引擎」；还不行就点「重启引擎」。",
             "网页端口": "端口被占用或引擎没起来：点「重启引擎」，仍不行就看引擎日志。",
             "QQ 客户端": "先安装官方 QQ，再回来点「重新检测」。",
-            "QQ 登录": "在你电脑上打开 QQ 并登录；登录后群务台会自动接入。",
+            "QQ 登录": "在你电脑上打开 QQ 并登录；登录后小诺会自动接入。",
         }
         return {"ok": bool(status.get("online")), "steps": steps, "broken": broken,
                 "hint": hints.get(broken, ""), "error": ""}
@@ -4194,7 +4194,7 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
                 "category": "browser_unavailable",
                 "error": "登录信息保存失败",
                 "detail": type(error).__name__,
-                "next_step": "看下群务台的数据目录能不能写，再重试一次。",
+                "next_step": "看下小诺的数据目录能不能写，再重试一次。",
                 "attempts": attempts,
             })
             return
@@ -4876,7 +4876,7 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
                 result = {
                     "ok": False,
                     "pid": result.get("pid"),
-                    "error": "QQ 启动后没有出现在进程列表里；请手动打开 QQ，群务台会自动接入。",
+                    "error": "QQ 启动后没有出现在进程列表里；请手动打开 QQ，小诺会自动接入。",
                 }
         _clear_engine_live_cache()
         self._json(200, result)

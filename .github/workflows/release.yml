@@ -53,7 +53,7 @@ jobs:
           $notes = "docs/releases/$tag.md"
           gh release view $tag --repo $env:GITHUB_REPOSITORY 2>$null
           if ($LASTEXITCODE -ne 0) {
-            $title = "群务台 " + ($tag -replace '^v', '')
+            $title = "小诺 " + ($tag -replace '^v', '')
             $args = @("release", "create", $tag, "--repo", $env:GITHUB_REPOSITORY, "--title", $title, "--draft")
             if (Test-Path $notes) { $args += @("--notes-file", $notes) }
             else { $args += @("--notes", "Release $tag") }
