@@ -1548,7 +1548,11 @@ class QrViewportBrowserTest(unittest.TestCase):
                                 page.locator('#settings-search').press('Enter')
                             else:
                                 page.locator('#settings-search').fill('')
-                                page.locator('.settings-subnav [data-goto="push"]').click()
+                                if width > 1100:
+                                    page.locator('.settings-subnav [data-goto="push"]').click()
+                                else:
+                                    # 窄屏左侧目录收成下拉跳转，分组按钮 display:none。
+                                    page.locator('#settings-jump').select_option('push')
                             page.wait_for_timeout(700)
                             result = page.evaluate(measure)
                             self.assertTrue(result['selfHit'], result)
@@ -4156,19 +4160,23 @@ class QrViewportBrowserTest(unittest.TestCase):
                     self.assertEqual(quick, ["qq", "wechat", "health"])
                     hierarchy = page.evaluate("""() => {
                         const grp = document.querySelector('.settings-subnav .grp');
-                        const btn = document.querySelector('.settings-subnav [data-goto="qq"]');
+                        const btn = document.querySelector('.settings-subnav [data-goto="wechat"]');
+                        const activeBtn = document.querySelector('.settings-subnav [data-goto="qq"]');
                         const group = document.querySelector('.settings-subnav [data-settings-group]');
                         const nav = document.querySelector('.settings-subnav [data-settings-group] nav');
                         const gs = getComputedStyle(grp), bs = getComputedStyle(btn);
+                        const as = getComputedStyle(activeBtn);
                         const ns = getComputedStyle(nav), gps = getComputedStyle(group);
                         return {grpSize: parseFloat(gs.fontSize), btnSize: parseFloat(bs.fontSize),
                                 grpWeight: parseInt(gs.fontWeight, 10), btnWeight: parseInt(bs.fontWeight, 10),
+                                activeWeight: parseInt(as.fontWeight, 10),
                                 borderTop: gps.borderTopWidth, borderLeft: ns.borderLeftWidth,
                                 marginLeft: parseFloat(ns.marginLeft), padLeft: parseFloat(ns.paddingLeft)};
                     }""")
                     self.assertGreater(hierarchy["grpSize"], hierarchy["btnSize"],
                                        "分组标题字号必须大于子项：%r" % hierarchy)
                     self.assertGreater(hierarchy["grpWeight"], hierarchy["btnWeight"], hierarchy)
+                    self.assertGreaterEqual(hierarchy["grpWeight"], hierarchy["activeWeight"], hierarchy)
                     self.assertEqual(hierarchy["borderTop"], "1px", hierarchy)
                     self.assertEqual(hierarchy["borderLeft"], "2px", hierarchy)
                     self.assertGreater(hierarchy["marginLeft"], 0, hierarchy)
