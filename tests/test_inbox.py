@@ -1,4 +1,7 @@
 import json
+import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -356,6 +359,27 @@ class InboxRulesV3Tests(unittest.TestCase):
         self.assertEqual(rows["task-1"]["bucket"], "must")
         self.assertEqual(rows["info-1"]["verdict"], "notice")
         self.assertEqual(rows["info-1"]["bucket"], "info")
+
+    def test_deadline_keeps_rule_wall_time_under_utc_host(self):
+        code = (
+            "from types import SimpleNamespace\n"
+            "from noticehub import inbox\n"
+            "row = {'msg_id': 'task-1', 'group_id': 'g1', 'group_name': '工商242通知群（新）', "
+            "'sender_name': '辅导员', 'role': '', 'content': '请全体同学于11月20日18:00前提交材料。', "
+            "'received_at': '2026-11-15T10:00:00', 'ts': '2026-11-15T10:00:00'}\n"
+            "print(inbox._classify_row(row, SimpleNamespace())[2]['deadline'])\n"
+        )
+        env = {**os.environ, "TZ": "UTC"}
+        proc = subprocess.run(
+            [sys.executable, "-c", code],
+            cwd=str(Path(__file__).resolve().parents[1]),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=True,
+        )
+        self.assertEqual(proc.stdout.strip(), "2026-11-20T18:00:00")
 
     def test_store_rejects_unknown_bucket(self):
         with self.assertRaises(ValueError):

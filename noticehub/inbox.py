@@ -15,7 +15,6 @@ from .domain import rules_v2
 from .llm_json import parse_json
 from .summarizer import is_notice_item, is_quiet_group_item
 from .group_suggest import _local_model
-from .timeutil import iso
 
 LOGGER = logging.getLogger(__name__)
 
@@ -51,6 +50,14 @@ def _rule_message(row):
     }
 
 
+def _deadline_wall_iso(value):
+    if value is None:
+        return ""
+    if value.tzinfo is not None:
+        value = value.astimezone(rules_v2.TZ).replace(tzinfo=None)
+    return value.isoformat(timespec="seconds")
+
+
 def _rules_extra(event, now):
     event_class = rules_v2.final_class(event)
     details = [f"如果你是{label}：{text}" for label, text in rules_v2._role_variants(event)]
@@ -73,7 +80,7 @@ def _rules_extra(event, now):
         "action": event.action[:200],
         "summary": rules_v2.one_line(event, now),
         "audience": "、".join(event.audience[:10]),
-        "deadline": iso(event.deadline.value) if event.deadline.value else "",
+        "deadline": _deadline_wall_iso(event.deadline.value),
         "details": details[:12],
         "confidence": event.confidence,
         "event_id": event.event_id,

@@ -39,6 +39,15 @@ class _FakeServer:
             raise self.reload_error
 
 
+def _simulate_windows(case: unittest.TestCase) -> None:
+    """一键接入只在 Windows 上生效；非 Windows runner 模拟 Windows 分支，拒绝路径由专门用例覆盖。"""
+    patcher = mock.patch.object(
+        wechat_connect, "os", types.SimpleNamespace(name="nt", environ=os.environ)
+    )
+    patcher.start()
+    case.addCleanup(patcher.stop)
+
+
 class _RunnerCase(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
@@ -66,6 +75,7 @@ class _RunnerCase(unittest.TestCase):
         env_patcher = mock.patch.dict(os.environ, {}, clear=False)
         env_patcher.start()
         self.addCleanup(env_patcher.stop)
+        _simulate_windows(self)
         logger_patcher = mock.patch.object(wechat_connect, "LOGGER", mock.Mock())
         logger_patcher.start()
         self.addCleanup(logger_patcher.stop)
@@ -382,6 +392,7 @@ class WechatConnectHttpTests(unittest.TestCase):
         env_patcher = mock.patch.dict(os.environ, {}, clear=False)
         env_patcher.start()
         self.addCleanup(env_patcher.stop)
+        _simulate_windows(self)
         logger_patcher = mock.patch.object(wechat_connect, "LOGGER", mock.Mock())
         logger_patcher.start()
         self.addCleanup(logger_patcher.stop)
