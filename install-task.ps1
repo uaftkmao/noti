@@ -143,7 +143,7 @@ if ($registered.Count -gt 0) {
         $firewallRuleExists = $false
     }
     if (-not $firewallRuleExists) {
-        netsh advfirewall firewall add rule name="$firewallRuleName" dir=in action=allow protocol=TCP localport=$webPort 2>&1 | Out-Null
+        netsh advfirewall firewall add rule name="$firewallRuleName" dir=in action=allow protocol=TCP localport=$webPort profile=private,domain remoteip=localsubnet 2>&1 | Out-Null
         try {
             $firewallRuleExists = @(Get-NetFirewallRule -DisplayName $firewallRuleName -ErrorAction SilentlyContinue).Count -gt 0
         } catch {
@@ -151,6 +151,18 @@ if ($registered.Count -gt 0) {
         }
     }
     if ($firewallRuleExists) {
+        # 改名前的旧规则功能相同但名字还是「群务台 <端口>」；新规则已就位后删掉旧名，避免控制面板留两条。
+        $legacyRuleName = "群务台 $webPort"
+        $legacyRuleExists = $false
+        try {
+            $legacyRuleExists = @(Get-NetFirewallRule -DisplayName $legacyRuleName -ErrorAction SilentlyContinue).Count -gt 0
+        } catch {
+            $legacyRuleExists = $false
+        }
+        if ($legacyRuleExists) {
+            netsh advfirewall firewall delete rule name="$legacyRuleName" 2>&1 | Out-Null
+            Write-Host ("Removed legacy firewall rule: {0}" -f $legacyRuleName)
+        }
         Write-Host ("Firewall allows TCP {0} (rule: {1})" -f $webPort, $firewallRuleName)
     } else {
         Write-Host ("防火墙未放行 TCP {0}：以管理员身份重跑本脚本可自动放行。" -f $webPort)

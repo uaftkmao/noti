@@ -1,7 +1,7 @@
 ﻿# tray-smoke.ps1 — 托盘菜单真机冒烟（发布前手动跑一次，不进 CI）
 #
 # 为什么只能本地跑：pystray 只在收到 WM_RBUTTONUP 时才 TrackPopupMenuEx 模态弹菜单
-# （packaging\dist\qq-live-digest\_launcher_internal\pystray\_win32.py:193-224），
+# （packaging\dist\noticehub\_launcher_internal\pystray\_win32.py:193-224），
 # 无人值守的 CI 没有交互桌面，就没有菜单窗口可读。
 #
 # 退出码：0 = 全部通过；1 = 有断言失败；3 = 跳过（无桌面 / 锁屏 / RDP 断开 / 等图标超时）

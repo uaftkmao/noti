@@ -31,6 +31,7 @@ FIREWALL_LOOKUP_TIMEOUT = 3.0
 FIREWALL_CACHE_SECONDS = 60.0
 FIREWALL_CACHE_KEY = "host_actions.firewall_rules"
 RULE_NAME_TEMPLATE = "小诺 {port}"
+LEGACY_RULE_NAME_TEMPLATE = "群务台 {port}"
 # 提权探测写下的 netsh 输出快照。部分机器上非提权跑 `netsh ... show rule` 返回 1
 # （请求的操作需要提升），解析出 0 条规则 → 误判「未放行」；提权进程把输出落盘，
 # 服务进程只读这个文件。
@@ -156,6 +157,10 @@ def firewall_rule_name(port: int) -> str:
     return RULE_NAME_TEMPLATE.format(port=int(port))
 
 
+def firewall_legacy_rule_name(port: int) -> str:
+    return LEGACY_RULE_NAME_TEMPLATE.format(port=int(port))
+
+
 FIREWALL_PROFILE = "private,domain"
 FIREWALL_REMOTEIP = "localsubnet"
 
@@ -167,6 +172,11 @@ def firewall_delete_command(port: int) -> str:
     同名规则再 add 一次不会覆盖旧规则，旧规则会继续生效，所以必须先删再建。
     """
     return f'netsh advfirewall firewall delete rule name="小诺 {int(port)}"'
+
+
+def firewall_legacy_delete_command(port: int) -> str:
+    """删掉改名前的旧品牌规则（群务台 <port>），避免升级后留在系统防火墙里。"""
+    return f'netsh advfirewall firewall delete rule name="{firewall_legacy_rule_name(port)}"'
 
 
 def firewall_allow_command(port: int) -> str:
@@ -184,15 +194,18 @@ def firewall_allow_command(port: int) -> str:
 
 
 def firewall_replace_command(port: int) -> str:
-    """一次提权内「先删同名旧规则，再加新规则」。
+    """一次提权内「先删新旧规则，再加新规则」。
 
     netsh 的 add rule 不会覆盖同名规则：旧版本加的那条（不限 profile / remoteip）
     会和新规则并存并继续生效，所以替换必须显式删。用 cmd /c 串起来是因为
     ShellExecuteW 直接把参数交给 netsh，`&` 只有在 cmd 里才是连接符。
+    改名前的「群务台 <port>」同样删掉，否则升级后旧规则会一直留着。
     """
     return (
         "cmd.exe /c "
         + firewall_delete_command(port)
+        + " >nul 2>&1 & "
+        + firewall_legacy_delete_command(port)
         + " >nul 2>&1 & "
         + firewall_allow_command(port)
     )
@@ -217,6 +230,8 @@ def firewall_allow_and_probe_command(port: int, data_dir: Any) -> str:
     return (
         "cmd.exe /c "
         + firewall_delete_command(port)
+        + " >nul 2>&1 & "
+        + firewall_legacy_delete_command(port)
         + " >nul 2>&1 & "
         + firewall_allow_command(port)
         + " >nul 2>&1 & netsh advfirewall firewall show rule name=all dir=in > "
@@ -308,7 +323,9 @@ def firewall_allows(port: int, data_dir: Any = None) -> dict[str, Any]:
         ports = {item.casefold() for item in re.split(r"[,\s]+", block.get("localport", "")) if item}
         if "any" in ports or wanted in ports:
             result["allowed"] = True
-            result["rule"] = block.get("rule name", "")
+            rule_name = block.get("rule name", "")
+            result["rule"] = rule_name
+            result["legacy"] = rule_name.strip().casefold() == firewall_legacy_rule_name(port).casefold()
             break
     return result
 

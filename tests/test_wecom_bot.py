@@ -6,9 +6,12 @@ from __future__ import annotations
 import datetime as dt
 import json
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 from noticehub.chat.engine import ChatEngine
 from noticehub.chat.knowledge import KnowledgeBase
@@ -346,6 +349,38 @@ class WeComServiceCallbackTests(unittest.TestCase):
         self.assertEqual(stream["msgtype"], "stream")
         self.assertTrue(stream["stream"]["finish"])
         self.assertIn("收到", stream["stream"]["content"])
+
+
+class WeComServiceCreationLockTests(unittest.TestCase):
+    def test_concurrent_first_request_constructs_service_once(self):
+        from noticehub import webapp
+
+        created = []
+
+        class SlowService:
+            def __init__(self, settings):
+                time.sleep(0.1)
+                self.settings = settings
+                created.append(self)
+
+        server = SimpleNamespace(settings=object())
+        handler = SimpleNamespace(server=server)
+        start = threading.Barrier(4)
+        results = []
+
+        def call():
+            start.wait()
+            results.append(webapp._Handler._wecom_service(handler))
+
+        threads = [threading.Thread(target=call) for _ in range(4)]
+        with mock.patch("noticehub.wecom.service.WeComService", SlowService):
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(timeout=5)
+        self.assertEqual(len(created), 1)
+        self.assertTrue(all(result is created[0] for result in results))
+        self.assertIs(server.wecom_service, created[0])
 
 
 if __name__ == "__main__":

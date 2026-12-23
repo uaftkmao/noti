@@ -57,7 +57,7 @@ NOTICEHUB_SNOWLUMA_PACKAGE=E:\path\to\SnowLuma-win-x64.zip
 
 服务默认用 8766（网页）、8765（引擎上报）、3000（反查引擎）、5099（引擎 WebUI）。启动报端口占用时：
 
-1. 先确认不是自己开着的另一个小诺：任务管理器里看有没有多出来的 `QQ-Notice-Hub.exe` / `qq-live-digest.exe`。
+1. 先确认不是自己开着的另一个小诺：任务管理器里看有没有多出来的 `QQ-Notice-Hub.exe` / `noticehub.exe`。
 2. 改了端口就得跟着改 `.env` 里的 `NOTICEHUB_WEB_PORT` / `NOTICEHUB_ONEBOT_PORT`，并重启服务。
 3. 改完端口，手机端和日历订阅的地址也要跟着换。
 
@@ -67,7 +67,7 @@ NOTICEHUB_SNOWLUMA_PACKAGE=E:\path\to\SnowLuma-win-x64.zip
 
 1. **防火墙**（最常见）。在跑小诺的那台电脑上用管理员 PowerShell 执行：
    ```powershell
-   netsh advfirewall firewall add rule name="notice-hub 8766" dir=in action=allow protocol=TCP localport=8766
+   netsh advfirewall firewall add rule name="小诺 8766" dir=in action=allow protocol=TCP localport=8766 profile=private,domain remoteip=localsubnet
    ```
    新版也可以直接点页面上的「一键修复」，它会请求一次管理员权限并自动添加规则。
 2. **同一个 Wi-Fi、地址没选错**。`ipconfig` 看「无线局域网适配器 WLAN」的 IPv4 地址；如果页面给的是 10.x / 172.x 这类 Tailscale、VMware、WSL 的虚拟网卡地址，手机永远连不上。升级到 1.1.0-beta.8 或更新版本会自动避开。

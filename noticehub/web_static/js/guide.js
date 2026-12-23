@@ -89,11 +89,17 @@ function refreshQr() { applyEngineQrState(engineRunning); }
 function refreshQrIfStale() {}
 function applyQrStaleNote() {}
 var setupStatusHoldUntil = 0;
+var setupPollInFlight = false;
 function holdSetupStatus() { setupStatusHoldUntil = Date.now() + 30000; }
 function showFingerprintConfirm() { /* 本地安装包，不再需要确认指纹 */ }
 function checkSetup() {
-  if (window.nhInstallInProgress) return;
-  fetch('/api/engine/status', {headers: {'X-Token': setupToken}}).then(function (r) {
+  if (window.nhInstallInProgress) return Promise.resolve();
+  var controller = typeof AbortController === 'function' ? new AbortController() : null;
+  var timer = controller ? window.setTimeout(function () { controller.abort(); }, 15000) : null;
+  var request = {headers: {'X-Token': setupToken}};
+  if (controller) request.signal = controller.signal;
+  var finish = function () { if (timer !== null) { window.clearTimeout(timer); timer = null; } };
+  return fetch('/api/engine/status', request).then(function (r) {
     return r.json().then(function (x) { if (!r.ok) throw Error(x.error || '请求失败'); return x; });
   }).then(function (x) {
     var ok = !!x.online;
@@ -117,9 +123,15 @@ function checkSetup() {
     }
   }).catch(function (e) {
     var s = document.getElementById('status');
-    if (s) s.textContent = '连接检查失败：' + (e && e.message || e);
+    var reason = e && e.name === 'AbortError' ? '检查引擎状态超时，稍后自动重试' : (e && e.message || e);
+    if (s) s.textContent = '连接检查失败：' + reason;
     applyQQConnectState('engine_missing', '', true);
-  });
+  }).then(finish, finish);
+}
+function pollSetupStatus() {
+  if (window.nhInstallInProgress || setupPollInFlight) return;
+  setupPollInFlight = true;
+  Promise.resolve(checkSetup()).then(function () { setupPollInFlight = false; }, function () { setupPollInFlight = false; });
 }
 function showQqMissingGuide() {
   var box = document.getElementById('install-result');

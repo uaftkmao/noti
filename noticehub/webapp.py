@@ -795,6 +795,7 @@ ONBOARDING_STEPS: dict[str, tuple[str, str, str, str, str, bool, bool]] = {
 # 同一个动作的 running 超过这么久就当它卡死了，允许再点一次（否则出错后永远点不动）。
 ONBOARDING_RUNNING_TIMEOUT_SECONDS = 600.0
 _onboarding_lock = threading.Lock()
+_wecom_service_lock = threading.Lock()
 _onboarding_run: dict[str, Any] = {"state": "idle", "action": "", "message": "", "at": ""}
 
 
@@ -3749,10 +3750,14 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
     def _wecom_service(self):
         service = getattr(self.server, "wecom_service", None)  # type: ignore[attr-defined]
         if service is None:
-            from noticehub.wecom.service import WeComService
+            # 并发首次请求同时构造会撞 sqlite 迁移（duplicate column）；单飞后再查一次。
+            with _wecom_service_lock:
+                service = getattr(self.server, "wecom_service", None)  # type: ignore[attr-defined]
+                if service is None:
+                    from noticehub.wecom.service import WeComService
 
-            service = WeComService(self.server.settings)  # type: ignore[attr-defined]
-            self.server.wecom_service = service  # type: ignore[attr-defined]
+                    service = WeComService(self.server.settings)  # type: ignore[attr-defined]
+                    self.server.wecom_service = service  # type: ignore[attr-defined]
         return service
 
     def _route_get_wecom_ai_callback(self, path: str) -> None:

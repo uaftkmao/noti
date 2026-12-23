@@ -471,7 +471,8 @@ class Settings:
     # 不再按规则进待办。界面在「提醒与订阅 → 自动整理规则」卡顶部。
     lab_rules: bool = True
 
-    # 规则 v2（事件层）：默认关，保证旧行为可回滚；打开后走 A/B/C/D 分节和事件合并。
+    # 规则 v2/3（事件层）：bootstrap 正常启动默认开启（NOTICEHUB_RULES_V2=1）；
+    # 直接构造 Settings() 的路径保持关闭，避免绕过 bootstrap 时改变既有行为。
     rules_v2_enabled: bool = False
 
     # 待回清单用来认「我」：QQ 号与昵称，都可留空，不写死。

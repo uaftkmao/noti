@@ -45,7 +45,7 @@ systemctl --user stop notice-hub.service
 systemctl --user disable notice-hub.service
 ```
 
-服务异常退出后由 systemd 按 `Restart=on-failure` 重启。默认文件日志在仓库目录的 `logs/qq-live-digest.log`；systemd 日志可用 `journalctl` 查看。需要在用户注销后仍运行时，可由管理员为该 Linux 用户启用 linger：`sudo loginctl enable-linger "$USER"`。
+服务异常退出后由 systemd 按 `Restart=on-failure` 重启。默认文件日志在仓库目录的 `logs/noticehub.log`；systemd 日志可用 `journalctl` 查看。需要在用户注销后仍运行时，可由管理员为该 Linux 用户启用 linger：`sudo loginctl enable-linger "$USER"`。
 
 ## 可选：自备 OneBot v11 引擎
 

@@ -53,6 +53,12 @@ class InstallTaskTests(unittest.TestCase):
         self.assertNotIn("$NapCatExecutable", self.source)
         self.assertNotIn("$watchdogScript", self.source)
 
+    def test_firewall_rule_uses_current_name_and_profile_and_cleans_legacy(self):
+        self.assertIn('$firewallRuleName = "小诺 $webPort"', self.source)
+        self.assertIn("profile=private,domain remoteip=localsubnet", self.source)
+        self.assertIn('$legacyRuleName = "群务台 $webPort"', self.source)
+        self.assertIn('netsh advfirewall firewall delete rule name="$legacyRuleName"', self.source)
+
     @unittest.skipUnless(_can_run_powershell(), "install-task.ps1 只在 Windows 上可跑")
     def test_whatif_prints_the_single_task(self):
         result = subprocess.run(

@@ -49,9 +49,21 @@ class FirewallCommandTests(unittest.TestCase):
         """同名 add 不会覆盖旧规则：必须先删（旧规则不限 profile），否则它继续生效。"""
         command = ha.firewall_replace_command(8080)
         delete_at = command.index(ha.firewall_delete_command(8080))
+        legacy_delete_at = command.index(ha.firewall_legacy_delete_command(8080))
         add_at = command.index(ha.firewall_allow_command(8080))
         self.assertLess(delete_at, add_at)
+        self.assertLess(legacy_delete_at, add_at)
         self.assertTrue(command.startswith("cmd.exe /c "))
+
+    def test_replace_command_also_removes_legacy_brand_rule(self):
+        self.assertEqual(
+            ha.firewall_legacy_delete_command(8080),
+            'netsh advfirewall firewall delete rule name="群务台 8080"',
+        )
+        command = ha.firewall_replace_command(8080)
+        self.assertIn(ha.firewall_legacy_delete_command(8080), command)
+        probe_command = ha.firewall_allow_and_probe_command(8080, r"C:\data")
+        self.assertIn(ha.firewall_legacy_delete_command(8080), probe_command)
 
     def test_rule_name(self):
         self.assertEqual(ha.firewall_rule_name(8080), "小诺 8080")
@@ -131,6 +143,20 @@ class FirewallProbeTests(unittest.TestCase):
             result = ha.firewall_allows(8080)
         self.assertFalse(result["checked"])
         self.assertFalse(result["allowed"])
+
+    def test_reports_legacy_brand_rule_for_upgrade_migration(self):
+        payload = _netsh_output(
+            "Rule Name: 群务台 8080\r\nEnabled: Yes\r\n"
+            "Direction: In\r\nAction: Allow\r\n"
+            "LocalPort: 8080",
+        )
+        with mock.patch.object(ha.sys, "platform", "win32"), \
+                mock.patch.object(ha.subprocess, "run", return_value=self._completed(payload)):
+            result = ha.firewall_allows(8080)
+        self.assertTrue(result["checked"])
+        self.assertTrue(result["allowed"])
+        self.assertTrue(result["legacy"])
+        self.assertEqual(result["rule"], "群务台 8080")
 
     def test_off_windows_never_runs_netsh(self):
         with mock.patch.object(ha.sys, "platform", "linux"), \

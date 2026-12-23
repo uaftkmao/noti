@@ -129,6 +129,12 @@ class QrViewportBrowserTest(unittest.TestCase):
         patcher = mock.patch("noticehub.hosting._snowluma", return_value=_StubEngine())
         patcher.start()
         self.addCleanup(patcher.stop)
+        # 浏览器用例只验界面，绝不真起 tasklist/powershell 查宿主进程：
+        # CI runner 上 tasklist 会卡满 10 秒，把轮询连接占满导致页面请求排队超时。
+        for probe in ("tasklist_rows", "process_details"):
+            probe_patcher = mock.patch("noticehub.qq_client." + probe, return_value=[])
+            probe_patcher.start()
+            self.addCleanup(probe_patcher.stop)
         # 浏览器侧引擎运行态：点「启动引擎」之后才变 true，模拟真实接入。
         self.napcat_running = False
 
@@ -1384,6 +1390,37 @@ class QrViewportBrowserTest(unittest.TestCase):
                 safe_close(context)
                 browser.close()
 
+    def test_slow_engine_status_does_not_stack_poll_requests(self) -> None:
+        with sync_playwright() as runner:
+            browser = runner.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
+            context = browser.new_context(viewport={'width': 1280, 'height': 900}, reduced_motion='reduce')
+            page = context.new_page()
+            page.add_init_script(
+                """(() => {
+                    const original = window.fetch.bind(window);
+                    window.__nhEngineActive = 0;
+                    window.__nhEngineMax = 0;
+                    window.fetch = (input, init) => {
+                        const url = typeof input === 'string' ? input : (input && input.url) || '';
+                        if (url.indexOf('/api/engine/status') === -1) return original(input, init);
+                        window.__nhEngineActive += 1;
+                        window.__nhEngineMax = Math.max(window.__nhEngineMax, window.__nhEngineActive);
+                        const done = () => { window.__nhEngineActive -= 1; };
+                        return new Promise(resolve => setTimeout(resolve, 5600))
+                            .then(() => original(input, init))
+                            .then(result => { done(); return result; }, error => { done(); throw error; });
+                    };
+                })()"""
+            )
+            page.route('**/api/engine/status', self._engine_status_stub)
+            try:
+                open_authed_page(context, page, self.base, TOKEN)
+                page.wait_for_timeout(6000)
+                self.assertEqual(page.evaluate('window.__nhEngineMax'), 1)
+            finally:
+                safe_close(context)
+                browser.close()
+
     def test_upgrade_settings_focus_drafts_and_theme_in_edge(self) -> None:
         from playwright.sync_api import expect
 
@@ -1403,6 +1440,7 @@ class QrViewportBrowserTest(unittest.TestCase):
                         route.fulfill(json={'items': [{'label': '消息推送', 'state': 'warn', 'value': '还没配置'}]})
 
                     page.route('**/api/selfcheck', health)
+                    page.route("**/api/engine/status", self._engine_status_stub)
                     update_error = 'https://updates.example.invalid/' + 'testpath' * 24
                     page.route('**/api/update*', lambda route: route.fulfill(json={'ok': True, 'error': update_error}))
                     try:

@@ -532,7 +532,7 @@ curl.exe -s "http://127.0.0.1:8766/api/donate/qr.png" -o donate.jpg
 | `attach-test` | `[path]`、`--group`、`--file-id`、`--busid`、`--name` | 解析群文件/图片，只打印摘要不推送 |
 
 ```powershell
-F:\notice-hub\qq-live-digest.exe --env F:\notice-hub\.env run
+F:\notice-hub\noticehub.exe --env F:\notice-hub\.env run
 ```
 
 **`--env` 的位置是硬要求**：它是顶层参数，写在子命令后面会报 `unrecognized arguments: --env ...`（`packaging/launcher.py:673` 有原文注释）。

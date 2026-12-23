@@ -29,7 +29,7 @@ if (-not (Test-Path $source)) {
     throw "找不到 $source"
 }
 
-$pages = @(Get-ChildItem -Path $source -Filter *.md -File)
+$pages = @(Get-ChildItem -Path $source -Filter *.md -File -Recurse)
 if ($pages.Count -eq 0) {
     throw "$source 里没有 markdown 页面"
 }
@@ -61,15 +61,22 @@ if (Test-Path (Join-Path $work '.git')) {
     }
 }
 
-# GitHub Wiki 用 Home.md 当首页，其余文件名沿用。
+# GitHub Wiki 用 Home.md 当首页，其余保留相对目录（guides/、reference/、development/）。
+$sourceRoot = (Resolve-Path -LiteralPath $source).Path.TrimEnd('\') + '\'
 foreach ($page in $pages) {
-    $name = $page.Name
-    if ($name -ieq 'README.md') { $name = 'Home.md' }
-    Copy-Item -LiteralPath $page.FullName -Destination (Join-Path $work $name) -Force
+    $relative = $page.FullName.Substring($sourceRoot.Length)
+    $parts = $relative -split '[\\/]'
+    if ($parts.Count -eq 1 -and $parts[0] -ieq 'README.md') { $parts[0] = 'Home.md' }
+    $target = Join-Path $work ($parts -join '\')
+    $targetDir = Split-Path -Parent $target
+    if (-not (Test-Path -LiteralPath $targetDir)) {
+        New-Item -ItemType Directory -Force -Path $targetDir | Out-Null
+    }
+    Copy-Item -LiteralPath $page.FullName -Destination $target -Force
 }
 
 # 源页面里指向 README.md 的链接，在 wiki 上要指向首页。
-foreach ($file in Get-ChildItem -Path $work -Filter *.md -File) {
+foreach ($file in Get-ChildItem -Path $work -Filter *.md -File -Recurse) {
     $text = [IO.File]::ReadAllText($file.FullName)
     $patched = $text -replace '\]\(README\.md', '](Home'
     if ($patched -ne $text) {

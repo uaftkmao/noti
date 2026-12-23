@@ -192,7 +192,7 @@ https://你的机器.xxx.ts.net/calendar.ics?token=<TOKEN>        # Tailscale（
 
 订阅日历不保证跟着「设置 → 日历 → 获取新数据 → 每 15 分钟」刷新；iOS 会按自己的计划获取订阅。需要马上看新任务时，在「日历」App 里手动下拉刷新。
 
-如果日历里看不到带时刻的日程，先在电脑打开 `http://127.0.0.1:<端口>/api/health`；看到 `{"ok": true, "service": "qq-tasks"}` 才说明服务正在运行。服务日志在 `安装目录\logs\qq-live-digest.log`。旧版本导出的 ICS 缺少 `VTIMEZONE`，iOS 会丢掉这类带时刻的日程；当前版本已加入 `Asia/Shanghai` 的 `VTIMEZONE`，因此不要用旧订阅内容判断新版本是否正常，按上面的步骤重订。
+如果日历里看不到带时刻的日程，先在电脑打开 `http://127.0.0.1:<端口>/api/health`；看到 `{"ok": true, "service": "qq-tasks"}` 才说明服务正在运行。服务日志在 `安装目录\logs\noticehub.log`。旧版本导出的 ICS 缺少 `VTIMEZONE`，iOS 会丢掉这类带时刻的日程；当前版本已加入 `Asia/Shanghai` 的 `VTIMEZONE`，因此不要用旧订阅内容判断新版本是否正常，按上面的步骤重订。
 
 ---
 
@@ -220,7 +220,7 @@ https://你的机器.xxx.ts.net/calendar.ics?token=<TOKEN>        # Tailscale（
 
 ### 服务会不会自己死掉（看门狗）
 
-新版 `QQ-Notice-Hub.exe` 会看护内层 `qq-live-digest.exe`：启动器每 2 秒检查一次服务；服务退出后按 5 秒、15 秒、45 秒退避重启。重启期间网页和公网日历可能短暂打不开，等待自动恢复即可。
+新版 `QQ-Notice-Hub.exe` 会看护内层 `noticehub.exe`：启动器每 2 秒检查一次服务；服务退出后按 5 秒、15 秒、45 秒退避重启。重启期间网页和公网日历可能短暂打不开，等待自动恢复即可。
 
 实测：2026-10-08 20:28 强杀内层服务（PID 45464）后，7.4 秒自动重起（PID 54908），8766/8765 恢复监听，`/api/health` 返回 200，启动器自身 PID 不变。
 
@@ -230,7 +230,7 @@ https://你的机器.xxx.ts.net/calendar.ics?token=<TOKEN>        # Tailscale（
 安装目录\logs\launcher.log
 ```
 
-日志里会有类似「服务退出：pid=… code=…」的记录；服务本身的运行日志仍在 `安装目录\logs\qq-live-digest.log`。
+日志里会有类似「服务退出：pid=… code=…」的记录；服务本身的运行日志仍在 `安装目录\logs\noticehub.log`。
 
 ---
 
@@ -247,11 +247,11 @@ https://你的机器.xxx.ts.net/calendar.ics?token=<TOKEN>        # Tailscale（
 4. 想关掉：**托盘图标 →「退出」**
 
 > 升级（覆盖安装）：把新压缩包里的文件覆盖到原目录即可，`.env`、`data`、`logs` 会保留。
-> 覆盖前请先从托盘退出（或结束 QQ-Notice-Hub.exe 进程），否则被占用的 `qq-live-digest.exe` / `QQ-Notice-Hub.exe` 会覆盖失败、报「拒绝访问」。
+> 覆盖前请先从托盘退出（或结束 QQ-Notice-Hub.exe 和 noticehub.exe 进程），否则被占用的 `noticehub.exe` / `QQ-Notice-Hub.exe` 会覆盖失败、报「拒绝访问」。
 > 如果覆盖时报「拒绝访问 / Access is denied」，多半是旧目录里有个文件被设成了只读——
 > 右键那个文件 →「属性」→ 取消勾选「只读」→ 确定，再覆盖一次即可。
 
-> 包里的 `qq-live-digest.exe` 是主程序，不要单独双击它（要通过 `QQ-Notice-Hub.exe` 启动）。
+> 包里的 `noticehub.exe` 是主程序，不要单独双击它（要通过 `QQ-Notice-Hub.exe` 启动）。
 > 数据存在同目录 `data\`，想备份就备份这个文件夹。
 > 托盘不在了但进程还在（极少见）：任务管理器里结束 `QQ-Notice-Hub.exe` 即可。
 

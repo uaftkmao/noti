@@ -653,15 +653,21 @@ def ensure_firewall_rule(root: Path, data_dir: Path, port: int, force: bool = Fa
         result["error"] = str(exc)
     result["checked"] = bool(probe.get("checked"))
     result["allowed"] = bool(probe.get("allowed"))
+    result["legacy"] = bool(probe.get("legacy"))
     result["command"] = probe.get("command") or _firewall_rule_command(port_number)
     if not result["checked"]:
         # 查不到（netsh 失败/非 Windows）就别弹：不知道缺不缺，弹了只是骚扰。
         return result
-    if result["allowed"]:
-        _clear_firewall_state(data_dir)
-        return result
-    moment = time.time() if now is None else float(now)
     state = _read_firewall_state(data_dir)
+    if result["allowed"]:
+        # 旧品牌命名的放行规则功能上仍生效，但升级后要顺手换成「小诺 <port>」；
+        # 只主动弹一次 UAC，用户拒绝后不再重复打扰（设置页「修复防火墙」仍可强制替换）。
+        if not result["legacy"]:
+            _clear_firewall_state(data_dir)
+            return result
+        if state.get("legacy_prompted") and not force:
+            return result
+    moment = time.time() if now is None else float(now)
     try:
         last_attempt = float(state.get("last_attempt") or 0)
     except (TypeError, ValueError):
@@ -669,12 +675,13 @@ def ensure_firewall_rule(root: Path, data_dir: Path, port: int, force: bool = Fa
     if not force and moment - last_attempt < FIREWALL_RETRY_SECONDS:
         result["error"] = "冷却中，%d 小时内不重复提示" % int(FIREWALL_RETRY_SECONDS // 3600)
         return result
+    legacy_flag = {"legacy_prompted": True} if result["legacy"] else {}
     # 先记时间再弹：万一进程正好在这时被杀，下次启动也不会又弹一次。
-    _write_firewall_state(data_dir, {"last_attempt": moment, "port": port_number, "result": "requested"})
+    _write_firewall_state(data_dir, {"last_attempt": moment, "port": port_number, "result": "requested", **legacy_flag})
     error = _request_firewall_rule(port_number, result["command"])
     if error:
         result["error"] = error
-        _write_firewall_state(data_dir, {"last_attempt": moment, "port": port_number, "result": "failed", "error": error[:200]})
+        _write_firewall_state(data_dir, {"last_attempt": moment, "port": port_number, "result": "failed", "error": error[:200], **legacy_flag})
         _log_launcher(root, "自动添加防火墙规则失败：%s" % error)
     else:
         result["prompted"] = True

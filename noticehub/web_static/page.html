@@ -966,6 +966,7 @@ html[data-feed-width=full]{--feed-measure:none}
   /* 左栏与右列「常用设置」区从同一 grid 行起算（row 2），首元素天然同顶，
      不再额外加 padding-top——加了反而把搜索框推到标题下面 39px。 */
 }
+.settings-subnav.is-tall{position:static}
 /* 分组标题做成真正的两级层级：衬线加粗标题 + 分隔线，子项缩进并挂在左侧竖线上，
    一眼就能看出 QQ / 微信这些是「消息源」下面的项，而不是独立按钮。 */
 .settings-subnav [data-settings-group]{padding-top:var(--space-3);border-top:1px solid var(--line)}
@@ -2124,7 +2125,16 @@ function scrollTargetIntoView(target, behavior) {
     countLabel.textContent = searching ? (matched ? '匹配 ' + matched + ' 项' : '没有匹配项') : '';
     if (searching) setActive(first && first.anchor);
     else sync();
+    syncSubnavFit();
     return first;
+  }
+  function syncSubnavFit() {
+    nav.classList.remove('is-tall');
+    if (window.innerWidth <= 1100) return;
+    var top = parseFloat(window.getComputedStyle(nav).top) || 0;
+    if (nav.getBoundingClientRect().height + top + 16 > window.innerHeight) {
+      nav.classList.add('is-tall');
+    }
   }
   function go(anchor, targetId, move) {
     if (!entries[anchor] && anchor !== 'hosting-status') return false;
@@ -2187,7 +2197,8 @@ function scrollTargetIntoView(target, behavior) {
     }
   });
   window.addEventListener('scroll', sync, {passive: true});
-  window.addEventListener('resize', sync, {passive: true});
+  window.addEventListener('resize', function () { sync(); syncSubnavFit(); }, {passive: true});
+  if (typeof ResizeObserver === 'function') new ResizeObserver(syncSubnavFit).observe(nav);
   document.addEventListener('click', function (event) {
     var tab = event.target.closest('.tabs [role="tab"]');
     if (!tab) return;
@@ -2471,9 +2482,9 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
 else wireTabs();
 // 引导脚本 guide.js 没加载到时 runAutoSetup 不存在，这个按钮本来也做不了事，别连带炸掉整页。
 if (typeof runAutoSetup === 'function') document.getElementById('auto-setup').onclick=runAutoSetup; document.getElementById('go').onclick=run; document.getElementById('open-qq').onclick=runOpenQq; document.getElementById('restart-engine').onclick=runRestart; var coldOpen=document.getElementById('coldstart-guide-open'); if(coldOpen)coldOpen.addEventListener('click',pointToConnect); var coldClose=document.getElementById('coldstart-guide-close'); if(coldClose)coldClose.addEventListener('click',function(){try{localStorage.setItem(COLD_KEY,'1');}catch(error){}updateColdStartGuide();});
-initGroupPicker(); refreshQr(); checkSetup(); refreshGroupSummary();
+initGroupPicker(); refreshQr(); pollSetupStatus(); refreshGroupSummary();
 // 每 5 秒复查引擎与登录状态；群列表只在打开选群弹窗时读取，不随轮询重载。
-window.setInterval(function () { if (window.nhInstallInProgress) return; checkSetup(); }, 5000);
+window.setInterval(function () { if (window.nhInstallInProgress) return; pollSetupStatus(); }, 5000);
 // B：清空已完成——两段式确认，文案必须写清范围（已完成/已忽略/已过期），0 条不报成功。
 var clearFinishedButton = document.getElementById('tasks-clear-done');
 var clearFinishedTimer = null;

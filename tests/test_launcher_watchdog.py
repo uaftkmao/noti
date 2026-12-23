@@ -1330,6 +1330,23 @@ class LauncherFirewallTests(unittest.TestCase):
         request.assert_not_called()
         self.assertEqual(launcher._read_firewall_state(data), {})
 
+    def test_legacy_brand_rule_prompts_replacement_only_once(self):
+        root, data = self.make_root()
+        legacy = {**self.probe(allowed=True), "legacy": True, "rule": "群务台 8766"}
+        with patch.object(launcher, "_firewall_allows", return_value=legacy), patch.object(
+            launcher, "_request_firewall_rule", return_value=None
+        ) as request:
+            first = launcher.ensure_firewall_rule(root, data, 8766, now=1_000_000.0)
+            second = launcher.ensure_firewall_rule(
+                root, data, 8766, now=1_000_000.0 + launcher.FIREWALL_RETRY_SECONDS + 1
+            )
+        self.assertTrue(first["allowed"])
+        self.assertTrue(first["legacy"])
+        self.assertTrue(first["prompted"])
+        self.assertFalse(second["prompted"], "旧规则替换只主动弹一次 UAC，用户拒绝后不再反复打扰")
+        request.assert_called_once()
+        self.assertTrue(launcher._read_firewall_state(data).get("legacy_prompted"))
+
     def test_unknown_probe_never_prompts(self):
         """netsh 查不到（非 Windows / 被策略禁掉）时不知道缺不缺，弹 UAC 只会骚扰。"""
         root, data = self.make_root()
