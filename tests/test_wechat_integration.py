@@ -171,6 +171,8 @@ class WechatReloadTest(unittest.TestCase):
 class WechatWebTest(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
+        # 清理顺序（addCleanup 后进先出）：先 _stop_server，再 _remove_temp_dir。
+        self.addCleanup(self._remove_temp_dir)
         folder = Path(self.tmp.name)
         (folder / ".env").write_text("QQ_DIGEST_WEB_TOKEN=test-token\r\n", encoding="utf-8")
         self.settings = Settings(
@@ -185,12 +187,33 @@ class WechatWebTest(unittest.TestCase):
         )
         self.server = TaskWebServer(self.settings, Store(folder / "web.sqlite3"))
         self.assertTrue(self.server.start())
-        self.addCleanup(self.server.stop)
+        self.addCleanup(self._stop_server)
         self.assertTrue(self.server.server is not None)
         self.base = f"http://127.0.0.1:{self.server.server.server_address[1]}"
 
-    def tearDown(self) -> None:
-        self.tmp.cleanup()
+    def _stop_server(self) -> None:
+        """先停服务并等正在处理的请求线程退干净，再允许删临时目录（Windows 句柄释放有延迟）。"""
+        httpd = getattr(self.server, "server", None)
+        self.server.stop()
+        deadline = time.monotonic() + 5
+        while httpd is not None and time.monotonic() < deadline:
+            if not getattr(httpd, "_active_connections", 0):
+                break
+            time.sleep(0.05)
+
+    def _remove_temp_dir(self) -> None:
+        last_error: OSError | None = None
+        for _ in range(5):
+            try:
+                self.tmp.cleanup()
+            except OSError as error:
+                if not isinstance(error, PermissionError) and getattr(error, "winerror", None) != 145:
+                    raise
+                last_error = error
+                time.sleep(0.1)
+            else:
+                return
+        raise last_error
 
     def _open(self, request: urllib.request.Request, attempts: int = 3):
         error: Exception | None = None
