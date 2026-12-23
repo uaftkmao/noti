@@ -93,7 +93,7 @@ var setupPollInFlight = false;
 function holdSetupStatus() { setupStatusHoldUntil = Date.now() + 30000; }
 function showFingerprintConfirm() { /* 本地安装包，不再需要确认指纹 */ }
 function checkSetup() {
-  if (window.nhInstallInProgress) return Promise.resolve();
+  if (window.nhInstallInProgress) return;
   var controller = typeof AbortController === 'function' ? new AbortController() : null;
   var timer = controller ? window.setTimeout(function () { controller.abort(); }, 15000) : null;
   var request = {headers: {'X-Token': setupToken}};

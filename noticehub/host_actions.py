@@ -31,7 +31,7 @@ FIREWALL_LOOKUP_TIMEOUT = 3.0
 FIREWALL_CACHE_SECONDS = 60.0
 FIREWALL_CACHE_KEY = "host_actions.firewall_rules"
 RULE_NAME_TEMPLATE = "小诺 {port}"
-LEGACY_RULE_NAME_TEMPLATE = "群务台 {port}"
+LEGACY_RULE_TEMPLATE = "群务台 {port}"
 # 提权探测写下的 netsh 输出快照。部分机器上非提权跑 `netsh ... show rule` 返回 1
 # （请求的操作需要提升），解析出 0 条规则 → 误判「未放行」；提权进程把输出落盘，
 # 服务进程只读这个文件。
@@ -158,7 +158,7 @@ def firewall_rule_name(port: int) -> str:
 
 
 def firewall_legacy_rule_name(port: int) -> str:
-    return LEGACY_RULE_NAME_TEMPLATE.format(port=int(port))
+    return LEGACY_RULE_TEMPLATE.format(port=int(port))
 
 
 FIREWALL_PROFILE = "private,domain"
