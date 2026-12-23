@@ -25,6 +25,7 @@ from noticehub.config import Settings  # noqa: E402
 from noticehub.config_audit import SET, UNSET, audit_config  # noqa: E402
 from noticehub.store import Store  # noqa: E402
 from noticehub.webapp import TaskWebServer  # noqa: E402
+from tests import clear_env_prefixes  # noqa: E402
 
 
 def _by_key(items: list[dict]) -> dict[str, dict]:
@@ -122,6 +123,7 @@ class AuditSourceTests(unittest.TestCase):
 
 class AuditSecretTests(unittest.TestCase):
     def test_secrets_never_appear_in_values_or_shadowed(self) -> None:
+        clear_env_prefixes(self, "CHAOXING_COOKIE", "LLM_API_KEY", "ATTACHMENTS")
         cookie = "sessionid=SUPERSECRETCOOKIE123"
         api_key = "sk-SUPERSECRETKEY456"
         with tempfile.TemporaryDirectory() as tmp:
@@ -141,6 +143,20 @@ class AuditSecretTests(unittest.TestCase):
         cookie_item = _by_key(items)["chaoxing_cookie"]
         self.assertEqual(cookie_item["value"], SET, "凭据只报已设置")
         self.assertEqual(_by_key(items)["attachments_enabled"]["value"], "关闭")
+
+    def test_shadowed_secret_from_env_is_masked(self) -> None:
+        clear_env_prefixes(self, "CHAOXING_COOKIE")
+        cookie = "sessionid=SHADOWEDSECRET789"
+        with tempfile.TemporaryDirectory() as tmp:
+            env_file = Path(tmp) / ".env"
+            env_file.write_text("QQ_DIGEST_CHAOXING_COOKIE=%s\n" % cookie, encoding="utf-8")
+            with mock.patch.dict(os.environ, {"NOTICEHUB_CHAOXING_COOKIE": "sessionid=ENVCOOKIE"}):
+                settings = Settings.from_env(env_file=env_file)
+                item = _by_key(audit_config(settings))["chaoxing_cookie"]
+        self.assertEqual(item["value"], SET)
+        self.assertEqual(item["source"], "env")
+        self.assertEqual(item["shadowed"], {"value": SET, "source": "dotenv"})
+        self.assertNotIn(cookie, repr(item))
 
 
 class AuditSideEffectTests(unittest.TestCase):

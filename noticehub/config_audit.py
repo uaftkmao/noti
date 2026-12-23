@@ -186,6 +186,9 @@ def _wechat_item(settings: Settings, env_file: _EnvFile, snapshot: Any) -> dict[
 def _chaoxing_item(settings: Settings, env_file: _EnvFile, snapshot: Any) -> dict[str, Any]:
     has_cookie = bool(_text(settings.chaoxing_cookie).strip())
     source, shadowed = _source_for("CHAOXING_COOKIE", env_file)
+    if shadowed is not None:
+        # 凭据原文不能从 shadowed 泄漏；只说明也配置过且被盖住。
+        shadowed = {"value": SET if shadowed.get("value") else UNSET, "source": shadowed.get("source", "dotenv")}
     if source == "default":
         source = "dotenv" if has_cookie else "unset"
     if has_cookie:
