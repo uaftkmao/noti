@@ -2344,7 +2344,7 @@ class TaskApiTest(unittest.TestCase):
 
         snapshot_env_prefixes(self)
         self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
+        self.addCleanup(self._remove_temp_dir)
         # NapCat 端口探测缓存 3 秒：用例之间必须隔离，否则上一条的探测结果会盖住这一条。
         webapp._clear_engine_live_cache()
         self.addCleanup(webapp._clear_engine_live_cache)
@@ -4442,6 +4442,30 @@ class TaskApiTest(unittest.TestCase):
             time.sleep(0.01)
         self.fail("announcement refresh did not persist a response")
 
+    def _wait_for_announcement_refresh_done(self) -> None:
+        """等后台公告线程在 finally 里清掉 announce_running，避免测试结束删目录时它还在写 state.json。"""
+        httpd = self.server.server
+        for _ in range(500):
+            if httpd is None or not getattr(httpd, "announce_running", False):
+                return
+            time.sleep(0.01)
+        self.fail("announcement background refresh did not finish")
+
+    def _remove_temp_dir(self) -> None:
+        """Windows 上文件句柄/删除挂起可能有延迟，短暂重试；最终仍失败就照常抛出。"""
+        last_error: OSError | None = None
+        for _ in range(5):
+            try:
+                self.tmp.cleanup()
+            except OSError as error:
+                if not isinstance(error, PermissionError) and getattr(error, "winerror", None) not in (32, 145):
+                    raise
+                last_error = error
+                time.sleep(0.1)
+            else:
+                return
+        raise last_error
+
     def test_announcements_require_token_without_refreshing(self) -> None:
         with mock.patch("noticehub.webapp.announce.active") as active:
             status, _, _ = self._raw_request("/api/announcements", token="")
@@ -4468,6 +4492,7 @@ class TaskApiTest(unittest.TestCase):
         with mock.patch("noticehub.webapp.announce.active", side_effect=read_local_cache) as active:
             first_status, _, first_body = self._raw_request("/api/announcements")
             state = self._wait_for_announcement_state(data_dir)
+            self._wait_for_announcement_refresh_done()
             status, _, body = self._raw_request("/api/announcements")
         active.assert_called_once_with(cache_dir=cache_dir, channel="beta")
         self.assertEqual(first_status, 200)
@@ -4516,6 +4541,7 @@ class TaskApiTest(unittest.TestCase):
                     break
                 time.sleep(0.01)
             self.assertEqual(active.call_count, 1)
+            self._wait_for_announcement_refresh_done()
 
         fresh_dir = Path(self.tmp.name) / "announcement-fresh-cache"
         self.settings.data_dir = fresh_dir
@@ -4565,6 +4591,7 @@ class TaskApiTest(unittest.TestCase):
                 if active.call_count:
                     break
                 time.sleep(0.01)
+            self._wait_for_announcement_refresh_done()
 
         active.assert_called_once()
 
@@ -4632,6 +4659,7 @@ class TaskApiTest(unittest.TestCase):
                     break
                 time.sleep(0.01)
             self.assertEqual(active.call_count, 1)
+            self._wait_for_announcement_refresh_done()
 
     def test_announcement_refresh_failures_stay_http_200_and_are_not_shown_as_red_errors(self) -> None:
         for suffix, outcome in (("returned", {"ok": False, "items": [], "from_cache": False, "checked_at": "", "error": "网络不通"}), ("raised", RuntimeError("synthetic exception"))):
@@ -4657,6 +4685,7 @@ class TaskApiTest(unittest.TestCase):
                             break
                         time.sleep(0.01)
                     self.assertEqual(active.call_count, 2)
+                    self._wait_for_announcement_refresh_done()
                 result = json.loads(body)
                 self.assertEqual(first_status, 200)
                 self.assertEqual(status, 200)
