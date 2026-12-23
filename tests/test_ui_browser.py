@@ -130,9 +130,14 @@ class QrViewportBrowserTest(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         # 浏览器用例只验界面，绝不真起 tasklist/powershell 查宿主进程：
-        # CI runner 上 tasklist 会卡满 10 秒，把轮询连接占满导致页面请求排队超时。
-        for probe in ("tasklist_rows", "process_details"):
-            probe_patcher = mock.patch("noticehub.qq_client." + probe, return_value=[])
+        # CI runner 上 tasklist/PowerShell 会卡满 10 秒，把轮询连接占满导致页面请求排队超时。
+        for target, value in (
+            ("noticehub.qq_client.tasklist_rows", []),
+            ("noticehub.qq_client.process_details", []),
+            ("noticehub.webapp.wechat_locate_storage", None),
+            ("noticehub.webapp.wechat_storage_hint", ""),
+        ):
+            probe_patcher = mock.patch(target, return_value=value)
             probe_patcher.start()
             self.addCleanup(probe_patcher.stop)
         # 浏览器侧引擎运行态：点「启动引擎」之后才变 true，模拟真实接入。
@@ -456,8 +461,10 @@ class QrViewportBrowserTest(unittest.TestCase):
                         timeout=5000)
                     self.assertEqual(posts, [], "第一次点就发请求了，两段式确认被破坏：%s" % posts)
                     self.assertIn("4 秒内再点一次", page.inner_text("#tasks-clear-done"))
-                    # 第二次点才真清。
-                    page.click("#tasks-clear-done")
+                    # 第二次点才真清：等到 POST 真正发出并收到响应再断言，避免只看到文案先变。
+                    with page.expect_response("**/api/tasks/clear-finished") as response_info:
+                        page.click("#tasks-clear-done")
+                    self.assertEqual(response_info.value.request.method, "POST")
                     page.wait_for_function(
                         "() => document.getElementById('tasks-clear-done').textContent !== '确认清空？'",
                         timeout=5000)

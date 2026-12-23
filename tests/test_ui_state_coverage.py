@@ -19,6 +19,7 @@ import time
 import unittest
 import urllib.request
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -192,6 +193,17 @@ class QQConnectStateCoverageTest(unittest.TestCase):
             headers={"X-Token": TOKEN, "Content-Type": "application/json"}, method="POST")
         with urllib.request.urlopen(request, timeout=10) as response:
             assert response.status == 200
+        # 状态覆盖只验页面渲染，绝不真起 tasklist/PowerShell 查宿主进程或微信目录：
+        # CI runner 上这些探测会卡满 10 秒并占住浏览器连接，拖慢后续页面请求。
+        for target, value in (
+            ("noticehub.qq_client.tasklist_rows", []),
+            ("noticehub.qq_client.process_details", []),
+            ("noticehub.webapp.wechat_locate_storage", None),
+            ("noticehub.webapp.wechat_storage_hint", ""),
+        ):
+            probe_patcher = mock.patch(target, return_value=value)
+            probe_patcher.start()
+            cls.addClassCleanup(probe_patcher.stop)
         cls.playwright = sync_playwright().start()
         cls.browser = cls.playwright.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
 
