@@ -16,24 +16,30 @@ PANEL_SIZE = (320, 440)
 # 可视区固定显示几行任务卡，超出靠 scroll 滚动。
 VISIBLE_ROWS = 6
 
-# 配色沿用页面 --teal / --paper / --ink 一族。
-BALL_COLOR = (92, 107, 68)        # #5C6B44
-BALL_HIGHLIGHT = (128, 143, 103)  # 高光，比球体亮一档
-PANEL_BG = (250, 247, 239)        # 纸色
-PANEL_EDGE = (214, 208, 190)
-INK = (58, 58, 40)
-DIM = (120, 117, 98)
-ACCENT = (92, 107, 68)
-DANGER = (154, 63, 50)
-GHOST = (200, 196, 180)
-# 关闭按钮 × 的笔画色：底 (242,241,236) 上 ≥4.5:1，用户认不出 × 就等于面板关不掉。
-X_STROKE = (58, 58, 52)
-# 按钮文字：不浅于 #4A4A42（开发负责人拍板下限）；「完成」主操作再深一档 (42,42,36)。
-BTN_INK = (74, 74, 66)
-BTN_INK_DONE = (42, 42, 36)
-ROW_BG = (255, 253, 248)
-BADGE_BG = (196, 60, 44)
-BADGE_RING = (255, 255, 255)
+# 配色同步「小诺 Noti」图标和主页面「海盐信号台」：钴蓝 / 冷雾纸面 / 深墨蓝文字。
+BALL_COLOR = (58, 111, 224)        # #3A6FE0 图标主色
+BALL_HIGHLIGHT = (35, 88, 200)     # #2358C8 图标渐变深端（球面不直接涂此色）
+PANEL_BG = (240, 245, 245)         # #F0F5F5（--paper）
+PANEL_EDGE = (216, 228, 231)       # #D8E4E7（--paper-sink）
+INK = (17, 46, 55)                 # #112E37（--ink）
+DIM = (64, 96, 106)                # #40606A（--dim）
+ACCENT = (35, 88, 200)             # #2358C8（--accent-strong / --teal）
+DANGER = (184, 59, 37)             # #B83B25（--bad）
+GHOST = (72, 101, 110)             # #48656E（--faint）
+# 关闭按钮 × 的笔画色：底 #EDF3F3 上 12.7:1，用户认不出 × 就等于面板关不掉。
+X_STROKE = (17, 46, 55)            # #112E37（--ink）
+# 按钮文字：--muted / --ink，按钮底上用 ≥6.9:1；「完成」主操作再深一档。
+BTN_INK = (51, 83, 92)             # #33535C（--muted）
+BTN_INK_DONE = (17, 46, 55)        # #112E37（--ink）
+BTN_BG = (226, 236, 239)           # #E2ECEF 启用态按钮底
+BTN_BG_DISABLED = (237, 243, 243)  # #EDF3F3 禁用态按钮底
+CLOSE_BG = (237, 243, 243)         # #EDF3F3 关闭按钮圆底
+SCROLL_TRACK = (216, 228, 231)     # #D8E4E7
+SCROLL_THUMB = (157, 191, 198)     # #9DBFC6（--sand）
+SHADOW_RGB = (17, 46, 55)          # #112E37 投影
+ROW_BG = (251, 253, 253)           # #FBFDFD（--paper-raise）
+BADGE_BG = (184, 59, 37)           # #B83B25（--bad）
+BADGE_RING = (248, 251, 255)       # #F8FBFF（--on-accent）
 
 PANEL_RADIUS = 14
 ROW_RADIUS = 10
@@ -333,7 +339,7 @@ def _shadow_base() -> Image.Image:
     )
     mask = mask.filter(ImageFilter.GaussianBlur(SHADOW_BLUR))
     base = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    shadow = Image.new("RGBA", (width, height), (40, 40, 30, 0))
+    shadow = Image.new("RGBA", (width, height), SHADOW_RGB + (0,))
     shadow.putalpha(mask)
     base.alpha_composite(shadow)
     return base
@@ -391,7 +397,7 @@ def render_panel(view: PanelView) -> Image.Image:
 
     # 右上角关闭按钮（圆形浅灰底 + 深色 ×，两条 2px 线，对比 ≥4.5:1）
     cx, cy, cw, ch = close_geometry()
-    draw.ellipse((ox + cx, oy + cy, ox + cx + cw, oy + cy + ch), fill=(242, 241, 236))
+    draw.ellipse((ox + cx, oy + cy, ox + cx + cw, oy + cy + ch), fill=CLOSE_BG)
     s = cw * 0.26  # 十字臂长
     mx, my = ox + cx + cw / 2, oy + cy + ch / 2
     for dx, dy in ((s, s), (s, -s)):
@@ -442,7 +448,7 @@ def render_panel(view: PanelView) -> Image.Image:
                 is_pin = name == "pin"
                 label = PIN_ACTIVE_LABEL if (is_pin and task.pinned) else BUTTON_LABELS[name]
                 enabled = not view.busy
-                fill = (233, 229, 216) if enabled else (238, 236, 228)
+                fill = BTN_BG if enabled else BTN_BG_DISABLED
                 color = BTN_INK if enabled else GHOST
                 if name == "done" and enabled:
                     color = BTN_INK_DONE  # 主操作深一档，底不变，不大色块
@@ -464,7 +470,7 @@ def render_panel(view: PanelView) -> Image.Image:
             draw.rounded_rectangle(
                 (track_x, y0 + track_top, track_x + SCROLLBAR_W, y0 + track_top + track_h),
                 radius=1,
-                fill=(226, 222, 208),
+                fill=SCROLL_TRACK,
             )
             ratio = track_h / metrics["content_h"]
             thumb_h = max(24, int(track_h * ratio))
@@ -473,7 +479,7 @@ def render_panel(view: PanelView) -> Image.Image:
             draw.rounded_rectangle(
                 (track_x, y0 + thumb_top, track_x + SCROLLBAR_W, y0 + thumb_top + thumb_h),
                 radius=1,
-                fill=(180, 176, 160),
+                fill=SCROLL_THUMB,
             )
 
     # 底部状态行
@@ -530,7 +536,7 @@ def render_transition(t: float, view: PanelView) -> Image.Image:
         sh_alpha = int(SHADOW_ALPHA * card_alpha / 255)
         sh_draw.rounded_rectangle(
             (card_x, card_y, card_x + w - 1, card_y + h - 1),
-            radius=radius, fill=(40, 40, 30, sh_alpha),
+            radius=radius, fill=SHADOW_RGB + (sh_alpha,),
         )
         blur = max(2, int(SHADOW_BLUR * grow))
         image.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(blur)))

@@ -26,6 +26,25 @@ class BallTest(unittest.TestCase):
         self.assertGreater(image.getpixel((36, 36))[3], 0)      # 中心不透明
         self.assertEqual(image.getpixel((36, 36))[:3], fr.BALL_COLOR)
 
+    def test_palette_matches_noti_icon_cobalt_and_cool_surface(self) -> None:
+        """悬浮球和面板同步小诺新图标色板：钴蓝球体 + 冷雾纸面 + 深墨蓝文字。"""
+        self.assertEqual(fr.BALL_COLOR, (58, 111, 224))     # 图标 #3A6FE0
+        self.assertEqual(fr.BALL_HIGHLIGHT, (35, 88, 200))  # 图标渐变端 #2358C8
+        self.assertEqual(fr.ACCENT, (35, 88, 200))
+        self.assertEqual(fr.PANEL_BG, (240, 245, 245))      # 主页面 --paper
+        self.assertEqual(fr.PANEL_EDGE, (216, 228, 231))
+        self.assertEqual(fr.ROW_BG, (251, 253, 253))        # 主页面 --paper-raise
+        self.assertEqual(fr.INK, (17, 46, 55))              # 主页面 --ink
+        self.assertEqual(fr.DIM, (64, 96, 106))             # 主页面 --dim
+        self.assertEqual(fr.GHOST, (72, 101, 110))          # 主页面 --faint
+        self.assertEqual(fr.DANGER, (184, 59, 37))          # 主页面 --bad
+        self.assertEqual(fr.BADGE_BG, (184, 59, 37))
+        ball = fr.render_ball(None)
+        self.assertEqual(ball.getpixel((fr.BALL_SIZE // 2, fr.BALL_SIZE // 2))[:3], fr.BALL_COLOR)
+        # 旧橄榄绿配色不能残留到球面或面板四角。
+        for stale in ((92, 107, 68), (250, 247, 239), (255, 253, 248)):
+            self.assertNotIn(stale, (fr.BALL_COLOR, fr.PANEL_BG, fr.ROW_BG))
+
     def test_ball_no_badge_when_none_or_zero(self) -> None:
         for badge in (None, 0):
             image = fr.render_ball(badge)
@@ -70,7 +89,7 @@ class BallTest(unittest.TestCase):
 
     def test_ball_highlight_is_subtle_top_band(self) -> None:
         image = fr.render_ball(None)
-        # 旧高光是 (128,143,103) 亮斑，已删；新的是极淡白渐变，任何像素不得再出现旧高光色。
+        # 球面只用图标主色 + 极淡白渐变，不直接涂图标渐变深端或旧亮斑。
         for x in range(0, fr.BALL_SIZE, 7):
             for y in range(0, fr.BALL_SIZE, 7):
                 p = image.getpixel((x, y))
@@ -186,7 +205,7 @@ class ScrollTest(unittest.TestCase):
             hits = []
             for y in range(fr.SHADOW_SPREAD + 34, fr.SHADOW_SPREAD + 410):
                 for xx in range(track_x0, track_x1 + 1):
-                    if px[xx, y][:3] == (180, 176, 160):
+                    if px[xx, y][:3] == fr.SCROLL_THUMB:
                         hits.append((xx, y))
             return hits
 
@@ -380,7 +399,7 @@ class TransitionTest(unittest.TestCase):
         late = fr.render_transition(0.5, self.view)
 
         def ball_px(image: Image.Image) -> int:
-            # 球被缩放并整体调 alpha，颜色不精确等于 BALL_COLOR；用「绿色调且不透明」近似球体像素。
+            # 球被缩放并整体调 alpha，颜色不精确等于 BALL_COLOR；用「钴蓝调且不透明」近似球体像素。
             count = 0
             for x in range(image.width):
                 for y in range(image.height):

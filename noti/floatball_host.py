@@ -363,8 +363,8 @@ class FloatBallHost:
 
             module = self._render_module()
             size = int(getattr(module, "BALL_SIZE", CLOSED_SIZE[0]) or CLOSED_SIZE[0])
-            inner = getattr(module, "BADGE_BG", (196, 60, 44))
-            ring = getattr(module, "BADGE_RING", (255, 255, 255))
+            inner = getattr(module, "BADGE_BG", (184, 59, 37))
+            ring = getattr(module, "BADGE_RING", (248, 251, 255))
             marked = image.copy()
             draw = ImageDraw.Draw(marked)
         except Exception as exc:
@@ -450,13 +450,13 @@ class FloatBallHost:
         image = Image.new("RGBA", (int(size[0]), int(size[1])), (0, 0, 0, 0))
         draw = ImageDraw.Draw(image)
         if size == CLOSED_SIZE:
-            draw.ellipse((2, 2, size[0] - 3, size[1] - 3), fill=(92, 107, 68, 255))
+            draw.ellipse((2, 2, size[0] - 3, size[1] - 3), fill=(58, 111, 224, 255))
             if badge:
                 text = "99+" if badge > 99 else str(badge)
                 draw.text((size[0] - 24, 3), text, fill=(255, 255, 255, 255))
         else:
-            draw.rectangle((0, 0, size[0] - 1, size[1] - 1), fill=(250, 247, 239, 255))
-            draw.text((14, 14), "待处理 %d 条" % badge, fill=(58, 58, 40, 255))
+            draw.rectangle((0, 0, size[0] - 1, size[1] - 1), fill=(240, 245, 245, 255))
+            draw.text((14, 14), "待处理 %d 条" % badge, fill=(17, 46, 55, 255))
         return image
 
     # ---- 状态文件 ----
