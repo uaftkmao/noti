@@ -1597,6 +1597,8 @@ class DashboardThemeTest(unittest.TestCase):
         # 登录引导区包住动作按钮与下一步说明；页面不再有二维码/登录方式单选框。
         self.assertLess(PAGE_HTML.index('id="qq-login-guide"'), PAGE_HTML.index('class="connect-actions"'))
         self.assertLess(PAGE_HTML.index('class="connect-actions"'), PAGE_HTML.index('id="qq-next-step"'))
+        # 引擎状态还没回来时按钮全藏，引导聚焦的 qq-login-guide 不能塌成 0 高不可见。
+        self.assertIn("#qq-login-guide{min-height:36px}", PAGE_SOURCE)
         self.assertNotIn('class="login-choice"', PAGE_HTML)
         self.assertNotIn('id="qrbox"', PAGE_HTML)
         self.assertNotIn('class="login-warn"', PAGE_HTML)
