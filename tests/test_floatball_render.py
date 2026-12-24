@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import unittest
 from unittest import mock
 
@@ -38,7 +39,15 @@ class BallTest(unittest.TestCase):
         self.assertEqual(fr.DIM, (64, 96, 106))             # 主页面 --dim
         self.assertEqual(fr.GHOST, (72, 101, 110))          # 主页面 --faint
         self.assertEqual(fr.DANGER, (184, 59, 37))          # 主页面 --bad
+        self.assertEqual(fr.ACCENT_SOFT, (220, 230, 250))   # 主页面 --teal-soft
+        self.assertEqual(fr.DANGER_SOFT, (251, 229, 223))   # 主页面 --red-soft
+        self.assertEqual(fr.BTN_BG, (226, 236, 239))
+        self.assertEqual(fr.CLOSE_BG, fr.BTN_BG)
+        self.assertEqual(fr.SCROLL_THUMB, (127, 166, 176))
         self.assertEqual(fr.BADGE_BG, (184, 59, 37))
+        self.assertEqual(fr.PANEL_RADIUS, 16)
+        self.assertEqual(fr.SCROLLBAR_W, 4)
+        self.assertEqual(fr.FONT_META, 11)
         ball = fr.render_ball(None)
         self.assertEqual(ball.getpixel((fr.BALL_SIZE // 2, fr.BALL_SIZE // 2))[:3], fr.BALL_COLOR)
         # 旧橄榄绿配色不能残留到球面或面板四角。
@@ -345,6 +354,97 @@ class PanelTest(unittest.TestCase):
                 for y in range(pad + by, pad + by + bh):
                     self.assertEqual(filled.getpixel((x, y)), clean.getpixel((x, y)),
                                      f"来源行压住按钮区 ({x},{y})")
+
+    def test_long_title_uses_full_top_row_without_pressing_time(self) -> None:
+        # 顶行右侧是时间标签、按钮在下半行：长标题应能用到顶行全宽，不能只截到按钮左缘。
+        when = "今天 18:30"
+        long_title = "这是一条非常非常长的任务标题它会一直排到时间标签左侧才截断"
+        rows = (fr.TaskRow("t0", long_title, "示例群", when),)
+        image = fr.render_panel(fr.PanelView(rows=rows))
+        pad = fr.SHADOW_SPREAD
+        rx, ry, rw, _ = fr.visible_row_geometry()[0]
+        buttons = fr.button_geometry(0)
+        btn_left = min(bx for bx, _, _, _ in buttons.values())
+        when_w = fr._font(fr.FONT_META).getlength(when)
+        when_x = int(rx + rw - 10 - when_w)
+        ink_xs = []
+        for x in range(rx + 10, when_x - 2):
+            for y in range(ry + 6, ry + 24):
+                p = image.getpixel((pad + x, pad + y))
+                if p[:3] == fr.INK:
+                    ink_xs.append(x)
+                    break
+        self.assertTrue(any(x > btn_left for x in ink_xs), "标题被按钮左缘提前截断")
+        self.assertLessEqual(max(ink_xs), when_x - 2, "标题压进了时间标签")
+
+    def test_overdue_pill_is_drawn_and_title_never_paints_over_it(self) -> None:
+        when = "已过期"
+        long_row = fr.TaskRow("t0", "这是一条非常非常长的任务标题" * 3, "示例群", when)
+        empty_row = fr.TaskRow("t0", "", "示例群", when)
+        filled = fr.render_panel(fr.PanelView(rows=(long_row,)))
+        clean = fr.render_panel(fr.PanelView(rows=(empty_row,)))
+        pad = fr.SHADOW_SPREAD
+        rx, ry, rw, _ = fr.visible_row_geometry()[0]
+        right_limit = rx + rw - 10
+        pill_w = int(math.ceil(fr._font(fr.FONT_META).getlength(when))) + 12
+        pill_x = right_limit - pill_w
+        colors = set()
+        for x in range(pill_x, right_limit):
+            for y in range(ry + 5, ry + 23):
+                actual = filled.getpixel((pad + x, pad + y))
+                self.assertEqual(actual, clean.getpixel((pad + x, pad + y)), f"标题压进逾期标签 ({x},{y})")
+                colors.add(actual[:3])
+        self.assertIn(fr.DANGER_SOFT, colors, "逾期标签缺浅红底")
+        self.assertTrue(any(r > 150 and g < 120 and b < 100 for r, g, b in colors), "逾期标签缺红字")
+
+    def test_button_hierarchy_and_pill_corners(self) -> None:
+        rows = (fr.TaskRow("t0", "交周报", "", "", pinned=True),)
+        image = fr.render_panel(fr.PanelView(rows=rows))
+        pad = fr.SHADOW_SPREAD
+        buttons = fr.button_geometry(0, pinned=True)
+
+        def button_bg(name: str) -> tuple:
+            bx, by, _, bh = buttons[name]
+            return image.getpixel((pad + bx + 5, pad + by + bh // 2))[:3]
+
+        self.assertEqual(button_bg("done"), fr.ACCENT_SOFT, "完成应为淡钴蓝主操作")
+        self.assertEqual(button_bg("pin"), fr.ACCENT_SOFT, "已钉应有选中态底色")
+        self.assertEqual(button_bg("snooze"), fr.BTN_BG, "稍后应为中性按钮")
+        bx, by, _, _ = buttons["done"]
+        self.assertEqual(image.getpixel((pad + bx, pad + by))[:3], fr.ROW_BG, "按钮应为胶囊圆角")
+
+    def test_button_labels_are_centered_in_their_pills(self) -> None:
+        rows = (fr.TaskRow("t0", "交周报", "", ""),)
+        image = fr.render_panel(fr.PanelView(rows=rows))
+        pad = fr.SHADOW_SPREAD
+        for name, (bx, by, bw, bh) in fr.button_geometry(0).items():
+            ys = range(by, by + bh)
+            xs = [
+                x for x in range(bx, bx + bw)
+                if any(image.getpixel((pad + x, pad + y))[:3] not in (fr.BTN_BG, fr.ACCENT_SOFT) for y in ys)
+            ]
+            self.assertTrue(xs, f"{name} 按钮没画出文字")
+            left_pad = min(xs) - bx
+            right_pad = bx + bw - 1 - max(xs)
+            self.assertLessEqual(abs(left_pad - right_pad), 1, f"{name} 按钮文字没居中：左 {left_pad} 右 {right_pad}")
+
+    def test_long_status_is_truncated_inside_panel(self) -> None:
+        rows = (fr.TaskRow("t0", "交周报", "示例群", "18:00"),)
+        filled = fr.render_panel(fr.PanelView(rows=rows, status="操作失败：" + "很长的错误原因" * 10, status_kind="error"))
+        clean = fr.render_panel(fr.PanelView(rows=rows))
+        pad = fr.SHADOW_SPREAD
+        y0 = pad + fr.PANEL_SIZE[1] - fr.STATUS_H - 5
+        y1 = min(filled.height, pad + fr.PANEL_SIZE[1])
+        for x in range(pad + fr.PANEL_SIZE[0], pad + fr.PANEL_SIZE[0] + pad):
+            for y in range(y0, y1):
+                self.assertEqual(filled.getpixel((x, y)), clean.getpixel((x, y)), f"状态文字溢出面板 ({x},{y})")
+        changed = sum(
+            1
+            for x in range(pad + fr.PANEL_PAD, pad + fr.PANEL_SIZE[0] - fr.PANEL_PAD)
+            for y in range(y0, y1)
+            if filled.getpixel((x, y)) != clean.getpixel((x, y))
+        )
+        self.assertGreater(changed, 0, "状态文字应画在面板内")
 
     def test_title_and_source_never_overlap_buttons(self) -> None:
         # 标题与群名同时超长：按钮矩形区域内不得被文字污染。

@@ -2437,7 +2437,11 @@ class TaskApiTest(unittest.TestCase):
         self.assertNotIn("prefers-color-scheme:dark", page)
         self.assertIn("html[data-theme=dark]{", page)
         self.assertIn(":root{color-scheme:light;--page:#E6EEF0", page)
+        self.assertIn("--paper:#F0F5F5;--paper-raise:#FBFDFD", page)
+        self.assertIn("--line:rgba(17,46,55,.14)", page)
+        self.assertIn("border-radius:16px;background:var(--paper)", page)
         self.assertIn("background:linear-gradient(135deg,#3A6FE0,#2358C8)", page)
+        self.assertIn("border:0;border-radius:50%", page)
         self.assertIn('<html lang="zh-CN" data-theme="light">', page)
         # 浮球页与主页面同一套连续曲率圆角（原生 corner-shape，旧内核自动退回圆弧）。
         self.assertIn("@supports (corner-shape:squircle){*{corner-shape:squircle}}", page)

@@ -896,6 +896,48 @@ class ClickTests(unittest.TestCase):
                 host._on_click(36, 36)
             expand.assert_called_once()
 
+    def test_click_refresh_paints_progress_and_requests_refresh(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            host, window = self._host(tmp)
+            host.expanded = True
+            with mock.patch.object(host, "_hit", return_value=("refresh", "")), \
+                    mock.patch.object(host, "_refresh_async") as refresh:
+                host._on_click(20, 20)
+            refresh.assert_called_once()
+            self.assertEqual(host._status, "正在刷新…")
+            self.assertEqual(window.calls[-1], ("set_frame", PANEL_FRAME, "br"))
+
+    def test_action_busy_blocks_duplicate_clicks_until_finished(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            host, _ = self._host(tmp)
+            host.expanded = True
+            host._rows = [_Row("1", "任务", "示例群", "18:00")]
+            entered = threading.Event()
+            release = threading.Event()
+            posts = []
+
+            def fake_post(path, payload):
+                posts.append(path)
+                entered.set()
+                release.wait(3)
+                return {"ok": True}
+
+            with mock.patch.object(host, "_api_post", side_effect=fake_post), \
+                    mock.patch.object(host, "_refresh_panel") as refresh_panel:
+                host._act("1", "done")
+                self.assertTrue(entered.wait(3), "操作线程没有发出请求")
+                host._act("1", "done")
+                self.assertEqual(len(posts), 1, "提交中重复点击不能发第二个请求")
+                self.assertTrue(host._panel_view().busy)
+                release.set()
+                deadline = time.time() + 3.0
+                while time.time() < deadline and not refresh_panel.called:
+                    time.sleep(0.02)
+                self.assertTrue(refresh_panel.called, "操作完成后应刷新面板")
+                self.assertFalse(host._panel_view().busy)
+                refresh_panel.assert_called_once()
+                self.assertEqual(len(posts), 1)
+
     def test_drag_end_clamps_the_ball_and_saves_the_state(self):
         with tempfile.TemporaryDirectory() as tmp:
             host, window = self._host(tmp)

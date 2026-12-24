@@ -332,6 +332,7 @@ class FloatBallHost:
         self._next_refresh = 0.0
         self._scroll = 0
         self._panel: Any = None
+        self._busy_tasks: set[str] = set()
         self._anim_lock = threading.Lock()
         self._animating = False
         self._starting = threading.Lock()
@@ -725,6 +726,12 @@ class FloatBallHost:
         if name == "close":
             self.collapse()
             return
+        if name == "refresh":
+            self._status = "正在刷新…"
+            self._status_kind = ""
+            self._paint_current()
+            self._refresh_async()
+            return
         if name in {"done", "snooze", "pin"} and task_id:
             self._act(task_id, name)
 
@@ -902,7 +909,7 @@ class FloatBallHost:
             rows=tuple(self._rows),
             status=self._status,
             status_kind=self._status_kind,
-            busy=False,
+            busy=bool(self._busy_tasks),
             expanded=self.expanded,
             scroll=self._scroll,
         )
@@ -911,6 +918,10 @@ class FloatBallHost:
         self._panel = self._panel_view()
 
     def _act(self, task_id: str, name: str) -> None:
+        if self._busy_tasks:
+            return
+        self._busy_tasks.add(task_id)
+        self._paint_current()
         threading.Thread(
             target=self._run_action, args=(task_id, name), daemon=True,
             name="nh-floatball-action",
@@ -924,10 +935,12 @@ class FloatBallHost:
             else:
                 self._api_post("/api/tasks/%s" % urllib.parse.quote(task_id, safe=""), {"action": name})
         except Exception as exc:
+            self._busy_tasks.discard(task_id)
             self._status = "操作没成功：%s" % exc
             self._status_kind = "error"
             self._paint_current()
             return
+        self._busy_tasks.discard(task_id)
         self._refresh_panel()
 
     def _is_pinned(self, task_id: str) -> bool:

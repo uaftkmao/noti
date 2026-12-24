@@ -26,31 +26,32 @@ DIM = (64, 96, 106)                # #40606A（--dim）
 ACCENT = (35, 88, 200)             # #2358C8（--accent-strong / --teal）
 DANGER = (184, 59, 37)             # #B83B25（--bad）
 GHOST = (72, 101, 110)             # #48656E（--faint）
-# 关闭按钮 × 的笔画色：底 #EDF3F3 上 12.7:1，用户认不出 × 就等于面板关不掉。
+# 关闭按钮 × 的笔画色：底 #E2ECEF 上 11.9:1，用户认不出 × 就等于面板关不掉。
 X_STROKE = (17, 46, 55)            # #112E37（--ink）
-# 按钮文字：--muted / --ink，按钮底上用 ≥6.9:1；「完成」主操作再深一档。
+# 按钮文字：--muted，按钮底上用 ≥6.9:1；「完成」和已钉用钴蓝强调色。
 BTN_INK = (51, 83, 92)             # #33535C（--muted）
-BTN_INK_DONE = (17, 46, 55)        # #112E37（--ink）
 BTN_BG = (226, 236, 239)           # #E2ECEF 启用态按钮底
 BTN_BG_DISABLED = (237, 243, 243)  # #EDF3F3 禁用态按钮底
-CLOSE_BG = (237, 243, 243)         # #EDF3F3 关闭按钮圆底
-SCROLL_TRACK = (216, 228, 231)     # #D8E4E7
-SCROLL_THUMB = (157, 191, 198)     # #9DBFC6（--sand）
+CLOSE_BG = (226, 236, 239)         # #E2ECEF 头部圆钮底（同按钮）
+ACCENT_SOFT = (220, 230, 250)      # #DCE6FA（--teal-soft）
+DANGER_SOFT = (251, 229, 223)      # #FBE5DF（--red-soft）
+SCROLL_TRACK = (216, 228, 231)     # #D8E4E7（--paper-sink）
+SCROLL_THUMB = (127, 166, 176)     # #7FA6B0 滚动条滑块
 SHADOW_RGB = (17, 46, 55)          # #112E37 投影
 ROW_BG = (251, 253, 253)           # #FBFDFD（--paper-raise）
 BADGE_BG = (184, 59, 37)           # #B83B25（--bad）
 BADGE_RING = (248, 251, 255)       # #F8FBFF（--on-accent）
 
-PANEL_RADIUS = 14
+PANEL_RADIUS = 16
 ROW_RADIUS = 10
 SHADOW_BLUR = 12
 SHADOW_ALPHA = 60
 SHADOW_SPREAD = 10
-SCROLLBAR_W = 3
+SCROLLBAR_W = 4
 
 FONT_TITLE = 15
-FONT_ROW = 13
-FONT_META = 10
+FONT_ROW = 14
+FONT_META = 11
 FONT_BUTTON = 11
 FONT_BADGE = 10
 
@@ -384,21 +385,22 @@ def render_panel(view: PanelView) -> Image.Image:
     count = len(view.rows)
     title = f"待处理 · {count} 条"
     _text(draw, (x0 + PANEL_PAD, y0 + 7), title, FONT_TITLE, INK, bold=True)
-    # 刷新图标：U+21BB 在 msyh 里没字形会画成豆腐块，改手绘——3/4 圆弧 + 箭头短线。
+    # 刷新图标：U+21BB 在 msyh 里没字形会画成豆腐块，改手绘——圆底 + 圆弧 + 箭头短线。
     gx, gy, gw, gh = refresh_geometry()
+    draw.ellipse((ox + gx, oy + gy, ox + gx + gw - 1, oy + gy + gh - 1), fill=BTN_BG)
     gcx, gcy = ox + gx + gw / 2, oy + gy + gh / 2
-    gr = 7
-    draw.arc((gcx - gr, gcy - gr, gcx + gr, gcy + gr), start=-60, end=170, fill=DIM, width=2)
-    # 箭头：在弧的起点端（约 -60° 方向）画两根短线组成尖
-    ang = math.radians(-60)
+    gr = 5.5
+    draw.arc((gcx - gr, gcy - gr, gcx + gr, gcy + gr), start=-50, end=200, fill=BTN_INK, width=2)
+    # 箭头：在弧的起点端（约 -50° 方向）画两根短线组成尖
+    ang = math.radians(-50)
     tipx, tipy = gcx + gr * math.cos(ang), gcy + gr * math.sin(ang)
-    draw.line((tipx - 4, tipy - 3, tipx, tipy), fill=DIM, width=2)
-    draw.line((tipx - 1, tipy + 4, tipx, tipy), fill=DIM, width=2)
+    draw.line((tipx - 4, tipy - 1, tipx, tipy), fill=BTN_INK, width=2)
+    draw.line((tipx, tipy, tipx - 1, tipy + 4), fill=BTN_INK, width=2)
 
-    # 右上角关闭按钮（圆形浅灰底 + 深色 ×，两条 2px 线，对比 ≥4.5:1）
+    # 右上角关闭按钮（圆形浅底 + 深色 ×，两条 2px 线，对比 ≥4.5:1）
     cx, cy, cw, ch = close_geometry()
-    draw.ellipse((ox + cx, oy + cy, ox + cx + cw, oy + cy + ch), fill=CLOSE_BG)
-    s = cw * 0.26  # 十字臂长
+    draw.ellipse((ox + cx, oy + cy, ox + cx + cw - 1, oy + cy + ch - 1), fill=CLOSE_BG)
+    s = cw * 0.25  # 十字臂长
     mx, my = ox + cx + cw / 2, oy + cy + ch / 2
     for dx, dy in ((s, s), (s, -s)):
         draw.line((mx - dx, my - dy, mx + dx, my + dy), fill=X_STROKE, width=2)
@@ -422,46 +424,63 @@ def render_panel(view: PanelView) -> Image.Image:
                 outline=PANEL_EDGE,
                 width=1,
             )
-            # 标题（13px，按像素截断到按钮左侧 −8，绝不压按钮）+ 时间右对齐浅灰
+            # 标题只让出顶行右侧的时间；下半行按钮区（ry+24 起）不占顶行宽度。
             buttons = button_geometry(slot, task.pinned)
             btn_left = min(bx for bx, _, _, _ in buttons.values()) if buttons else rx + rw
-            title, _ = _truncate(task.title, FONT_ROW, btn_left - 8 - (rx + 10))
-            _text(draw, (x0 + rx + 10, y0 + ry + 8), title, FONT_ROW, INK)
+            right_limit = rx + rw - 10
+            overdue = task.when.strip() == "已过期"
+            when_text = ""
             if task.when:
-                when = task.when if len(task.when) <= 12 else task.when[:12]
-                when_w = _font(FONT_META).getlength(when)
-                when_x = rx + rw - 10 - when_w
-                # 时间不许压标题：若与标题尾重叠就往右推，推不出去再截标题侧已保证不越界。
-                title_end = rx + 10 + _font(FONT_ROW).getlength(title)
-                when_x = max(when_x, title_end)
-                when_x = min(when_x, rx + rw - 10 - when_w) if when_x + when_w <= rx + rw else title_end
-                _text(draw, (x0 + when_x, y0 + ry + 10), when, FONT_META, GHOST)
-            # 来源行（10px 浅灰）：★ 前缀 + 群名。来源行纵向（ry+28~ry+44）与按钮区
-            # （ry+24~ry+46）重叠，横向必须和标题一样让出按钮区，否则群名压按钮。
+                when_text = task.when if len(task.when) <= 12 else task.when[:12]
+                when_w = _font(FONT_META).getlength(when_text)
+                if overdue:
+                    pill_w = int(math.ceil(when_w)) + 12
+                    pill_x = right_limit - pill_w
+                    pill_y = ry + 5
+                    draw.rounded_rectangle(
+                        (x0 + pill_x, y0 + pill_y, x0 + pill_x + pill_w, y0 + pill_y + 18),
+                        radius=9,
+                        fill=DANGER_SOFT,
+                    )
+                    _text(draw, (x0 + pill_x + 6, y0 + pill_y + 2), when_text, FONT_META, DANGER)
+                    text_right = pill_x - 8
+                else:
+                    when_x = right_limit - when_w
+                    _text(draw, (x0 + when_x, y0 + ry + 8), when_text, FONT_META, GHOST)
+                    text_right = when_x - 8
+            else:
+                text_right = right_limit
+            title, _ = _truncate(task.title, FONT_ROW, max(20, text_right - (rx + 10)))
+            _text(draw, (x0 + rx + 10, y0 + ry + 6), title, FONT_ROW, INK)
+            # 来源行（11px 浅灰）：★ 前缀 + 群名。来源行纵向与按钮区重叠，横向仍让出按钮区。
             meta_prefix = "★ " if task.pinned else ""
             prefix_w = _font(FONT_META).getlength(meta_prefix)
             source, _ = _truncate(task.source or "", FONT_META, btn_left - 8 - (rx + 10) - prefix_w)
             _text(draw, (x0 + rx + 10, y0 + ry + 28), meta_prefix, FONT_META, DIM)
             _text(draw, (x0 + rx + 10 + prefix_w, y0 + ry + 28), source, FONT_META, DIM)
-            # 三个按钮（pinned 行 pin 标签是「已钉」状态词，几何与命中测试同一份）
+            # 三个按钮：完成与已钉用淡钴蓝底 + 钴蓝字，其余中性底；圆角胶囊。
             for name, (bx, by, bw, bh) in buttons.items():
                 is_pin = name == "pin"
                 label = PIN_ACTIVE_LABEL if (is_pin and task.pinned) else BUTTON_LABELS[name]
                 enabled = not view.busy
-                fill = BTN_BG if enabled else BTN_BG_DISABLED
-                color = BTN_INK if enabled else GHOST
-                if name == "done" and enabled:
-                    color = BTN_INK_DONE  # 主操作深一档，底不变，不大色块
-                if is_pin and task.pinned and enabled:
-                    color = ACCENT
+                if not enabled:
+                    fill, color = BTN_BG_DISABLED, GHOST
+                elif name == "done" or (is_pin and task.pinned):
+                    fill, color = ACCENT_SOFT, ACCENT
+                else:
+                    fill, color = BTN_BG, BTN_INK
                 draw.rounded_rectangle(
                     (x0 + bx, y0 + by, x0 + bx + bw - 1, y0 + by + bh - 1),
-                    radius=6,
+                    radius=BTN_H // 2,
                     fill=fill,
                 )
-                _text(draw, (x0 + bx + (bw - 2 * 11 * len(label)) // 2, y0 + by + 3), label, FONT_BUTTON, color)
+                font = _font(FONT_BUTTON)
+                left, top, right, bottom = draw.textbbox((0, 0), label, font=font)
+                label_x = x0 + bx + (bw - (right - left)) / 2 - left
+                label_y = y0 + by + (bh - (bottom - top)) / 2 - top
+                _text(draw, (int(round(label_x)), int(round(label_y))), label, FONT_BUTTON, color)
 
-        # 滚动条：内容超屏才出现，右侧 3px 细条，滑块长度按比例，浅灰。
+        # 滚动条：内容超屏才出现，右侧 4px 细条，滑块长度按比例。
         if metrics["max_scroll"] > 0:
             track_top = metrics["top"]
             track_h = metrics["view_h"]
@@ -482,9 +501,10 @@ def render_panel(view: PanelView) -> Image.Image:
                 fill=SCROLL_THUMB,
             )
 
-    # 底部状态行
+    # 底部状态行（超宽截断，绝不画出面板右边）
     if view.status:
-        _text(draw, (x0 + PANEL_PAD, y0 + PANEL_SIZE[1] - STATUS_H - 5), view.status, FONT_META, _status_color(view.status_kind))
+        status_text, _ = _truncate(view.status, FONT_META, PANEL_SIZE[0] - 2 * PANEL_PAD)
+        _text(draw, (x0 + PANEL_PAD, y0 + PANEL_SIZE[1] - STATUS_H - 5), status_text, FONT_META, _status_color(view.status_kind))
 
     return image
 
