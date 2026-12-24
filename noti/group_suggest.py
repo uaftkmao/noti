@@ -8,13 +8,18 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
+from urllib.parse import urlsplit
 
 from .group_names import clean_group_name, display_group_name, first_valid_name, valid_group_name
 from .llm_json import parse_json
 
 ALGORITHM_VERSION = 2
 _CACHE_TTL = 600.0
+LLM_BATCH_SIZE = 12
+LLM_BATCH_WORKERS = 4
+LLM_BUDGET_CAP_SECONDS = 120.0
 _cache_lock = threading.Lock()
 _model_probe: dict[str, tuple[float, str]] = {}
 _result_cache: dict[tuple[Any, ...], tuple[float, dict[str, Any]]] = {}
@@ -65,9 +70,23 @@ def _clear_caches() -> None:
         _result_cache.clear()
 
 
+def _local_probe_allowed(settings: Any) -> bool:
+    """只有本地 Ollama 才值得探测 /api/tags；云端 OpenAI 兼容端点直接跳过。"""
+    backend = str(getattr(settings, "llm_backend", "auto") or "auto").lower()
+    if backend == "ollama":
+        return True
+    try:
+        host = (urlsplit(str(getattr(settings, "dashscope_endpoint", "") or "")).hostname or "").lower()
+    except ValueError:
+        return False
+    return host in {"127.0.0.1", "localhost", "::1"}
+
+
 def _local_model(settings: Any) -> str:
     endpoint = str(getattr(settings, "dashscope_endpoint", "") or "")
     fallback = str(getattr(settings, "dashscope_model", "") or "")
+    if not _local_probe_allowed(settings):
+        return fallback
     now = time.monotonic()
     with _cache_lock:
         cached = _model_probe.get(endpoint)
@@ -229,6 +248,51 @@ def _prompt_group(group: dict[str, Any], sample: dict[str, list[str]] | None) ->
     return entry
 
 
+def _classify_llm_batch(
+    settings: Any,
+    header: str,
+    batch: list[dict[str, Any]],
+    sample: dict[str, list[str]] | None,
+    model: str,
+    deadline: float,
+    timeout_limit: float,
+) -> list[Any]:
+    prompt = header + json.dumps({"groups": [_prompt_group(group, sample) for group in batch]}, ensure_ascii=False)
+    last_error: Exception | None = None
+    for _attempt in range(2):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0.5:
+            raise TimeoutError("群组分类超过总时限")
+        try:
+            request = urllib.request.Request(
+                settings.dashscope_endpoint,
+                data=json.dumps({
+                    "model": model,
+                    "messages": [{"role": "user", "content": prompt}],
+                    "temperature": 0,
+                    "reasoning_effort": "none",
+                    "max_tokens": 900,
+                }, ensure_ascii=False).encode(),
+                headers={
+                    "Authorization": "Bearer " + str(settings.dashscope_api_key),
+                    "Content-Type": "application/json",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(request, timeout=max(1.0, min(timeout_limit, remaining))) as response:
+                body = json.loads(response.read().decode())
+            message = body["choices"][0]["message"]
+            content = message.get("content") or message.get("thinking") or ""
+            parsed = parse_json(content)
+            raw_batch = parsed.get("groups") if isinstance(parsed, dict) else parsed
+            if not isinstance(raw_batch, list):
+                raise ValueError("LLM 返回缺少 groups")
+            return raw_batch
+        except Exception as exc:  # noqa: BLE001
+            last_error = exc
+    raise last_error if last_error is not None else RuntimeError("LLM 批次失败")
+
+
 def _llm(settings: Any, groups: list[dict[str, Any]], sample: dict[str, list[str]] | None) -> list[dict[str, Any]]:
     import qq_digest
     prompt = {"groups": [_prompt_group(group, sample) for group in groups]}
@@ -249,35 +313,34 @@ def _llm(settings: Any, groups: list[dict[str, Any]], sample: dict[str, list[str
             codebuddy_error = f"CodeBuddy: {exc}"
             data = None
     if backend not in {"codebuddy"} and data is None:
-        merged = []
         model = settings.dashscope_model if backend == "openai" else _local_model(settings)
-        batch_groups = [groups[index:index + 12] for index in range(0, len(groups), 12)] or [[]]
+        batches = [groups[index:index + LLM_BATCH_SIZE] for index in range(0, len(groups), LLM_BATCH_SIZE)] or [[]]
+        header = instruction.split("输入：", 1)[0] + "输入："
+        timeout_limit = float(getattr(settings, "llm_timeout", 60) or 60)
+        deadline = time.monotonic() + max(1.0, min(timeout_limit, LLM_BUDGET_CAP_SECONDS))
+        merged: list[Any] = []
         try:
-            for batch in batch_groups:
-                batch_prompt = {"groups": [_prompt_group(group, sample) for group in batch]}
-                batch_instruction = instruction.split("输入：", 1)[0] + "输入：" + json.dumps(batch_prompt, ensure_ascii=False)
-                last_error = None
-                for _attempt in range(2):
+            workers = min(LLM_BATCH_WORKERS, len(batches))
+            if workers <= 1:
+                for batch in batches:
+                    merged.extend(_classify_llm_batch(
+                        settings, header, batch, sample, model, deadline, timeout_limit))
+            else:
+                with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="group-suggest") as pool:
+                    futures = [
+                        pool.submit(_classify_llm_batch, settings, header, batch, sample, model, deadline, timeout_limit)
+                        for batch in batches
+                    ]
                     try:
-                        request = urllib.request.Request(settings.dashscope_endpoint, data=json.dumps({"model": model, "messages":[{"role":"user","content":batch_instruction}], "temperature":0, "reasoning_effort":"none", "max_tokens":900}, ensure_ascii=False).encode(), headers={"Authorization": "Bearer " + str(settings.dashscope_api_key), "Content-Type":"application/json"}, method="POST")
-                        with urllib.request.urlopen(request, timeout=settings.llm_timeout) as response:
-                            body = json.loads(response.read().decode())
-                            message = body["choices"][0]["message"]
-                            content = message.get("content") or message.get("thinking") or ""
-                            parsed = parse_json(content)
-                            raw_batch = parsed.get("groups") if isinstance(parsed, dict) else parsed
-                            if not isinstance(raw_batch, list):
-                                raise ValueError("LLM 返回缺少 groups")
-                            merged.extend(raw_batch)
-                            last_error = None
-                            break
-                    except Exception as exc:
-                        last_error = exc
-                if last_error is not None:
-                    raise last_error
+                        for future in futures:
+                            merged.extend(future.result())
+                    except Exception:
+                        for future in futures:
+                            future.cancel()
+                        raise
             data = {"groups": merged}
-        except Exception as exc:
-            raise RuntimeError(f"{codebuddy_error}; 本机模型: {exc}" if codebuddy_error else f"本机模型: {exc}") from exc
+        except Exception as exc:  # noqa: BLE001
+            raise RuntimeError(f"{codebuddy_error}; AI 分类: {exc}" if codebuddy_error else f"AI 分类: {exc}") from exc
     raw = data.get("groups") if isinstance(data, dict) else None
     if not isinstance(raw, list):
         raise ValueError("LLM 返回缺少 groups")

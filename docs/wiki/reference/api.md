@@ -252,7 +252,7 @@ curl.exe -s -X POST "http://127.0.0.1:8766/api/lab/events?token=<token>" -H "Con
 
 - `phase` 是这套接口的核心状态机：`not_installed` / `stopped` / `starting` / `waiting_qq` / `online` / `error`；`stage` 是同一取值的兼容字段。
 - **`/api/engine/groups` 的名字和顺序**：`name` 依次取来源备注、群名、缓存，最后兜底「未命名群聊（尾号 XXXX）」；`pinned` 只表示 `NOTI_QQ_PINNED_GROUPS` 里的手动置顶/保存订阅自动置顶，`last_active_at` 只作徽标与筛选，不参与排序。
-- **`/api/groups/suggest` 的智能分组**：确定性加权规则给课程/活动/二手/闲聊/其它打分，只有课程、活动高分且明显领先才标 `suggested`；LLM 可选，返回结果按输入顺序重排并校验缺项/重复/非法值。分组只做筛选和徽标，不重排列表。
+- **`/api/groups/suggest` 的智能分组**：确定性加权规则给课程/活动/二手/闲聊/其它打分，只有课程、活动高分且明显领先才标 `suggested`；LLM 可选，HTTP 分类按每批 12 个群并发请求，总时限取 `min(NOTI_LLM_TIMEOUT, 120)` 秒，返回结果按输入顺序重排并校验缺项/重复/非法值，失败时回退关键词分类并在 `error` 写明原因。分组只做筛选和徽标，不重排列表。
 - **OneBot HTTP（默认 3000）要等 QQ 登录后才监听。** `waiting_qq` 期间调 `/api/engine/groups` 会失败，这是正常状态，不是故障。
 - **`/api/engine/install` 是同步的**：请求会一直等到装完才返回最终结果，期间进度写进任务快照，前端并行轮询 `/api/engine/install/status` 显示百分比。
 - 写接口会真的装软件、起进程、打开 QQ；`stop` 与 `restart` 只停命令行里带本安装目录的进程，不按进程名杀。

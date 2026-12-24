@@ -2336,7 +2336,8 @@ class QrViewportBrowserTest(unittest.TestCase):
             finally:
                 browser.close()
 
-    def _qq_picker_routes(self, page, *, groups_extra=None, calls=None, suggest_groups=None):
+    def _qq_picker_routes(self, page, *, groups_extra=None, calls=None, suggest_groups=None,
+                          engine_groups_ok=None):
         """QQ 选群弹窗的接口桩：在线状态 + 5 个群（引擎顺序 101→105）。"""
         status = {"ok": True, "online": True, "nickname": "验收账号", "installed": True,
                   "running": True, "engine_up": True, "phase": "online", "stage": "online",
@@ -2364,7 +2365,18 @@ class QrViewportBrowserTest(unittest.TestCase):
 
         page.route("**/api/engine/status", json_route(status))
         page.route("**/api/groups/suggest*", json_route({"ok": True, "source": "heuristic", "groups": suggestion}))
-        if calls is not None:
+        if engine_groups_ok is not None:
+            def engine_groups(route):
+                if not engine_groups_ok():
+                    route.fulfill(status=200, content_type="application/json",
+                                  body=json.dumps({"ok": False, "error": "引擎接口没应答"}, ensure_ascii=False))
+                    return
+                if calls is not None:
+                    calls["groups"] += 1
+                route.fulfill(status=200, content_type="application/json",
+                              body=json.dumps({"ok": True, "groups": groups}, ensure_ascii=False))
+            page.route("**/api/engine/groups*", engine_groups)
+        elif calls is not None:
             def count_groups(route):
                 calls["groups"] += 1
                 route.fulfill(status=200, content_type="application/json",
@@ -2567,6 +2579,7 @@ class QrViewportBrowserTest(unittest.TestCase):
             try:
                 self._open_qq_picker(context, page)
                 page.wait_for_selector("#groups .group-row", timeout=20000)
+                page.wait_for_function("() => document.getElementById('group-source').dataset.source === 'heuristic'")
                 self.assertEqual(page.evaluate(order_js), ["105", "101", "102", "103", "104", "106", "107"])
                 self.assertEqual(page.evaluate(name_js, "101"), "普通群一",
                                  "建议名是裸群号时应退回已保存的可读名")
@@ -2626,6 +2639,129 @@ class QrViewportBrowserTest(unittest.TestCase):
                 self.assertFalse(page.locator("#groupbox-controls").is_hidden())
                 self.assertTrue(page.evaluate("(el) => el === document.querySelector('#groups .group-row') && el.isConnected", first_row),
                                 "群行被轮询重建了")
+            finally:
+                safe_close(context)
+                browser.close()
+
+    def test_qq_picker_renders_groups_before_slow_suggestions_and_keeps_draft_checks(self) -> None:
+        """智能分组慢或挂起时，QQ 群列表仍要先出来；建议晚到后原地补徽标，不能丢掉用户刚勾的群。"""
+        suggestion = json.dumps({"ok": True, "source": "llm", "groups": [
+            {"group_id": "101", "name": "普通群一", "category": "chat", "suggested": False, "reason": "聊天交流"},
+            {"group_id": "102", "name": "活跃群二", "category": "chat", "suggested": False, "reason": ""},
+            {"group_id": "103", "name": "建议群三", "category": "course", "suggested": True, "reason": "课程通知"},
+            {"group_id": "104", "name": "活跃群四", "category": "chat", "suggested": False, "reason": ""},
+            {"group_id": "105", "name": "置顶群五", "category": "chat", "suggested": False, "reason": ""},
+        ]}, ensure_ascii=False)
+        with sync_playwright() as runner:
+            browser = runner.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
+            context = browser.new_context(viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
+            page = context.new_page()
+            held = []
+            self._qq_picker_routes(page)
+            page.route("**/api/groups/suggest*", lambda route: held.append(route))
+            try:
+                self._open_qq_picker(context, page)
+                page.wait_for_selector("#groups .group-row", timeout=10000)
+                self.assertEqual(page.locator("#groups .group-row").count(), 5)
+                page.wait_for_function(
+                    "() => document.getElementById('group-source').dataset.source === 'pending'")
+                message = page.locator("#groups-message").inner_text()
+                self.assertIn("已订阅状态已载入", message)
+                self.assertNotIn("群列表读取失败", message)
+                for _ in range(50):
+                    if held:
+                        break
+                    page.wait_for_timeout(100)
+                self.assertEqual(len(held), 1, "建议接口应该已经发出并在等待响应")
+                self.assertEqual(page.locator("#groups .suggest-badge").count(), 0)
+                self.assertEqual(page.locator('#qq-group-filters [data-group-filter="course"]').count(), 0,
+                                 "建议回来前不该先出现课程筛选项")
+                self.assertTrue(page.locator('#groups .group-row[data-group-id="103"] .category-badge').is_hidden())
+                page.check('#groups .group-row[data-group-id="102"] input[type=checkbox]')
+                row_103 = page.locator('#groups .group-row[data-group-id="103"]').element_handle()
+                held[0].fulfill(status=200, content_type="application/json", body=suggestion)
+                page.wait_for_function("() => document.getElementById('group-source').dataset.source === 'llm'")
+                self.assertTrue(page.evaluate("(el) => el.isConnected", row_103),
+                                "建议晚到只能原地更新，不能重建整张列表")
+                self.assertTrue(page.is_checked('#groups .group-row[data-group-id="102"] input[type=checkbox]'),
+                                "建议晚到不能丢掉用户刚勾的群")
+                self.assertEqual(page.locator('#groups .group-row[data-group-id="103"] .suggest-badge').count(), 1)
+                self.assertEqual(
+                    page.locator('#groups .group-row[data-group-id="103"] .category-badge').inner_text(), "课程通知")
+                self.assertEqual(page.locator('#qq-group-filters [data-group-filter="course"]').count(), 1)
+                self.assertIn("AI 识别", page.locator("#group-source").inner_text())
+                page.click('#qq-group-filters [data-group-filter="course"]')
+                visible = page.evaluate(
+                    "() => [...document.querySelectorAll('#groups .group-row')].filter(r => !r.hidden).map(r => r.dataset.groupId)")
+                self.assertEqual(visible, ["103"])
+            finally:
+                safe_close(context)
+                browser.close()
+
+    def test_qq_picker_suggestion_failure_keeps_list_and_save_usable(self) -> None:
+        """智能分组失败只给非阻塞提示，群列表、勾选和保存仍要正常工作。"""
+        with sync_playwright() as runner:
+            browser = runner.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
+            context = browser.new_context(viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
+            page = context.new_page()
+            posted = []
+            self._qq_picker_routes(page)
+            page.route("**/api/groups/suggest*", lambda route: route.fulfill(
+                status=500, content_type="application/json",
+                body=json.dumps({"ok": False, "error": "AI 分类暂不可用，已按关键词分类"}, ensure_ascii=False)))
+            page.route("**/api/subscriptions", lambda route: (
+                posted.append(json.loads(route.request.post_data or "{}")),
+                route.fulfill(status=200, content_type="application/json", body=json.dumps({
+                    "ok": True, "applied": True, "groups": posted[-1].get("groups", []),
+                    "pinned": posted[-1].get("groups", []),
+                }, ensure_ascii=False)),
+            ))
+            try:
+                self._open_qq_picker(context, page)
+                page.wait_for_selector("#groups .group-row", timeout=10000)
+                page.wait_for_function(
+                    "() => document.getElementById('group-source').dataset.source === 'unavailable'")
+                self.assertEqual(page.locator("#groups .group-row").count(), 5)
+                message = page.locator("#groups-message").inner_text()
+                self.assertIn("已订阅状态已载入", message)
+                self.assertNotIn("群列表读取失败", message)
+                source_text = page.locator("#group-source").inner_text()
+                self.assertIn("智能分组暂不可用", source_text)
+                self.assertIn("AI 分类暂不可用", source_text)
+                self.assertEqual(page.locator("#groups .suggest-badge").count(), 0)
+                self.assertFalse(page.locator("#groupbox-controls").is_hidden())
+                page.check('#groups .group-row[data-group-id="102"] input[type=checkbox]')
+                page.click("#save")
+                page.wait_for_function("() => document.getElementById('result').textContent.includes('订阅已保存并生效')")
+                self.assertEqual(posted[0], {"groups": ["102", "103"]})
+            finally:
+                safe_close(context)
+                browser.close()
+
+    def test_qq_picker_engine_groups_failure_reports_and_retry_recovers(self) -> None:
+        """群列表接口失败要说清原因并给出重试；引擎恢复后重试要能正常出列表。"""
+        with sync_playwright() as runner:
+            browser = runner.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
+            context = browser.new_context(viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
+            page = context.new_page()
+            state = {"ok": False}
+            self._qq_picker_routes(page, engine_groups_ok=lambda: state["ok"])
+            try:
+                self._open_qq_picker(context, page)
+                page.wait_for_function(
+                    "() => document.getElementById('groups-message').textContent.includes('群列表读取失败：引擎接口没应答')",
+                    timeout=10000)
+                self.assertEqual(page.locator("#groups .group-row").count(), 0)
+                self.assertTrue(page.locator("#groups-connect-link").is_visible())
+                self.assertFalse(page.locator("#groupbox-controls").is_hidden())
+                self.assertTrue(page.locator("#retry-groups").is_visible())
+                state["ok"] = True
+                page.click("#retry-groups")
+                page.wait_for_selector("#groups .group-row", timeout=10000)
+                page.wait_for_function(
+                    "() => document.getElementById('groups-message').textContent.includes('已订阅状态已载入')")
+                self.assertEqual(page.locator("#groups .group-row").count(), 5)
+                self.assertTrue(page.locator("#groups-connect-link").is_hidden())
             finally:
                 safe_close(context)
                 browser.close()

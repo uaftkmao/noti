@@ -1,6 +1,7 @@
 from __future__ import annotations
 import json
 import tempfile
+import threading
 import unittest
 import urllib.error
 import urllib.request
@@ -82,6 +83,91 @@ class GroupSuggestTest(unittest.TestCase):
         with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
             result = suggest(settings, groups)
         self.assertGreaterEqual(len(calls), 2); self.assertEqual(len(result["groups"]), 13)
+
+    def test_cloud_auto_backend_skips_local_probe_and_uses_configured_model(self):
+        calls = []
+
+        class Response:
+            def __enter__(self): return self
+            def __exit__(self, *args): pass
+            def read(self):
+                return json.dumps({"choices": [{"message": {"content": json.dumps({"groups": [
+                    {"group_id": "1", "category": "course", "reason": "课程"},
+                    {"group_id": "2", "category": "market", "reason": "交易"},
+                ]})}}]}).encode()
+
+        def fake_urlopen(request, timeout=0):
+            calls.append((request.full_url, request.data is None,
+                          json.loads(request.data.decode()).get("model") if request.data else ""))
+            if request.data is None:
+                raise OSError("云端 OpenAI 兼容端点不应探测 /api/tags")
+            return Response()
+
+        settings = Settings(
+            llm_enabled=True, llm_backend="auto", dashscope_model="deepseek-flash",
+            dashscope_endpoint="https://api.deepseek.com/chat/completions",
+            dashscope_api_key="key", llm_timeout=30,
+        )
+        with mock.patch("qq_digest.run_codebuddy", side_effect=RuntimeError("no cli")), \
+             mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            result = suggest(settings, GROUPS)
+        self.assertEqual(result["source"], "llm")
+        self.assertEqual(calls, [("https://api.deepseek.com/chat/completions", False, "deepseek-flash")])
+        self.assertEqual(result["counts"]["course"], 1)
+
+    def test_llm_batches_run_in_parallel(self):
+        barrier = threading.Barrier(2, timeout=2.0)
+
+        class Response:
+            def __init__(self, ids): self.ids = ids
+            def __enter__(self): return self
+            def __exit__(self, *args): pass
+            def read(self):
+                return json.dumps({"choices": [{"message": {"content": json.dumps({"groups": [
+                    {"group_id": gid, "category": "course", "reason": "课程"} for gid in self.ids
+                ]})}}]}).encode()
+
+        def fake_urlopen(request, timeout=0):
+            body = json.loads(request.data.decode())
+            ids = [item["group_id"] for item in json.loads(body["messages"][0]["content"].split("输入：", 1)[1])["groups"]]
+            barrier.wait()
+            return Response(ids)
+
+        groups = [{"group_id": str(20001 + i), "group_name": "课程群" + str(i)} for i in range(13)]
+        settings = Settings(llm_enabled=True, llm_backend="openai", dashscope_api_key="key", llm_timeout=10)
+        with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            result = suggest(settings, groups)
+        self.assertEqual(result["source"], "llm")
+        self.assertEqual([item["group_id"] for item in result["groups"]], [group["group_id"] for group in groups])
+
+    def test_failed_llm_batch_falls_back_for_all_groups(self):
+        attempts = []
+
+        class Response:
+            def __init__(self, ids): self.ids = ids
+            def __enter__(self): return self
+            def __exit__(self, *args): pass
+            def read(self):
+                return json.dumps({"choices": [{"message": {"content": json.dumps({"groups": [
+                    {"group_id": gid, "category": "course", "reason": "课程"} for gid in self.ids
+                ]})}}]}).encode()
+
+        def fake_urlopen(request, timeout=0):
+            body = json.loads(request.data.decode())
+            ids = [item["group_id"] for item in json.loads(body["messages"][0]["content"].split("输入：", 1)[1])["groups"]]
+            attempts.append(ids)
+            if "20013" in ids:
+                raise OSError("upstream down")
+            return Response(ids)
+
+        groups = [{"group_id": str(20001 + i), "group_name": "课程群" + str(i)} for i in range(13)]
+        settings = Settings(llm_enabled=True, llm_backend="openai", dashscope_api_key="key", llm_timeout=10)
+        with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            result = suggest(settings, groups)
+        self.assertEqual(result["source"], "heuristic")
+        self.assertEqual(len(result["groups"]), 13)
+        self.assertIn("upstream down", result["error"])
+        self.assertTrue(any("20013" in ids for ids in attempts))
 
     def test_local_prefers_small_model_from_tags(self):
         calls = []
