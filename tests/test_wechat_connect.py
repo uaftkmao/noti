@@ -18,13 +18,13 @@ import urllib.request
 from pathlib import Path
 from unittest import mock
 
-from noticehub import webapp
-from noticehub.application import wechat_connect
-from noticehub.application.wechat_connect import WechatConnectRunner
-from noticehub.config import Settings
-from noticehub.store import Store
-from noticehub.webapp import TaskWebServer
-from noticehub.wechat_receiver import WechatScanError, scan_error_hint
+from noti import webapp
+from noti.application import wechat_connect
+from noti.application.wechat_connect import WechatConnectRunner
+from noti.config import Settings
+from noti.store import Store
+from noti.webapp import TaskWebServer
+from noti.wechat_receiver import WechatScanError, scan_error_hint
 
 
 class _FakeServer:
@@ -55,7 +55,7 @@ class _RunnerCase(unittest.TestCase):
         self.root = Path(self.tmp.name)
         self.env_path = self.root / ".env"
         self.env_path.write_text(
-            "# 用户备注\nNOTICEHUB_WEB_PORT=8766\nNOTICEHUB_WECHAT_ENABLED=0\n",
+            "# 用户备注\nNOTI_WEB_PORT=8766\nNOTI_WECHAT_ENABLED=0\n",
             encoding="utf-8",
         )
         self.settings = Settings(
@@ -109,17 +109,17 @@ class WechatConnectSuccessTests(_RunnerCase):
         self.assertEqual(snap["error"], "")
         self.assertEqual(snap["error_category"], "")
         text = self._env_text()
-        self.assertIn("NOTICEHUB_WECHAT_KEY=" + self.key_hex, text)
-        self.assertIn("NOTICEHUB_WECHAT_ENABLED=1", text)
-        self.assertNotIn("NOTICEHUB_WECHAT_ENABLED=0", text)
-        self.assertIn("NOTICEHUB_WEB_PORT=8766", text)
+        self.assertIn("NOTI_WECHAT_KEY=" + self.key_hex, text)
+        self.assertIn("NOTI_WECHAT_ENABLED=1", text)
+        self.assertNotIn("NOTI_WECHAT_ENABLED=0", text)
+        self.assertIn("NOTI_WEB_PORT=8766", text)
         self.assertIn("# 用户备注", text)
         self.assertTrue(any(p.name.startswith(".env.bak-") for p in self.root.iterdir()), "改 .env 前要先备份")
         self.assertEqual(self.settings.wechat_key, self.key_hex)
         self.assertTrue(self.settings.wechat_enabled)
         self.assertEqual(self.server.reloads, 1)
-        self.assertEqual(os.environ.get("NOTICEHUB_WECHAT_KEY"), self.key_hex)
-        self.assertEqual(os.environ.get("NOTICEHUB_WECHAT_ENABLED"), "1")
+        self.assertEqual(os.environ.get("NOTI_WECHAT_KEY"), self.key_hex)
+        self.assertEqual(os.environ.get("NOTI_WECHAT_ENABLED"), "1")
         self.clear_cache.assert_called_once()
         self.assertEqual(self.locate.call_args.args[0], None)
         self.find_pids.assert_called_once()
@@ -159,14 +159,14 @@ class WechatConnectSuccessTests(_RunnerCase):
 
     def test_repeated_connect_keeps_single_key_line_and_overwrites_value(self) -> None:
         self.env_path.write_text(
-            "NOTICEHUB_WEB_PORT=8766\nNOTICEHUB_WECHAT_KEY=%s\nNOTICEHUB_WECHAT_KEY=%s\n" % ("a" * 64, "b" * 64),
+            "NOTI_WEB_PORT=8766\nNOTICEHUB_WECHAT_KEY=%s\nQQ_DIGEST_WECHAT_KEY=%s\n" % ("a" * 64, "b" * 64),
             encoding="utf-8",
         )
         snap, runner = self._run()
         self.assertEqual(snap["state"], "succeeded")
         text = self._env_text()
-        self.assertEqual(text.count("NOTICEHUB_WECHAT_KEY="), 1)
-        self.assertIn("NOTICEHUB_WECHAT_KEY=" + self.key_hex, text)
+        self.assertEqual(text.count("NOTI_WECHAT_KEY="), 1)
+        self.assertIn("NOTI_WECHAT_KEY=" + self.key_hex, text)
         # 接入完成后再点一次「重新接入」：重新开一轮，不是直接回放上一轮结果。
         self.resolve.return_value = bytes([9]) * 32
         second = runner.start()
@@ -174,7 +174,7 @@ class WechatConnectSuccessTests(_RunnerCase):
         final = runner.wait(5)
         self.assertEqual(final["state"], "succeeded")
         self.assertEqual(self.resolve.call_count, 2)
-        self.assertIn("NOTICEHUB_WECHAT_KEY=" + (bytes([9]) * 32).hex(), self._env_text())
+        self.assertIn("NOTI_WECHAT_KEY=" + (bytes([9]) * 32).hex(), self._env_text())
 
     def test_reload_failure_does_not_turn_saved_key_into_failed_connect(self) -> None:
         self.server.reload_error = RuntimeError("reader restart failed")
@@ -182,7 +182,7 @@ class WechatConnectSuccessTests(_RunnerCase):
         self.assertEqual(snap["state"], "succeeded")
         self.assertTrue(snap["key_saved"])
         self.assertTrue(self.settings.wechat_enabled)
-        self.assertIn("NOTICEHUB_WECHAT_KEY=" + self.key_hex, self._env_text())
+        self.assertIn("NOTI_WECHAT_KEY=" + self.key_hex, self._env_text())
 
     def test_server_without_reload_hook_still_succeeds(self) -> None:
         class _BareServer:
@@ -291,7 +291,7 @@ class WechatConnectFailureTests(_RunnerCase):
         self.assertEqual(self.settings.wechat_key, "")
 
     def test_bad_manual_key_says_which_step_and_how_to_fix(self) -> None:
-        message = "NOTICEHUB_WECHAT_KEY 填的密钥解不开当前微信数据库：确认它是这台机器上当前登录账号的 32 字节 raw key"
+        message = "NOTI_WECHAT_KEY 填的密钥解不开当前微信数据库：确认它是这台机器上当前登录账号的 32 字节 raw key"
         self.resolve.side_effect = ValueError(message)
         before = self._env_text()
         snap, _runner = self._run()
@@ -373,7 +373,7 @@ class WechatConnectHttpTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
         self.env_path = self.root / ".env"
-        self.env_path.write_text("NOTICEHUB_WEB_PORT=8766\nNOTICEHUB_WECHAT_ENABLED=0\n", encoding="utf-8")
+        self.env_path.write_text("NOTI_WEB_PORT=8766\nNOTI_WECHAT_ENABLED=0\n", encoding="utf-8")
         self.settings = Settings(
             web_host="127.0.0.1",
             web_port=0,
@@ -471,9 +471,9 @@ class WechatConnectHttpTests(unittest.TestCase):
         self.assertEqual(self.settings.wechat_key, self.key_hex)
         self.assertTrue(self.settings.wechat_enabled)
         env_text = self.env_path.read_text(encoding="utf-8")
-        self.assertIn("NOTICEHUB_WECHAT_KEY=" + self.key_hex, env_text)
-        self.assertIn("NOTICEHUB_WECHAT_ENABLED=1", env_text)
-        self.assertNotIn("NOTICEHUB_WECHAT_ENABLED=0", env_text)
+        self.assertIn("NOTI_WECHAT_KEY=" + self.key_hex, env_text)
+        self.assertIn("NOTI_WECHAT_ENABLED=1", env_text)
+        self.assertNotIn("NOTI_WECHAT_ENABLED=0", env_text)
         for raw in bodies:
             self.assertNotIn(self.key_hex, raw, "密钥原文不能出现在任何接口响应里")
 

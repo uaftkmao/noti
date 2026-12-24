@@ -3,12 +3,12 @@
 选型：**造 SQLCipher v4 格式的加密库**，而不是「未加密库 + 打桩解密」。
 依据
 ----
-真机走的是 `noticehub/wechat_receiver.py` 的 `fetch_messages`：
+真机走的是 `noti/wechat_receiver.py` 的 `fetch_messages`：
 `locate_storage()` → `resolve_key()` → `decrypt_database()`（`decrypt_database` 在
 `key is None` 时直接 `raise ValueError("必须提供密钥")`，见 `wechat_receiver.py:855-856`）。
 所以「未加密库」在**真进程**里根本进不到读表那一步，只能覆盖「有目录但读不了」的负例，
 覆盖不到「微信消息正常进来」的正例。E2E 剧本要的是后者，故这里伪造真加密库：
-手工 set 了 `QQ_DIGEST_WECHAT_KEY`（64 位十六进制 raw key）时，`resolve_key`
+手工 set 了 `NOTI_WECHAT_KEY`（64 位十六进制 raw key）时，`resolve_key`
 （`wechat_receiver.py:1039-1045`）会**直接拿这把 key 当页 key**（`_page_key_valid(page, key)`
 → `_BCryptAES(key)` + `_check_page_key`），本文件就是按这条路径加密的：
 页密钥 = 你给的 raw key 本身，不做 KDF。
@@ -28,7 +28,7 @@
 * `ok`        —— 目录齐、库可读（正例）。
 * `locked`    —— 目录齐，但 `message_0.db` 被本进程以 **share=0** 独占打开，
                  接收端读时拿到 PermissionError（Windows 的「无权限」语义）。
-* `missing`   —— 路径不存在（`QQ_DIGEST_WECHAT_DIR` 指过去也没有）。
+* `missing`   —— 路径不存在（`NOTI_WECHAT_DIR` 指过去也没有）。
 
 收尾
 ----
@@ -61,8 +61,8 @@ from ._rundir import default_run_dir  # noqa: E402
 PAGE_SIZE = 4096
 RESERVE_SIZE = 80
 SQLITE_HEADER = b"SQLite format 3\x00"
-KEY_ENV = "QQ_DIGEST_WECHAT_KEY"
-DIR_ENV = "QQ_DIGEST_WECHAT_DIR"
+KEY_ENV = "NOTI_WECHAT_KEY"
+DIR_ENV = "NOTI_WECHAT_DIR"
 
 DEFAULT_GROUP = "1234@chatroom"
 DEFAULT_GROUP_NAME = "学院通知群"

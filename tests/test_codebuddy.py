@@ -71,7 +71,7 @@ class CodeBuddyTests(unittest.TestCase):
 
     def test_auto_missing_cli_falls_back_to_http(self):
         items = [{'message': type('M', (), {'timestamp': None, 'sender': 'a', 'text': 'hello'})(), 'category': 'info', 'deadline': None, 'deadline_dt': None, 'score': 1}]
-        with patch.dict(os.environ, {'QQ_DIGEST_LLM_BACKEND': 'auto', 'QQ_DIGEST_CODEBUDDY_CLI': 'missing.js'}):
+        with patch.dict(os.environ, {'NOTI_LLM_BACKEND': 'auto', 'NOTI_CODEBUDDY_CLI': 'missing.js'}):
             with patch('qq_digest.urllib.request.urlopen', return_value=_Response()) as opened:
                 qq_digest.refine_with_dashscope(items, 'key', 'model', 'http://test', 5, retries=0, backoff=0)
         opened.assert_called_once()
@@ -94,7 +94,7 @@ class CodeBuddyTests(unittest.TestCase):
     def test_auto_falls_back_to_http_after_cli_failure(self):
         items = [{'message': type('M', (), {'timestamp': None, 'sender': 'a', 'text': 'hello'})(),
                   'category': 'info', 'deadline': None, 'deadline_dt': None, 'score': 1}]
-        with patch.dict(os.environ, {'QQ_DIGEST_LLM_BACKEND': 'auto', 'QQ_DIGEST_CODEBUDDY_CLI': FIXTURE, 'FAKE_CODEBUDDY_MODE': 'exit'}):
+        with patch.dict(os.environ, {'NOTI_LLM_BACKEND': 'auto', 'NOTI_CODEBUDDY_CLI': FIXTURE, 'FAKE_CODEBUDDY_MODE': 'exit'}):
             with patch('qq_digest.urllib.request.urlopen', return_value=_Response()) as opened:
                 result = qq_digest.refine_with_dashscope(items, 'key', 'model', 'http://test', 5, retries=0, backoff=0)
         self.assertEqual(result, items)

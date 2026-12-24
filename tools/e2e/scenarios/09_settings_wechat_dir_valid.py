@@ -2,7 +2,7 @@
 
 为什么：这条覆盖「填对了目录，一切正常」的基线。它红了，后面 10/11 的判定都不可信。
 
-替身：tags=("fakes:wechat",)，run.py 把 `QQ_DIGEST_WECHAT_DIR` / `_WECHAT_KEY` 写进冷装 .env。
+替身：tags=("fakes:wechat",)，run.py 把 `NOTI_WECHAT_DIR` / `_WECHAT_KEY` 写进冷装 .env。
 替身默认 fixture：群 id `1234@chatroom`、群名「学院通知群」（见 fakes/wechat_store.py）。
 
 复现：

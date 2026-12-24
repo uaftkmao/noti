@@ -6,7 +6,7 @@ import threading
 import unittest
 from types import SimpleNamespace
 
-from noticehub import webapp
+from noti import webapp
 
 
 class FriendlyEngineErrorTests(unittest.TestCase):

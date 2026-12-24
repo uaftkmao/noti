@@ -16,7 +16,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest import mock
 
-from noticehub import cloudflare
+from noti import cloudflare
 
 URL = "https://neutral-colleges-photographic-softball.trycloudflare.com"
 
@@ -637,12 +637,12 @@ class QuickTunnelTests(unittest.TestCase):
         self.assertIn("重试", message)
 
     def test_failure_is_logged(self) -> None:
-        # 真错因常常只在 cloudflared 的 stderr 里，noticehub.log 一条都没有：
+        # 真错因常常只在 cloudflared 的 stderr 里，noti.log 一条都没有：
         # 那次 QUIC 连不上只能手工跑 cloudflared 才查出来。失败必须留痕。
         process = _FakeProcess(self._stream(NOISY_STDERR))
         with mock.patch.object(
             cloudflare.subprocess, "Popen", return_value=process
-        ), self.assertLogs("noticehub.cloudflare", level="WARNING") as logs:
+        ), self.assertLogs("noti.cloudflare", level="WARNING") as logs:
             quick = cloudflare.QuickTunnel(
                 self.port,
                 self.data_dir,

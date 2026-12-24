@@ -5,13 +5,13 @@
 ```text
 规则层：rules-v3.0
 AI 接入：ai-policy-v1
-摘要链路：summarizer.build_digest_v2（由 NOTICEHUB_RULES_V2=1 启用，默认开启）
+摘要链路：summarizer.build_digest_v2（由 NOTI_RULES_V2=1 启用，默认开启）
 ```
 
 版本常量：
 
-- `noticehub/domain/rules_v2.py` → `RULES_VERSION = "3.0"`（模块名沿用 `rules_v2`）
-- `noticehub/domain/ai_policy.py` → `PROMPT_VERSION = "ai-policy-v1"`
+- `noti/domain/rules_v2.py` → `RULES_VERSION = "3.0"`（模块名沿用 `rules_v2`）
+- `noti/domain/ai_policy.py` → `PROMPT_VERSION = "ai-policy-v1"`
 - `Digest.algorithm` → `"rules-v3.0"`
 
 v3 把消息还原成事件：抽取对象、内容、动作、截止/活动时间、地点、材料、链接、发布方；规范分桶为
@@ -22,15 +22,15 @@ v3 把消息还原成事件：抽取对象、内容、动作、截止/活动时�
 
 ```dotenv
 # 内置规则 v3 总开关；默认 1，设为 0 可回滚到旧链路
-NOTICEHUB_RULES_V2=1
+NOTI_RULES_V2=1
 
 # 只把规则层拿不准的事件送 AI
-NOTICEHUB_LLM_SMART_ROUTING=0
-NOTICEHUB_LLM_FAST_MODEL=deepseek-flash
-NOTICEHUB_LLM_AI_MAX_ITEMS=12
-NOTICEHUB_LLM_AI_MAX_CALLS=1
-NOTICEHUB_LLM_AI_PROMPT_CHARS=6000
-NOTICEHUB_LLM_AI_CACHE_HOURS=72
+NOTI_LLM_SMART_ROUTING=0
+NOTI_LLM_FAST_MODEL=deepseek-flash
+NOTI_LLM_AI_MAX_ITEMS=12
+NOTI_LLM_AI_MAX_CALLS=1
+NOTI_LLM_AI_PROMPT_CHARS=6000
+NOTI_LLM_AI_CACHE_HOURS=72
 ```
 
 ## 可替换的层
@@ -66,14 +66,14 @@ NOTICEHUB_LLM_AI_CACHE_HOURS=72
    .\.venv\Scripts\python.exe tools\rules_v2_report.py --input ... --ai-dry-run
    ```
 
-6. 灰度：默认 `NOTICEHUB_RULES_V2=1`；异常改回 `0` 回退旧链路。
+6. 灰度：默认 `NOTI_RULES_V2=1`；异常改回 `0` 回退旧链路。
 
 ## 回滚
 
 | 问题 | 动作 |
 |---|---|
-| v3 分类异常 | `NOTICEHUB_RULES_V2=0`，立即回旧链路 |
-| AI 成本异常 | `NOTICEHUB_LLM_SMART_ROUTING=0` 或把 `LLM_AI_MAX_ITEMS=0` |
+| v3 分类异常 | `NOTI_RULES_V2=0`，立即回旧链路 |
+| AI 成本异常 | `NOTI_LLM_SMART_ROUTING=0` 或把 `LLM_AI_MAX_ITEMS=0` |
 | 事件合并错误 | 只回滚 `aggregate` / `_same_event`，保留其它阶段 |
 | 摘要模板不喜欢 | 只回滚 `render_push_text`，不动分类 |
 | 时间抽取错误 | 只回滚 `extract_deadline` / `extract_event_start` |

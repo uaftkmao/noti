@@ -1,6 +1,6 @@
 # AI 接入策略 v1（降本 + 提高判断质量）
 
-> 代码：`noticehub/domain/ai_policy.py`
+> 代码：`noti/domain/ai_policy.py`
 > 测试：`tests/test_ai_policy.py`
 > 适用：`rules_v2` 事件审核，以及旧 `summarizer` 的 `llm_smart_routing` 开关。
 
@@ -169,10 +169,10 @@ prompt：约 5,471 字符
 
 | 配置 | 默认 | 说明 |
 |---|---:|---|
-| `llm_ai_max_items` / `NOTICEHUB_LLM_AI_MAX_ITEMS` | 12 | 每次日报最多送 12 条 |
-| `llm_ai_max_calls` / `NOTICEHUB_LLM_AI_MAX_CALLS` | 1 | 最多 1 次模型调用 |
-| `llm_ai_prompt_chars` / `NOTICEHUB_LLM_AI_PROMPT_CHARS` | 6000 | prompt 字符上限 |
-| `llm_ai_cache_hours` / `NOTICEHUB_LLM_AI_CACHE_HOURS` | 72 | 卡片缓存时长 |
+| `llm_ai_max_items` / `NOTI_LLM_AI_MAX_ITEMS` | 12 | 每次日报最多送 12 条 |
+| `llm_ai_max_calls` / `NOTI_LLM_AI_MAX_CALLS` | 1 | 最多 1 次模型调用 |
+| `llm_ai_prompt_chars` / `NOTI_LLM_AI_PROMPT_CHARS` | 6000 | prompt 字符上限 |
+| `llm_ai_cache_hours` / `NOTI_LLM_AI_CACHE_HOURS` | 72 | 卡片缓存时长 |
 | `max_tokens` | 1200 | 输出上限 |
 
 超过预算的事件不丢，保留本地判断，继续进 B/C/D。
@@ -214,9 +214,9 @@ sha256(prompt_version + model + card_json)
 配置：
 
 ```dotenv
-NOTICEHUB_LLM_FAST_MODEL=deepseek-flash
-NOTICEHUB_LLM_MODEL=deepseek-chat
-NOTICEHUB_LLM_SMART_ROUTING=1
+NOTI_LLM_FAST_MODEL=deepseek-flash
+NOTI_LLM_MODEL=deepseek-chat
+NOTI_LLM_SMART_ROUTING=1
 ```
 
 `llm_smart_routing` 打开后，旧 `summarizer` 也会走这套路由；关闭则保持旧行为，方便回滚。
@@ -259,7 +259,7 @@ NOTICEHUB_LLM_SMART_ROUTING=1
 ## 9. 落地顺序
 
 1. 先跑 `--ai-dry-run`，确认候选数、批次数、token 估算。
-2. 打开 `NOTICEHUB_LLM_SMART_ROUTING=1`，观察一周 `AiStats`。
+2. 打开 `NOTI_LLM_SMART_ROUTING=1`，观察一周 `AiStats`。
 3. 如果 `applied/sent < 0.6`，先检查 prompt 和 evidence_span，不要放宽校验。
 4. 如果 `candidates/total > 0.5`，收紧路由，不要先加预算。
 5. 稳定后再把最终摘要也切到强模型，事件审核固定用快模型。

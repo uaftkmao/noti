@@ -25,21 +25,21 @@ PY
 if [[ ! -e "$ROOT/.env" ]]; then
     cp "$ROOT/.env.example" "$ROOT/.env"
 fi
-if grep -q '^QQ_DIGEST_WEB_HOST=' "$ROOT/.env"; then
-    sed -i '' 's/^QQ_DIGEST_WEB_HOST=.*/QQ_DIGEST_WEB_HOST=127.0.0.1/' "$ROOT/.env"
+if grep -q '^NOTI_WEB_HOST=' "$ROOT/.env"; then
+    sed -i '' 's/^NOTI_WEB_HOST=.*/NOTI_WEB_HOST=127.0.0.1/' "$ROOT/.env"
 else
-    printf '\nQQ_DIGEST_WEB_HOST=127.0.0.1\n' >> "$ROOT/.env"
+    printf '\nNOTI_WEB_HOST=127.0.0.1\n' >> "$ROOT/.env"
 fi
 
 mkdir -p "$ROOT/logs"
 PLIST_DIR="$HOME/Library/LaunchAgents"
-PLIST="$PLIST_DIR/com.qqnoticehub.service.plist"
+PLIST="$PLIST_DIR/com.qqnoti.service.plist"
 mkdir -p "$PLIST_DIR"
-if launchctl list | grep -Fq 'com.qqnoticehub.service'; then
+if launchctl list | grep -Fq 'com.qqnoti.service'; then
     launchctl unload "$PLIST"
 fi
 ROOT="$ROOT" \
-PLIST_TEMPLATE="$ROOT/packaging/macos/com.qqnoticehub.service.plist" \
+PLIST_TEMPLATE="$ROOT/packaging/macos/com.qqnoti.service.plist" \
 PLIST_DEST="$PLIST" \
     "$ROOT/.venv/bin/python" - <<'PY'
 import os

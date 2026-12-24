@@ -10,9 +10,9 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from noticehub.config import Settings
-from noticehub.doctor import DoctorError, build_bundle, sanitize
-from noticehub.version import APP_VERSION
+from noti.config import Settings
+from noti.doctor import DoctorError, build_bundle, sanitize
+from noti.version import APP_VERSION
 
 SECRETS = (
     "supersecretvalue",
@@ -27,7 +27,7 @@ class SanitizeTest(unittest.TestCase):
     def test_masks_common_credential_shapes(self) -> None:
         cases = [
             "token=supersecretvalue",
-            "QQ_DIGEST_WEB_TOKEN=sk-live-1234567890",
+            "NOTI_WEB_TOKEN=sk-live-1234567890",
             '"api_key": "sk-live-1234567890"',
             "password: hunter2",
             "Cookie: SESSDATA=SESSDATA-deadbeef",
@@ -44,8 +44,8 @@ class SanitizeTest(unittest.TestCase):
         self.assertEqual(sanitize(line), line)
 
     def test_keeps_key_names(self) -> None:
-        cleaned = sanitize("QQ_DIGEST_WEB_TOKEN=sk-live-1234567890")
-        self.assertIn("QQ_DIGEST_WEB_TOKEN", cleaned)
+        cleaned = sanitize("NOTI_WEB_TOKEN=sk-live-1234567890")
+        self.assertIn("NOTI_WEB_TOKEN", cleaned)
 
 
 class BundleTest(unittest.TestCase):
@@ -60,16 +60,16 @@ class BundleTest(unittest.TestCase):
         self.env_file.write_text(
             "QQ_BOT_APPID=123456\n"
             "QQ_BOT_SECRET=supersecretvalue\n"
-            "QQ_DIGEST_CHAOXING_COOKIE=SESSDATA-deadbeef\n"
-            "QQ_DIGEST_WEB_TOKEN=sk-live-1234567890\n"
-            "QQ_DIGEST_LLM_API_KEY=\n",
+            "NOTI_CHAOXING_COOKIE=SESSDATA-deadbeef\n"
+            "NOTI_WEB_TOKEN=sk-live-1234567890\n"
+            "NOTI_LLM_API_KEY=\n",
             encoding="utf-8",
         )
-        (self.log_dir / "noticehub.log").write_text(
+        (self.log_dir / "noti.log").write_text(
             "boot ok\n" + "\n".join(f"line {index} token=supersecretvalue" for index in range(260)),
             encoding="utf-8",
         )
-        (self.log_dir / "noticehub.log.1").write_text(
+        (self.log_dir / "noti.log.1").write_text(
             "old Cookie: SESSDATA=SESSDATA-deadbeef\npassword: hunter2\n", encoding="utf-8"
         )
         (self.data_dir / "updates").mkdir()
@@ -96,8 +96,8 @@ class BundleTest(unittest.TestCase):
             connection.close()
         self.settings = Settings.from_env(
             env={
-                "QQ_DIGEST_DATA_DIR": str(self.data_dir),
-                "QQ_DIGEST_LOG_DIR": str(self.log_dir),
+                "NOTI_DATA_DIR": str(self.data_dir),
+                "NOTI_LOG_DIR": str(self.log_dir),
             },
             env_file=self.env_file,
         )
@@ -133,12 +133,12 @@ class BundleTest(unittest.TestCase):
                 self.assertNotIn(secret, text, f"{name} 泄漏了 {secret}")
 
         self.assertIn(APP_VERSION, texts["version.txt"])
-        for key in ("QQ_BOT_SECRET", "QQ_DIGEST_CHAOXING_COOKIE", "QQ_DIGEST_LLM_API_KEY"):
+        for key in ("QQ_BOT_SECRET", "NOTI_CHAOXING_COOKIE", "NOTI_LLM_API_KEY"):
             self.assertIn(key, texts["env.sanitized.txt"])
         self.assertIn("未设置", texts["env.sanitized.txt"])
 
         # 日志只保留末尾 200 行
-        latest = texts["logs/noticehub.log"]
+        latest = texts["logs/noti.log"]
         self.assertNotIn("line 0 token", latest)
         self.assertIn("line 259", latest)
 
@@ -164,7 +164,7 @@ class BundleTest(unittest.TestCase):
         empty = self.root / "empty"
         empty.mkdir()
         settings = Settings.from_env(
-            env={"QQ_DIGEST_DATA_DIR": str(empty / "nope"), "QQ_DIGEST_LOG_DIR": str(empty / "nolog")},
+            env={"NOTI_DATA_DIR": str(empty / "nope"), "NOTI_LOG_DIR": str(empty / "nolog")},
             env_file=self.env_file,
         )
         bundle = build_bundle(settings, self.root / "out2", engine={"ok": False})

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Noti">
+  <title>Noti</title>
+  <!-- Noti 标记：钴蓝圆角瓦片 + 白色通知气泡 + 深墨对勾 + 冰青未读点。
+       几何与 assets/make_icon.py 逐值对应；页头 SVG 与这里保持同一套路径。 -->
+  <defs>
+    <linearGradient id="noti-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3A6FE0"/>
+      <stop offset="1" stop-color="#2358C8"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="120" fill="url(#noti-bg)"/>
+  <rect x="8" y="8" width="496" height="496" rx="112" fill="none" stroke="#FFFFFF" stroke-opacity=".16" stroke-width="4"/>
+  <path d="M172 112 L332 112 A84 84 0 0 1 416 196 L416 282 A84 84 0 0 1 332 366 L238 366 C208 366 167.794 405.447 156.794 424.5 A9 9 0 0 1 141.206 424.5 C126.206 398.519 88 328 88 280 L88 196 A84 84 0 0 1 172 112 Z" fill="#F8FBFF"/>
+  <path d="M182 238 L236 292 L324 198" fill="none" stroke="#112E37" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="408" cy="104" r="62" fill="#F8FBFF"/>
+  <circle cx="408" cy="104" r="42" fill="#8CE3D2"/>
+</svg>

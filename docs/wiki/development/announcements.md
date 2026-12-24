@@ -108,7 +108,7 @@ python tools/announce.py add \
   --title "学习通 Cookie 已过期，需要重新授权" \
   --body "请在设置页点「一键获取 Cookie」重新授权。\n\n如果你的 Cookie 曾在多台电脑上登录过同一个学习通账号，需要逐台更新。" \
   --level info \
-  --url "https://github.com/uaftkmao/notice-hub/issues/42" \
+  --url "https://github.com/uaftkmao/noti/issues/42" \
   --channel beta
 ```
 
@@ -133,7 +133,7 @@ python tools/announce.py add \
 - 格式：`1.0.0`（发布版）或 `1.0.0-beta.1`（预发布）
 - 比较规则：`1.0.0-beta < 1.0.0-rc.1 < 1.0.0 < 1.0.1`
 - 空值 = 无限制
-- 客户端代码实现见 `noticehub/announce.py:_ver_tuple()`
+- 客户端代码实现见 `noti/announce.py:_ver_tuple()`
 
 ### JSON 结构
 
@@ -147,7 +147,7 @@ python tools/announce.py add \
       "level": "info",
       "title": "学习通 Cookie 到期了怎么办",
       "body": "在设置页点「一键获取 Cookie」…",
-      "url": "https://github.com/uaftkmao/notice-hub/issues/42",
+      "url": "https://github.com/uaftkmao/noti/issues/42",
       "min_version": "1.1.0-beta.1",
       "max_version": "",
       "channel": "beta",
@@ -159,7 +159,7 @@ python tools/announce.py add \
 
 字段语义：
 
-示例 URL 使用当前仓库身份。当前仓库为私有仓库，链接仅对有权限的用户可见；`announcements.json` 中已有的旧维护者 Release URL 是历史公告来源，不应在没有对应新页面时机械改写。
+示例 URL 使用当前仓库身份。`announcements.json` 中已有的历史 Release URL 属于历史公告来源，不应在没有对应新页面时机械改写。
 
 | 字段 | 类型 | 必须 | 说明 |
 |------|------|------|------|
@@ -176,7 +176,7 @@ python tools/announce.py add \
 
 ### 后端代码
 
-- `noticehub/announce.py` — `fetch()` / `parse()` / `active()` 三个函数
+- `noti/announce.py` — `fetch()` / `parse()` / `active()` 三个函数
   - 不联网：`fetch()` 从 GitHub raw URL 拉取，失败读本地缓存，不抛异常
   - 过滤：按版本区间、通道、黏性标记
   - 排序：按日期倒序（最新优先）
@@ -184,4 +184,4 @@ python tools/announce.py add \
 
 ### 网页侧
 
-- `noticehub/web_static/js/announce.js` — 顶部铃铛、未读数字、公告列表、全部标为已读；接口是 `/api/announcements`（见 `docs/wiki/reference/api.md`）。
+- `noti/web_static/js/announce.js` — 顶部铃铛、未读数字、公告列表、全部标为已读；接口是 `/api/announcements`（见 `docs/wiki/reference/api.md`）。

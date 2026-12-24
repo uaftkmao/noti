@@ -20,7 +20,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $source = Join-Path $root 'docs\wiki'
 $work = Join-Path $root 'nh-tmp\gh-wiki'
-$remote = 'https://github.com/uaftkmao/notice-hub.wiki.git'
+$remote = 'https://github.com/uaftkmao/noti.wiki.git'
 
 # 这台机器上 ~/.gitconfig 给 github.com 单独配了代理，那条线路不通；直连可用，所以这里显式绕开。
 $gitArgs = @('-c', 'http.https://github.com.proxy=')
@@ -85,7 +85,7 @@ foreach ($file in Get-ChildItem -Path $work -Filter *.md -File -Recurse) {
 }
 
 $null = Invoke-Git @('-C', $work, 'add', '-A')
-$committed = Invoke-Git @('-C', $work, '-c', 'user.name=notice-hub', '-c', 'user.email=bot@local', 'commit', '-q', '-m', $Message)
+$committed = Invoke-Git @('-C', $work, '-c', 'user.name=noti', '-c', 'user.email=bot@local', 'commit', '-q', '-m', $Message)
 if ($committed.Code -ne 0) {
     Write-Output 'wiki 没有变化，无需推送'
     return

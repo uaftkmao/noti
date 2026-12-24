@@ -15,10 +15,10 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from noticehub import pairing, webapp
-from noticehub.config import Settings
-from noticehub.store import Store
-from noticehub.webapp import TaskWebServer
+from noti import pairing, webapp
+from noti.config import Settings
+from noti.store import Store
+from noti.webapp import TaskWebServer
 from tests import open_loopback_request
 
 

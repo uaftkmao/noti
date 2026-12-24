@@ -23,7 +23,7 @@ def _item(version, sha=_SHA, size=50757062):
         "name": "小诺 %s" % version,
         "size": size,
         "sha256": sha,
-        "download_url": "https://gitee.com/Yukino/notice-hub-mirror/releases/download/v%s/QQ-Notice-Hub.zip" % version,
+        "download_url": "https://gitee.com/Yukino/notice-hub-mirror/releases/download/v%s/Noti.zip" % version,
     }
 
 

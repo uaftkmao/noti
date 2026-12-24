@@ -43,22 +43,22 @@ packaging/snowluma/*.zip
 .rollback/
 
 # 测试/运行期临时目录与临时库文件（TEMP 指向仓库根时会落在这里）
-notice-hub-watchdog-*/
-notice-hub-quitreq-*/
-notice-hub-quit-*/
-notice-hub-mutex-*/
-notice-hub-log-*/
-notice-hub-onedir-*/
+noti-watchdog-*/
+noti-quitreq-*/
+noti-quit-*/
+noti-mutex-*/
+noti-log-*/
+noti-onedir-*/
 qq-live-digest-tests-*/
-noticehub-tests-*/
+noti-tests-*/
 nh-inline-js-*/
 nh-theme-audit-*/
 qq-digest-dt-*.db-wal
 qq-digest-dt-*.db-shm
 
 # TEMP 指向仓库根时，更新脚本和测试夹具也会落在这里
-notice-hub-update-*.ps1
-qq-notice-hub-test-*
+noti-update-*.ps1
+qq-noti-test-*
 
 # 本地验证工具与临时产物
 _qa/

@@ -4,26 +4,26 @@
 
 ```dotenv
 # 主通道：企业微信智能机器人（管理工具 → 智能机器人 → API 模式）
-NOTICEHUB_WECOM_AI_ENABLED=1
-NOTICEHUB_WECOM_AI_TOKEN=随机获取的 Token
-NOTICEHUB_WECOM_AI_AES_KEY=随机获取的 EncodingAESKey
-NOTICEHUB_WECOM_AI_BOT_NAME=小诺
-NOTICEHUB_WECOM_WAKE_WORDS=小诺,小助手
+NOTI_WECOM_AI_ENABLED=1
+NOTI_WECOM_AI_TOKEN=随机获取的 Token
+NOTI_WECOM_AI_AES_KEY=随机获取的 EncodingAESKey
+NOTI_WECOM_AI_BOT_NAME=小诺
+NOTI_WECOM_WAKE_WORDS=小诺,小助手
 
 # 主动提醒兜底：自建应用（私聊）
-NOTICEHUB_WECOM_CORP_ID=
-NOTICEHUB_WECOM_AGENT_ID=
-NOTICEHUB_WECOM_SECRET=
+NOTI_WECOM_CORP_ID=
+NOTI_WECOM_AGENT_ID=
+NOTI_WECOM_SECRET=
 
 # 群提醒兜底：企业微信群机器人 Webhook
-NOTICEHUB_WECOM_WEBHOOK_URL=
+NOTI_WECOM_WEBHOOK_URL=
 
 # 可选访问控制
-NOTICEHUB_WECOM_ALLOWED_USERS=
-NOTICEHUB_WECOM_ALLOWED_GROUPS=
+NOTI_WECOM_ALLOWED_USERS=
+NOTI_WECOM_ALLOWED_GROUPS=
 
 # 本地轻量嵌入（不增加第二个云端 API Key）
-NOTICEHUB_WECOM_EMBEDDING_MODEL=BAAI/bge-small-zh-v1.5
+NOTI_WECOM_EMBEDDING_MODEL=BAAI/bge-small-zh-v1.5
 ```
 
 ## 两种接入方式
@@ -32,10 +32,10 @@ NOTICEHUB_WECOM_EMBEDDING_MODEL=BAAI/bge-small-zh-v1.5
 
 | 方式 | 需要什么 | 配置项 |
 |---|---|---|
-| **使用长连接**（推荐） | Bot ID + Secret，**不需要公网** | `NOTICEHUB_WECOM_BOT_ID` / `NOTICEHUB_WECOM_BOT_SECRET` |
-| 使用回调 | Token + EncodingAESKey + 公网 HTTPS 域名 | `NOTICEHUB_WECOM_AI_TOKEN` / `NOTICEHUB_WECOM_AI_AES_KEY` |
+| **使用长连接**（推荐） | Bot ID + Secret，**不需要公网** | `NOTI_WECOM_BOT_ID` / `NOTI_WECOM_BOT_SECRET` |
+| 使用回调 | Token + EncodingAESKey + 公网 HTTPS 域名 | `NOTI_WECOM_AI_TOKEN` / `NOTI_WECOM_AI_AES_KEY` |
 
-`NOTICEHUB_WECOM_MODE`：`auto`（默认，填了 Bot ID 就走长连接）/ `longconn` / `callback`。
+`NOTI_WECOM_MODE`：`auto`（默认，填了 Bot ID 就走长连接）/ `longconn` / `callback`。
 
 长连接走 `wss://openws.work.weixin.qq.com`，客户端主动连出去，30 秒心跳，断线指数退避重连。
 认证失败（853000）通常是 Secret 抄错或已重置：去机器人详情页重新点「获取」生成一个再填。
@@ -74,7 +74,7 @@ https://<你的公网地址>/wecom/ai/callback
 ### 1. 只测逻辑链（最快，不启动服务）
 
 ```powershell
-cd E:\codex-project\1-afternoon-gpt\notice-hub
+cd noti
 .\.venv\Scripts\python.exe tools\wecom_probe.py --isolated
 ```
 
@@ -116,9 +116,9 @@ cd E:\codex-project\1-afternoon-gpt\notice-hub
 2. 写进 `.env`（或在管理页「企业微信机器人」里填并保存）：
 
 ```dotenv
-NOTICEHUB_WECOM_AI_ENABLED=1
-NOTICEHUB_WECOM_AI_TOKEN=...
-NOTICEHUB_WECOM_AI_AES_KEY=...
+NOTI_WECOM_AI_ENABLED=1
+NOTI_WECOM_AI_TOKEN=...
+NOTI_WECOM_AI_AES_KEY=...
 ```
 
 3. 重启服务，管理页看「状态」：智能机器人应为已配置。
@@ -130,10 +130,10 @@ NOTICEHUB_WECOM_AI_AES_KEY=...
 智能机器人只能被动回复，主动提醒必须配自建应用：
 
 ```dotenv
-NOTICEHUB_WECOM_CORP_ID=企业ID
-NOTICEHUB_WECOM_AGENT_ID=应用AgentId
-NOTICEHUB_WECOM_SECRET=应用Secret
-NOTICEHUB_WECOM_WEBHOOK_URL=群机器人 Webhook（群提醒用）
+NOTI_WECOM_CORP_ID=企业ID
+NOTI_WECOM_AGENT_ID=应用AgentId
+NOTI_WECOM_SECRET=应用Secret
+NOTI_WECOM_WEBHOOK_URL=群机器人 Webhook（群提醒用）
 ```
 
 自建应用需要把用户加入应用可见范围，否则 `message/send` 返回 81013。

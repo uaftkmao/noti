@@ -29,16 +29,16 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from noticehub import host_actions, webapp  # noqa: E402
-from noticehub import updater  # noqa: E402
-from noticehub import ics  # noqa: E402
-from noticehub import pairing  # noqa: E402
-from noticehub.config import Settings  # noqa: E402
-from noticehub.qr import matrix  # noqa: E402
-from noticehub.store import Store  # noqa: E402
-from noticehub.timeutil import iso  # noqa: E402
-from noticehub.webapp import PAGE_HTML, TaskWebServer, group_tasks, overview  # noqa: E402
-from noticehub.version import APP_VERSION  # noqa: E402
+from noti import host_actions, webapp  # noqa: E402
+from noti import updater  # noqa: E402
+from noti import ics  # noqa: E402
+from noti import pairing  # noqa: E402
+from noti.config import Settings  # noqa: E402
+from noti.qr import matrix  # noqa: E402
+from noti.store import Store  # noqa: E402
+from noti.timeutil import iso  # noqa: E402
+from noti.webapp import PAGE_HTML, TaskWebServer, group_tasks, overview  # noqa: E402
+from noti.version import APP_VERSION  # noqa: E402
 from tests import open_loopback_request  # noqa: E402
 
 
@@ -96,7 +96,7 @@ def _read_json_when_ready(path: Path, deadline: float) -> tuple[dict | None, int
 
 
 # 前端已把部分逻辑拆到 web_static/js/*.js：断言「页面里有什么」时要用合并后的全文。
-PAGE_DIR = Path(__file__).resolve().parents[1] / "noticehub" / "web_static"
+PAGE_DIR = Path(__file__).resolve().parents[1] / "noti" / "web_static"
 PAGE_HTML = _read_normalized(PAGE_DIR / "page.html")
 # 只有脚本部分的合并文本：要按起止标记切一段函数体时用这个，别用 PAGE_SOURCE，
 # 否则结束标记落在 page.html 里会比脚本里的起点还靠前，切出空段或抛 ValueError。
@@ -309,8 +309,9 @@ class PageStructureTest(unittest.TestCase):
         # 不能有独立的 result 行（会多占一行让下面内容跳位置）。
         floatball_label = hosting.split("<span>桌面浮球", 1)[1].split("</label>", 1)[0]
         self.assertIn("<small>", floatball_label)
-        self.assertIn("默认关闭。打开后屏幕右下角出现浮球", floatball_label)
-        self.assertIn("开关状态存在本机，重启后不变。", floatball_label)
+        self.assertIn("默认关闭。打开后屏幕右下角出现浮球，显示待办数，可完成、稍后或忽略。", floatball_label)
+        self.assertNotIn("开关状态存在本机", floatball_label)
+        self.assertNotIn("重启后不变", floatball_label)
         self.assertIn('id="pref-floatball-enabled"', hosting)
         self.assertNotIn('pref-floatball-result', PAGE_SOURCE)
         self.assertIn("floatball_enabled", PAGE_SCRIPT)
@@ -1011,8 +1012,9 @@ class DashboardThemeTest(unittest.TestCase):
         self.assertIn('id="backup-download"', PAGE_SOURCE)
         self.assertIn("/api/backup", PAGE_SOURCE)
         self.assertIn("'X-Token':token", PAGE_SOURCE)
-        self.assertIn("notice-hub-backup-", PAGE_SOURCE)
-        self.assertIn("不包含令牌、配置文件或日志", PAGE_SOURCE)
+        self.assertIn("noti-backup-", PAGE_SOURCE)
+        self.assertIn("只导出本机待办数据，不含登录凭证、配置文件和日志。", PAGE_SOURCE)
+        self.assertNotIn("不包含令牌、配置文件或日志", PAGE_SOURCE)
 
     def test_chaoxing_manual_cookie_is_advanced_and_saves_then_validates(self) -> None:
         self.assertIn('<details id="cx-manual-option">', PAGE_SOURCE)
@@ -1053,6 +1055,7 @@ class DashboardThemeTest(unittest.TestCase):
         self.assertIn("引擎已就绪，等待 QQ 登录。", PAGE_SOURCE)
         self.assertIn("引擎正在启动…", PAGE_SOURCE)
         self.assertIn("QQ 已接入。", PAGE_SOURCE)
+        self.assertIn("return '未接入';", PAGE_SOURCE)
         # 旧 NapCat 文案与内部术语必须消失。
         self.assertNotIn("NapCat", PAGE_SOURCE)
         self.assertNotIn("接口（127.0.0.1:3001）", PAGE_SOURCE)
@@ -1243,7 +1246,8 @@ class DashboardThemeTest(unittest.TestCase):
         self.assertIn("countsBar.hidden = filterCounts.all === 0", inbox)
         self.assertIn("button.hidden = count === 0", inbox)
         self.assertIn("当前筛选条件下暂无通知。", inbox)
-        self.assertIn("暂无判定结果。", inbox)
+        self.assertIn("还没有通知。先去「设置」里接好消息源和通知渠道。", inbox)
+        self.assertNotIn("暂无判定结果。", inbox)
         self.assertNotIn("allCount", inbox)
         self.assertNotIn("先回溯聊天记录", inbox)
 
@@ -1409,7 +1413,7 @@ class DashboardThemeTest(unittest.TestCase):
     def test_header_brand_mark_is_the_app_icon_not_a_letter(self) -> None:
         mark = re.search(r'<svg class="brand-mark".*?</svg>', PAGE_HTML, re.S)
         self.assertIsNotNone(mark, "页头的小 logo 必须是品牌 mark，而不是字母方块")
-        check = "M112.64 307.2 L184.32 378.88 L276.48 235.52"
+        check = "M182 238 L236 292 L324 198"
         self.assertIn(check, mark.group(0))
         # 与托盘/任务栏用的图标同源（assets/icon.svg），避免页头又变成另一套画法
         icon = (PROJECT_ROOT / "assets" / "icon.svg").read_text(encoding="utf-8")
@@ -1590,10 +1594,12 @@ class DashboardThemeTest(unittest.TestCase):
         # QQ 卡最后是选群入口（弹窗独立在页面顶层）：#connect 完整收口，选群列表不再作为兄弟卡片摊在设置页里。
         self.assertRegex(PAGE_SOURCE, r'<div id="steps" role="status" aria-live="polite"></div>\s*<div id="group-entry" class="group-entry">[\s\S]*?</section>')
         self.assertIn('<div id="group-picker-dialog" class="group-picker-dialog" role="dialog" aria-modal="true" aria-labelledby="groups-title" hidden>', PAGE_SOURCE)
-        # 登录说明块在动作按钮之后；页面不再有二维码/登录方式单选框。
-        self.assertLess(PAGE_HTML.index('class="connect-actions"'), PAGE_HTML.index('id="qq-login-guide"'))
+        # 登录引导区包住动作按钮与下一步说明；页面不再有二维码/登录方式单选框。
+        self.assertLess(PAGE_HTML.index('id="qq-login-guide"'), PAGE_HTML.index('class="connect-actions"'))
+        self.assertLess(PAGE_HTML.index('class="connect-actions"'), PAGE_HTML.index('id="qq-next-step"'))
         self.assertNotIn('class="login-choice"', PAGE_HTML)
-        self.assertIn('id="qq-login-guide"', PAGE_HTML)
+        self.assertNotIn('id="qrbox"', PAGE_HTML)
+        self.assertNotIn('class="login-warn"', PAGE_HTML)
 
     def test_announce_bell_and_panel_are_wired(self) -> None:
         self.assertEqual(PAGE_SOURCE.count('id="announce-bell"'), 1)
@@ -1850,7 +1856,7 @@ class DashboardThemeTest(unittest.TestCase):
         self.assertIn('id="star-prompt"', PAGE_SOURCE)
         self.assertIn('id="star-prompt-never"', PAGE_SOURCE)
         self.assertEqual(PAGE_SOURCE.count('id="rail-about"'), 1)
-        self.assertIn('https://github.com/uaftkmao/notice-hub', PAGE_SOURCE)
+        self.assertIn('https://github.com/uaftkmao/noti', PAGE_SOURCE)
         self.assertIn('setupStarPrompt();', PAGE_SOURCE)
         self.assertIn('star-note', PAGE_SOURCE)
 
@@ -1858,7 +1864,7 @@ class DashboardThemeTest(unittest.TestCase):
         self.assertIn('id="pinned-panel"', PAGE_SOURCE)
         self.assertIn('id="pinned-list"', PAGE_SOURCE)
         self.assertIn('id="pinned-empty"', PAGE_SOURCE)
-        self.assertIn("还没有置顶日程。在待办卡片里点「置顶」，就会固定到这里。", PAGE_SOURCE)
+        self.assertIn("还没有置顶日程。点待办卡片上的「置顶」就能添加。", PAGE_SOURCE)
         # 置顶面板不许再挂浮球入口（beta.12 撤下时的契约）。2026-11-06 起浮球开关
         # 按负责人指令回到设置页托管卡（settings.js），所以 page.html 半边照旧锁全量；
         # PAGE_SCRIPT 半边只锁 renderPinned 函数体——设置页开关文案在 settings.js，不算。
@@ -2095,10 +2101,11 @@ class DashboardThemeTest(unittest.TestCase):
         self.assertIn("#calendar.calendar-turn{animation:calendar-turn 240ms var(--ease-out) both}", css)
         self.assertIn("root.style.setProperty('--turn-x',direction>0?'18px':'-18px')", PAGE_SOURCE)
         self.assertNotIn("animateSurface(root,direction*12)", PAGE_SOURCE)
-        # 事件的解释从悬停 title 挪进了说明行与 aria-label：格子里只画圆点，靠文案与读屏讲清「点格子看全部」。
+        # 月历不在界面上写设计说明；圆点规则只由格子本身和 aria-label / 点击行为承担。
         self.assertIn("cell.setAttribute('aria-label',(m+1)+'月'+d+'日 '+items.length+' 件待办，回车查看全部')", PAGE_SOURCE)
-        self.assertIn("格子里只留圆点：有事项才画，每格最多 3 个", PAGE_SOURCE)
-        self.assertIn("点一下日期格（或键盘回车）看当天全部事项", PAGE_SOURCE)
+        self.assertNotIn("calendar-note", PAGE_SOURCE)
+        self.assertNotIn("格子里只留圆点", PAGE_SOURCE)
+        self.assertNotIn("点一下日期格", PAGE_SOURCE)
 
     def test_brand_click_and_connect_buttons_explain_themselves(self) -> None:
         # Logo 按钮回到页顶；Enter/Space 原生触发 click，不再连带重开引导。
@@ -2112,10 +2119,12 @@ class DashboardThemeTest(unittest.TestCase):
         self.assertIn("mark.classList.add('is-spinning')", PAGE_SOURCE)
         self.assertIn("localStorage.removeItem('qq_digest_journey_hidden')", PAGE_SOURCE)
         self.assertIn('class="connect-hint"', PAGE_SOURCE)
-        self.assertIn('title="第一次用点这个：安装引擎并启动"', PAGE_SOURCE)
-        self.assertIn('title="启动 QQ 接入引擎；不会退出你正在用的 QQ"', PAGE_SOURCE)
-        self.assertIn('title="打开你电脑上的 QQ；登录后小诺会自动接入"', PAGE_SOURCE)
-        self.assertIn('title="引擎卡住时点这个：停掉本安装的引擎再启动一次"', PAGE_SOURCE)
+        self.assertRegex(PAGE_SOURCE, r'<button id="auto-setup"[^>]*>安装引擎</button>')
+        self.assertRegex(PAGE_SOURCE, r'<button id="go"[^>]*>启动引擎</button>')
+        self.assertRegex(PAGE_SOURCE, r'<button id="open-qq"[^>]*>打开 QQ</button>')
+        self.assertRegex(PAGE_SOURCE, r'<button id="restart-engine"[^>]*>重启引擎</button>')
+        for gone in ("第一次用点这个", "不会退出你正在用的 QQ", "打开你电脑上的 QQ", "引擎卡住时点这个"):
+            self.assertNotIn(gone, PAGE_SOURCE, gone)
         self.assertIn(".connect-hint,.star-note{margin:var(--space-2) 0 0;color:var(--faint);font-size:var(--fs-2)}", self._current_stylesheet())
 
     def test_right_rail_panels_report_week_actions_and_health(self) -> None:
@@ -2338,7 +2347,7 @@ class TaskStoreTest(unittest.TestCase):
 
 class TaskApiTest(unittest.TestCase):
     def setUp(self) -> None:
-        # 这一类的用例会 POST /api/settings，热写会把 NOTICEHUB_* / QQ_DIGEST_* 灌进
+        # 这一类的用例会 POST /api/settings，热写会把 NOTI_* / 旧前缀灌进
         # 真实 os.environ 且永不退出；后面的微信取钥用例读到就会当成用户手填的密钥。
         from tests import snapshot_env_prefixes
 
@@ -2395,7 +2404,7 @@ class TaskApiTest(unittest.TestCase):
                         "uin": "", "qq_exe": "", "qq_running": False, "engine_up": False,
                         "version": "", "engine_dir": "", "webui_port": 5099}
 
-        patcher = mock.patch("noticehub.hosting._snowluma", return_value=_StubEngine())
+        patcher = mock.patch("noti.hosting._snowluma", return_value=_StubEngine())
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -2422,7 +2431,7 @@ class TaskApiTest(unittest.TestCase):
 
     def test_floatball_page_theme_defaults_to_light_like_main_page(self) -> None:
         """浮球跟主页面同口径：不看系统深浅色，只有显式 data-theme=dark 才深色。"""
-        from noticehub.floatball_page import FLOATBALL_PAGE_HTML
+        from noti.floatball_page import FLOATBALL_PAGE_HTML
 
         page = FLOATBALL_PAGE_HTML
         self.assertNotIn("prefers-color-scheme:dark", page)
@@ -2440,7 +2449,7 @@ class TaskApiTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(headers.get("Content-Type"), "application/zip")
         self.assertEqual(headers.get("Cache-Control"), "no-store")
-        self.assertRegex(headers.get("Content-Disposition", ""), r'attachment; filename="notice-hub-backup-\d{4}-\d{2}-\d{2}\.zip"')
+        self.assertRegex(headers.get("Content-Disposition", ""), r'attachment; filename="noti-backup-\d{4}-\d{2}-\d{2}\.zip"')
         with zipfile.ZipFile(io.BytesIO(body)) as archive:
             self.assertEqual(archive.namelist(), ["data/digest.sqlite3"])
             database_bytes = archive.read("data/digest.sqlite3")
@@ -2473,7 +2482,7 @@ class TaskApiTest(unittest.TestCase):
         self.assertEqual(caught.exception.code, 401)
         self.assertIn("text/html", caught.exception.headers.get("Content-Type", ""))
         body = caught.exception.read().decode("utf-8")
-        self.assertIn("QQ-Notice-Hub.exe", body)
+        self.assertIn("Noti.exe", body)
 
         # API 请求（fetch 的默认 Accept 是 */*）仍旧回 JSON，别把接口变成网页。
         api_request = urllib.request.Request(
@@ -2522,7 +2531,7 @@ class TaskApiTest(unittest.TestCase):
             groups=["999000111"],
             deadline=iso(dt.datetime(2026, 10, 4, 18, 0)),
         )
-        with mock.patch("noticehub.webapp.now_local", return_value=NOW):
+        with mock.patch("noti.webapp.now_local", return_value=NOW):
             data = self._get("/api/tasks", token="secret")
         by_id = {task["id"]: task for task in data["later"] + data["today"] + data["week"]}
         # 群号 → 消息记录里那个真正的名字（最新记录只有群号，也不能覆盖真名）
@@ -2535,7 +2544,7 @@ class TaskApiTest(unittest.TestCase):
         # NapCat 群列表里问到的名字要记住：下次 NapCat 掉线，界面也得显示群名
         self.assertEqual(self.store.remember_group_names({"999000111": "外语学院通知群", "999000222": ""}), 1)
         self.assertEqual(self.store.remember_group_names({"999000111": "外语学院通知群"}), 1)
-        with mock.patch("noticehub.webapp.now_local", return_value=NOW):
+        with mock.patch("noti.webapp.now_local", return_value=NOW):
             refreshed = self._get("/api/tasks", token="secret")
         after = {task["id"]: task for task in refreshed["later"] + refreshed["today"] + refreshed["week"]}
         self.assertEqual(after[unknown_id]["groups"], ["外语学院通知群"])
@@ -2811,7 +2820,7 @@ class TaskApiTest(unittest.TestCase):
 
     def test_request_line_logging_redacts_the_token(self) -> None:
         """WEB-2: the access token must never reach the log file."""
-        from noticehub.webapp import _redact_secrets
+        from noti.webapp import _redact_secrets
 
         self.assertEqual(
             _redact_secrets('"GET /api/tasks?token=supersecretvalue HTTP/1.1"'),
@@ -2850,8 +2859,8 @@ class TaskApiTest(unittest.TestCase):
                 self.assertEqual(webapp._pair_host_kind(address), expected)
 
     def test_pair_info_lists_all_candidates_and_recommends_lan_first(self) -> None:
-        with mock.patch("noticehub.webapp._tailscale_public_app_url", return_value=""), mock.patch(
-            "noticehub.webapp._lan_hosts",
+        with mock.patch("noti.webapp._tailscale_public_app_url", return_value=""), mock.patch(
+            "noti.webapp._lan_hosts",
             return_value=["172.20.10.3", "100.109.123.59", "192.168.56.1", "192.168.1.5"],
         ):
             info = self._get("/api/pair/info", token="secret")
@@ -2875,8 +2884,8 @@ class TaskApiTest(unittest.TestCase):
 
     def test_pair_info_keeps_lan_first_and_offers_two_public_channels(self) -> None:
         public = "https://box.ts.net"
-        with mock.patch("noticehub.webapp._tailscale_public_app_url", return_value=public), mock.patch(
-            "noticehub.webapp._lan_hosts", return_value=["100.109.123.59", "192.168.1.5"]
+        with mock.patch("noti.webapp._tailscale_public_app_url", return_value=public), mock.patch(
+            "noti.webapp._lan_hosts", return_value=["100.109.123.59", "192.168.1.5"]
         ):
             info = self._get("/api/pair/info", token="secret")
         port = self.settings.web_port
@@ -2898,8 +2907,8 @@ class TaskApiTest(unittest.TestCase):
         self.assertNotIn("Funnel", steps)
 
     def test_pair_info_recommends_first_non_lan_candidate_when_no_lan_exists(self) -> None:
-        with mock.patch("noticehub.webapp._tailscale_public_app_url", return_value=""), mock.patch(
-            "noticehub.webapp._lan_hosts", return_value=["8.8.8.8"]
+        with mock.patch("noti.webapp._tailscale_public_app_url", return_value=""), mock.patch(
+            "noti.webapp._lan_hosts", return_value=["8.8.8.8"]
         ):
             info = self._get("/api/pair/info", token="secret")
         self.assertTrue(info["candidates"])
@@ -2908,7 +2917,7 @@ class TaskApiTest(unittest.TestCase):
         self.assertEqual(info["base"], info["candidates"][0]["url"])
 
     def test_pair_host_kind_accepts_non_ip_text(self) -> None:
-        with mock.patch("noticehub.webapp._tailscale_public_app_url", return_value=""):
+        with mock.patch("noti.webapp._tailscale_public_app_url", return_value=""):
             self.assertEqual(webapp._pair_host_kind("不是IP的字符串"), "other")
 
     def test_pair_page_uses_recommended_candidate_with_base_fallback(self) -> None:
@@ -2931,8 +2940,8 @@ class TaskApiTest(unittest.TestCase):
         self.addCleanup(pairing.reset)
         status, _, _ = self._raw_request("/api/pair/approve", method="POST", payload={"code": "123"})
         self.assertEqual(status, 400)
-        with mock.patch("noticehub.webapp._tailscale_public_app_url", return_value=""), mock.patch(
-            "noticehub.webapp._tailscale_executable", return_value=""
+        with mock.patch("noti.webapp._tailscale_public_app_url", return_value=""), mock.patch(
+            "noti.webapp._tailscale_executable", return_value=""
         ):
             info = self._get("/api/pair/info", token="secret")
         self.assertTrue(info["base"].startswith("http"))
@@ -2948,12 +2957,12 @@ class TaskApiTest(unittest.TestCase):
         try:
             server.token = ""
             with (
-                mock.patch("noticehub.webapp._tailscale_public_app_url", return_value=""),
-                mock.patch("noticehub.webapp._tailscale_executable", return_value=""),
-                mock.patch("noticehub.webapp._lan_hosts", return_value=["100.78.42.0"]),
+                mock.patch("noti.webapp._tailscale_public_app_url", return_value=""),
+                mock.patch("noti.webapp._tailscale_executable", return_value=""),
+                mock.patch("noti.webapp._lan_hosts", return_value=["100.78.42.0"]),
             ):
                 info = self._get("/api/pair/info", token="")
-                self.assertIn("QQ_DIGEST_WEB_TOKEN", info["qr_error"])
+                self.assertIn("NOTI_WEB_TOKEN", info["qr_error"])
                 self.assertIn("只监听本机回环地址", info["qr_error"])
                 self.assertNotIn("token", info)
                 status, headers, body = self._raw_request(
@@ -2962,13 +2971,13 @@ class TaskApiTest(unittest.TestCase):
                 )
             self.assertEqual(status, 400)
             self.assertEqual(headers.get_content_type(), "application/json")
-            self.assertIn("QQ_DIGEST_WEB_TOKEN", json.loads(body)["error"])
+            self.assertIn("NOTI_WEB_TOKEN", json.loads(body)["error"])
 
             server.token = old_token
             with (
-                mock.patch("noticehub.webapp._tailscale_public_app_url", return_value=""),
-                mock.patch("noticehub.webapp._tailscale_executable", return_value=""),
-                mock.patch("noticehub.webapp._lan_hosts", return_value=["100.78.42.0"]),
+                mock.patch("noti.webapp._tailscale_public_app_url", return_value=""),
+                mock.patch("noti.webapp._tailscale_executable", return_value=""),
+                mock.patch("noti.webapp._lan_hosts", return_value=["100.78.42.0"]),
             ):
                 info = self._get("/api/pair/info", token="secret")
                 status, headers, body = self._raw_request(
@@ -3018,8 +3027,8 @@ class TaskApiTest(unittest.TestCase):
         # 这条锁的是 Tailscale 通道：Cloudflare 成了默认，必须显式声明在测哪条路。
         self.settings.tunnel_provider = "tailscale"
         with (
-            mock.patch("noticehub.webapp._tailscale_public_app_url", return_value="https://demo.ts.net:8443"),
-            mock.patch("noticehub.webapp._tailscale_executable", return_value="tailscale"),
+            mock.patch("noti.webapp._tailscale_public_app_url", return_value="https://demo.ts.net:8443"),
+            mock.patch("noti.webapp._tailscale_executable", return_value="tailscale"),
         ):
             status = self._get("/api/tunnel/status", token="secret")
         self.assertTrue(status["ok"])
@@ -3032,8 +3041,8 @@ class TaskApiTest(unittest.TestCase):
         port = self.server.server.settings.web_port
         setup = webapp._funnel_setup(port)
         with (
-            mock.patch("noticehub.webapp._tailscale_public_app_url", return_value=""),
-            mock.patch("noticehub.webapp._tailscale_executable", return_value=""),
+            mock.patch("noti.webapp._tailscale_public_app_url", return_value=""),
+            mock.patch("noti.webapp._tailscale_executable", return_value=""),
             mock.patch.object(setup, "snapshot", return_value={"state": "waiting_login", "message": "请在浏览器里登录", "url": "", "auth_url": "https://login.tailscale.com/a/x", "retryable": True}),
         ):
             status = self._get("/api/tunnel/status", token="secret")
@@ -3063,7 +3072,7 @@ class TaskApiTest(unittest.TestCase):
         # stop 现在按当前通道分流：这条锁 Tailscale 那条路的 off 行为。
         self.settings.tunnel_provider = "tailscale"
         self.settings.log_dir = self.settings.data_dir / "logs"  # 审计别写进仓库 logs/
-        with mock.patch.dict(os.environ, {"NH_TEST_MODE": "", "QQ_DIGEST_HOST_ACTIONS": ""}):
+        with mock.patch.dict(os.environ, {"NH_TEST_MODE": "", "NOTI_HOST_ACTIONS": ""}):
             with mock.patch.object(
                 webapp.tunnel, "disable_funnel", return_value={"ok": True, "message": "公网入口已关闭"}
             ) as disable:
@@ -3126,7 +3135,7 @@ class TaskApiTest(unittest.TestCase):
     def test_tunnel_start_needs_confirm_but_the_old_pair_path_still_works(self) -> None:
         # 两个路径共用同一个 handler：新路径必须显式 confirm，旧路径保留旧行为，
         # 否则老页面点「开通」会突然被 400 挡住。
-        with mock.patch.dict(os.environ, {"NH_TEST_MODE": "", "QQ_DIGEST_HOST_ACTIONS": ""}):
+        with mock.patch.dict(os.environ, {"NH_TEST_MODE": "", "NOTI_HOST_ACTIONS": ""}):
             with mock.patch.object(
                 webapp.cloudflare.QuickTunnel,
                 "start",
@@ -3143,7 +3152,7 @@ class TaskApiTest(unittest.TestCase):
                 quick_start.assert_called_once_with()
 
     def test_tunnel_start_routes_to_the_requested_provider_only(self) -> None:
-        with mock.patch.dict(os.environ, {"NH_TEST_MODE": "", "QQ_DIGEST_HOST_ACTIONS": ""}):
+        with mock.patch.dict(os.environ, {"NH_TEST_MODE": "", "NOTI_HOST_ACTIONS": ""}):
             # 默认通道是 cloudflare：只能碰 QuickTunnel，绝不能顺带去动 Tailscale 的 Funnel。
             with (
                 mock.patch.object(
@@ -3191,7 +3200,7 @@ class TaskApiTest(unittest.TestCase):
     def test_tunnel_stop_stops_only_the_active_provider(self) -> None:
         self.settings.log_dir = self.settings.data_dir / "logs"  # 审计别写进仓库 logs/
         quick = webapp._quick_tunnel(self.settings)
-        with mock.patch.dict(os.environ, {"NH_TEST_MODE": "", "QQ_DIGEST_HOST_ACTIONS": ""}):
+        with mock.patch.dict(os.environ, {"NH_TEST_MODE": "", "NOTI_HOST_ACTIONS": ""}):
             with (
                 mock.patch.object(quick, "stop") as quick_stop,
                 mock.patch.object(webapp.tunnel, "disable_funnel") as disable,
@@ -3275,7 +3284,7 @@ class TaskApiTest(unittest.TestCase):
 
     def test_tunnel_provider_is_saved_and_takes_effect_without_restart(self) -> None:
         env_path = Path(self.tmp.name) / "tunnel-provider.env"
-        env_path.write_text("QQ_DIGEST_TOKEN=abc\n", encoding="utf-8")
+        env_path.write_text("NOTI_TOKEN=abc\n", encoding="utf-8")
         self.settings.env_file = str(env_path)
         try:
             status, body = self._lab_request(
@@ -3284,8 +3293,8 @@ class TaskApiTest(unittest.TestCase):
             self.assertEqual(status, 200, body)
             self.assertEqual(body["tunnel_provider"], "tailscale")
             self.assertEqual(self.settings.tunnel_provider, "tailscale", "存完当场生效，不必重启")
-            self.assertEqual(os.environ.get("NOTICEHUB_TUNNEL_PROVIDER"), "tailscale")
-            self.assertIn("NOTICEHUB_TUNNEL_PROVIDER=tailscale", env_path.read_text(encoding="utf-8"))
+            self.assertEqual(os.environ.get("NOTI_TUNNEL_PROVIDER"), "tailscale")
+            self.assertIn("NOTI_TUNNEL_PROVIDER=tailscale", env_path.read_text(encoding="utf-8"))
 
             with mock.patch.object(webapp, "_tailscale_public_app_url", return_value=""), mock.patch.object(
                 webapp.tunnel, "tailscale_executable", return_value=""
@@ -3307,12 +3316,12 @@ class TaskApiTest(unittest.TestCase):
             self.assertEqual(env_path.read_text(encoding="utf-8"), before, "被拒的请求不许动 .env")
             self.assertEqual(self.settings.tunnel_provider, "tailscale", "被拒后内存里的值也不能被改掉")
         finally:
-            os.environ.pop("NOTICEHUB_TUNNEL_PROVIDER", None)
+            os.environ.pop("NOTI_TUNNEL_PROVIDER", None)
 
     def test_switching_tunnel_provider_closes_the_old_channel(self) -> None:
         # 切通道必须把旧通道真关掉：页面上只显示当前通道，旧通道继续开着就是用户关不掉的公网入口。
         env_path = Path(self.tmp.name) / "tunnel-switch.env"
-        env_path.write_text("QQ_DIGEST_TOKEN=abc\n", encoding="utf-8")
+        env_path.write_text("NOTI_TOKEN=abc\n", encoding="utf-8")
         self.settings.env_file = str(env_path)
         self.settings.tunnel_provider = "cloudflare"
         quick = webapp._quick_tunnel(self.settings)
@@ -3334,7 +3343,7 @@ class TaskApiTest(unittest.TestCase):
                 self.assertEqual(status, 200, body)
                 funnel_off.assert_called_once()
         finally:
-            os.environ.pop("NOTICEHUB_TUNNEL_PROVIDER", None)
+            os.environ.pop("NOTI_TUNNEL_PROVIDER", None)
 
     def test_public_calendar_url_follows_the_quick_tunnel(self) -> None:
         port = int(self.settings.web_port)
@@ -3462,7 +3471,7 @@ class TaskApiTest(unittest.TestCase):
 
     def test_onboarding_run_connect_qq_is_blocked_for_manual_scan(self) -> None:
         self.settings.log_dir = self.settings.data_dir / "logs"  # 审计别写进仓库 logs/
-        with mock.patch.dict(os.environ, {"NH_TEST_MODE": "", "QQ_DIGEST_HOST_ACTIONS": ""}):
+        with mock.patch.dict(os.environ, {"NH_TEST_MODE": "", "NOTI_HOST_ACTIONS": ""}):
             status, body = self._lab_request(
                 "POST", "/api/onboarding/run", payload={"action": "connect_qq", "confirm": True}
             )
@@ -3483,7 +3492,7 @@ class TaskApiTest(unittest.TestCase):
 
         # 审计日志写进临时目录，别污染仓库 logs/。
         self.settings.log_dir = self.settings.data_dir / "logs"
-        with mock.patch.dict(os.environ, {"NH_TEST_MODE": "", "QQ_DIGEST_HOST_ACTIONS": ""}):
+        with mock.patch.dict(os.environ, {"NH_TEST_MODE": "", "NOTI_HOST_ACTIONS": ""}):
             status, body = self._lab_request("POST", "/api/firewall/allow", payload={"confirm": True})
         self.assertEqual(status, 200)
         self.assertEqual(body["state"], "pending")
@@ -3542,8 +3551,8 @@ class TaskApiTest(unittest.TestCase):
             ),
         }
         with (
-            mock.patch("noticehub.webapp._firewall_allows", return_value=diagnosis),
-            mock.patch("noticehub.webapp._lan_hosts", return_value=["192.168.8.20"]),
+            mock.patch("noti.webapp._firewall_allows", return_value=diagnosis),
+            mock.patch("noti.webapp._lan_hosts", return_value=["192.168.8.20"]),
         ):
             info = self._get("/api/pair/info", token="secret")
         self.assertEqual(info["firewall"], diagnosis)
@@ -3609,7 +3618,7 @@ class TaskApiTest(unittest.TestCase):
 
     def test_setup_status_gives_every_platform_a_human_headline_and_one_action(self) -> None:
         """体检要能「一个按钮修好」：每个平台都有一句人话 + 一个可执行动作。"""
-        from noticehub import routes
+        from noti import routes
 
         platforms = self._get("/api/setup/status", "secret")["platforms"]
         self.assertEqual(
@@ -3785,7 +3794,7 @@ class TaskApiTest(unittest.TestCase):
                 return json.loads(response.read().decode("utf-8"))
 
         with mock.patch(
-            "noticehub.webapp.browser_cookie.read_chaoxing_cookie",
+            "noti.webapp.browser_cookie.read_chaoxing_cookie",
             return_value=result,
         ) as read_cookie:
             first = request_once()
@@ -3907,7 +3916,7 @@ class TaskApiTest(unittest.TestCase):
             calls.append((db_path, query, filters))
             return {"hits": [query]}
 
-        self._inject_lab_module("noticehub.search", search)
+        self._inject_lab_module("noti.search", search)
         status, body = self._lab_request("GET", "/api/lab/search?q=评优&group_id=g1&limit=10")
         self.assertEqual(status, 200)
         self.assertTrue(body["ok"])
@@ -3930,7 +3939,7 @@ class TaskApiTest(unittest.TestCase):
             seen.append(text)
             return {"candidates": []}
 
-        self._inject_lab_module("noticehub.event_extract", extract_events)
+        self._inject_lab_module("noti.event_extract", extract_events)
         status, body = self._lab_request("POST", "/api/lab/events", payload={"text": "明天下午三点半在A楼302开会"})
         self.assertEqual(status, 200)
         self.assertEqual(seen, ["明天下午三点半在A楼302开会"])
@@ -3942,7 +3951,7 @@ class TaskApiTest(unittest.TestCase):
         self.assertEqual(seen, ["明天下午三点半在A楼302开会"])
         self.assertEqual(self._lab_request("POST", "/api/lab/events", payload={"text": "长" * 2001})[0], 400)
         # 模块没落地 → 503（模块确实在时，用 patch 把「缺失」造出来）
-        from noticehub import lab as lab_module
+        from noti import lab as lab_module
 
         with mock.patch.object(lab_module, "_module_ready", return_value=False):
             status, body = self._lab_request("GET", "/api/lab/search?q=x")
@@ -3982,7 +3991,7 @@ class TaskApiTest(unittest.TestCase):
     def test_channel_badge_omits_unknown_version(self) -> None:
         self.settings.update_channel = "beta"
         request = urllib.request.Request(self.base + "/", headers={"X-Token": "secret"})
-        with mock.patch("noticehub.webapp._current_version", return_value="未知"):
+        with mock.patch("noti.webapp._current_version", return_value="未知"):
             with self._open(request) as response:
                 body = response.read().decode("utf-8")
         self.assertIn("BETA 测试版</span>", body)
@@ -4000,22 +4009,22 @@ class TaskApiTest(unittest.TestCase):
     def test_chaoxing_settings_are_written_to_env_file(self) -> None:
         """学习通的开关和群名单必须落进 .env：只改内存的话，重启后悄悄回到旧值。"""
         env_path = Path(self.tmp.name) / ".env"
-        env_path.write_text("NOTICEHUB_CHAOXING_ENABLED=0\n", encoding="utf-8")
+        env_path.write_text("NOTI_CHAOXING_ENABLED=0\n", encoding="utf-8")
         self.settings.env_file = str(env_path)
         result = self._post("/api/settings", {"chaoxing_enabled": True, "chaoxing_group_whitelist": ["g1", "g2"]})
         self.assertTrue(result["ok"])
         self.assertTrue(self.settings.chaoxing_enabled)
         self.assertEqual(self.settings.chaoxing_group_whitelist, ("g1", "g2"))
         text = env_path.read_text(encoding="utf-8")
-        self.assertIn("NOTICEHUB_CHAOXING_ENABLED=1", text)
-        self.assertIn("NOTICEHUB_CHAOXING_GROUP_WHITELIST=g1,g2", text)
+        self.assertIn("NOTI_CHAOXING_ENABLED=1", text)
+        self.assertIn("NOTI_CHAOXING_GROUP_WHITELIST=g1,g2", text)
 
     def test_chaoxing_auto_cookie_success_enables_and_saves_cookie(self) -> None:
         read_result = {"ok": True, "cookie": "sid=test", "source": "edge", "attempts": []}
         with mock.patch(
-            "noticehub.webapp.browser_cookie.read_chaoxing_cookie",
+            "noti.webapp.browser_cookie.read_chaoxing_cookie",
             return_value=read_result,
-        ), mock.patch("noticehub.webapp.ChaoxingClient.my_courses", return_value=[]):
+        ), mock.patch("noti.webapp.ChaoxingClient.my_courses", return_value=[]):
             result = self._post("/api/chaoxing/auto_cookie", {})
         self.assertTrue(result["ok"])
         self.assertTrue(self.settings.chaoxing_enabled)
@@ -4044,7 +4053,7 @@ class TaskApiTest(unittest.TestCase):
         ]
         read_result = {**attempts[0], "attempts": attempts}
         with mock.patch(
-            "noticehub.webapp.browser_cookie.read_chaoxing_cookie",
+            "noti.webapp.browser_cookie.read_chaoxing_cookie",
             return_value=read_result,
         ) as read_cookie:
             result = self._post("/api/chaoxing/auto_cookie", {})
@@ -4178,7 +4187,7 @@ class TaskApiTest(unittest.TestCase):
                 "scan_started_at": "2026-10-11 14:00:00",
                 "scan_started_monotonic": time.monotonic() - 1,
             })
-            patcher = mock.patch("noticehub.webapp.wechat_locate_storage", return_value=None) if source == "wechat" else mock.patch("noticehub.webapp.DingTalkLocalReader")
+            patcher = mock.patch("noti.webapp.wechat_locate_storage", return_value=None) if source == "wechat" else mock.patch("noti.webapp.DingTalkLocalReader")
             with patcher:
                 result = self._get(f"/api/{source}/status", "secret")
             self.assertEqual(result["scan_state"], "running")
@@ -4218,8 +4227,8 @@ class TaskApiTest(unittest.TestCase):
         self.settings.wechat_group_whitelist = ("w1",)
         self.settings.wechat_group_aliases = {"w1": "学院通知"}
         self.store.insert_message(msg_id="w-sample", source="wechat", group_id="w1", group_name="课程通知群", content="本周课程安排", received_at=NOW)
-        with mock.patch("noticehub.webapp.wechat_locate_storage", return_value=Path(self.tmp.name)), mock.patch(
-            "noticehub.webapp.wechat_group_names", return_value={"w1": "课程通知群", "w2": "社团活动群"}
+        with mock.patch("noti.webapp.wechat_locate_storage", return_value=Path(self.tmp.name)), mock.patch(
+            "noti.webapp.wechat_group_names", return_value={"w1": "课程通知群", "w2": "社团活动群"}
         ):
             result = self._get("/api/wechat/groups", "secret")
         self.assertTrue(result["ok"])
@@ -4236,7 +4245,7 @@ class TaskApiTest(unittest.TestCase):
         self.settings.llm_enabled = False
         self.settings.dingtalk_group_whitelist = ("d1",)
         self.store.insert_message(msg_id="d-sample", source="dingtalk", group_id="d1", group_name="教务课程群", content="考试安排", received_at=NOW)
-        with mock.patch("noticehub.webapp.DingTalkLocalReader") as reader_type:
+        with mock.patch("noti.webapp.DingTalkLocalReader") as reader_type:
             reader_type.return_value.list_groups.return_value = [
                 {"cid": "d1", "title": "教务课程群", "members": 28},
                 {"cid": "d2", "title": "二手交易群", "members": 15},
@@ -4263,9 +4272,9 @@ class TaskApiTest(unittest.TestCase):
             captured["original_timeout"] = self.settings.llm_timeout
             return webapp.group_suggest.heuristic_for_source(source, groups)
 
-        with mock.patch("noticehub.webapp.DingTalkLocalReader") as reader_type, mock.patch(
-            "noticehub.webapp._message_samples", return_value={}
-        ), mock.patch("noticehub.webapp.group_suggest.suggest_for_source", side_effect=classify):
+        with mock.patch("noti.webapp.DingTalkLocalReader") as reader_type, mock.patch(
+            "noti.webapp._message_samples", return_value={}
+        ), mock.patch("noti.webapp.group_suggest.suggest_for_source", side_effect=classify):
             reader_type.return_value.list_groups.return_value = [
                 {"cid": "d1", "title": "课程通知群", "members": 8},
             ]
@@ -4277,7 +4286,7 @@ class TaskApiTest(unittest.TestCase):
     def test_dingtalk_group_read_error_returns_structured_cause(self) -> None:
         failure = RuntimeError("钉钉本地数据库解密或读取失败")
         failure.__cause__ = ValueError("未能从本机钉钉配置中验证数据库密钥")
-        with mock.patch("noticehub.webapp.DingTalkLocalReader") as reader_type:
+        with mock.patch("noti.webapp.DingTalkLocalReader") as reader_type:
             reader_type.return_value.list_groups.side_effect = failure
             result = self._get("/api/dingtalk/groups", "secret")
         self.assertFalse(result["ok"])
@@ -4295,9 +4304,9 @@ class TaskApiTest(unittest.TestCase):
             captured["samples"] = samples
             return [{"group_id": groups[0]["group_id"], "category": "course", "reason": "课程样本", "suggested": True}]
         webapp.group_suggest._clear_caches()
-        with mock.patch("noticehub.webapp.wechat_locate_storage", return_value=Path(self.tmp.name)), mock.patch(
-            "noticehub.webapp.wechat_group_names", return_value={"w1": "课程群"}
-        ), mock.patch("noticehub.group_suggest._llm", side_effect=classify):
+        with mock.patch("noti.webapp.wechat_locate_storage", return_value=Path(self.tmp.name)), mock.patch(
+            "noti.webapp.wechat_group_names", return_value={"w1": "课程群"}
+        ), mock.patch("noti.group_suggest._llm", side_effect=classify):
             result = self._get("/api/wechat/groups", "secret")
         self.assertTrue(result["ok"])
         self.assertEqual(captured["samples"], {"w1": ["最近课程安排", "旧消息"]})
@@ -4305,9 +4314,9 @@ class TaskApiTest(unittest.TestCase):
 
     def test_recommendation_failure_keeps_group_list_and_returns_human_fallback(self) -> None:
         self.settings.llm_enabled = False
-        with mock.patch("noticehub.webapp.wechat_locate_storage", return_value=Path(self.tmp.name)), mock.patch(
-            "noticehub.webapp.wechat_group_names", return_value={"w1": "课程通知群"}
-        ), mock.patch("noticehub.webapp.group_suggest.suggest_for_source", side_effect=RuntimeError("synthetic")):
+        with mock.patch("noti.webapp.wechat_locate_storage", return_value=Path(self.tmp.name)), mock.patch(
+            "noti.webapp.wechat_group_names", return_value={"w1": "课程通知群"}
+        ), mock.patch("noti.webapp.group_suggest.suggest_for_source", side_effect=RuntimeError("synthetic")):
             result = self._get("/api/wechat/groups", "secret")
         self.assertTrue(result["ok"])
         self.assertIn("关键词", result["suggest_error"])
@@ -4415,7 +4424,7 @@ class TaskApiTest(unittest.TestCase):
         status, _headers, raw = self._raw_request("/api/ping", token="")
         self.assertEqual(status, 200)
         body = json.loads(raw.decode("utf-8"))
-        self.assertEqual(body, {"ok": True, "app": "notice-hub"})
+        self.assertEqual(body, {"ok": True, "app": "noti"})
 
     def test_health_reports_503_when_database_probe_fails(self) -> None:
         """红队 S20：库读不了就不能再无条件 200，也不能把路径/令牌写进响应。"""
@@ -4467,7 +4476,7 @@ class TaskApiTest(unittest.TestCase):
         raise last_error
 
     def test_announcements_require_token_without_refreshing(self) -> None:
-        with mock.patch("noticehub.webapp.announce.active") as active:
+        with mock.patch("noti.webapp.announce.active") as active:
             status, _, _ = self._raw_request("/api/announcements", token="")
         self.assertEqual(status, 401)
         active.assert_not_called()
@@ -4489,7 +4498,7 @@ class TaskApiTest(unittest.TestCase):
             payload = json.loads((cache_dir / "announcements.json").read_text(encoding="utf-8"))
             return {"ok": True, "items": payload["items"], "from_cache": True, "checked_at": dt.datetime.now(dt.timezone.utc).isoformat(), "error": ""}
 
-        with mock.patch("noticehub.webapp.announce.active", side_effect=read_local_cache) as active:
+        with mock.patch("noti.webapp.announce.active", side_effect=read_local_cache) as active:
             first_status, _, first_body = self._raw_request("/api/announcements")
             state = self._wait_for_announcement_state(data_dir)
             self._wait_for_announcement_refresh_done()
@@ -4511,7 +4520,7 @@ class TaskApiTest(unittest.TestCase):
             items = [stable_item] if channel == "stable" else []
             return {"ok": True, "items": items, "from_cache": False, "checked_at": dt.datetime.now(dt.timezone.utc).isoformat(), "error": ""}
 
-        with mock.patch("noticehub.webapp.announce.active", side_effect=active_for_channel) as active:
+        with mock.patch("noti.webapp.announce.active", side_effect=active_for_channel) as active:
             status, _, body = self._raw_request("/api/announcements?refresh=1")
 
         self.assertEqual(status, 200)
@@ -4533,7 +4542,7 @@ class TaskApiTest(unittest.TestCase):
         stale_state.parent.mkdir(parents=True)
         stale_state.write_text(json.dumps({"announce_checked_at": stale_checked_at, "announce_response": stale}), encoding="utf-8")
 
-        with mock.patch("noticehub.webapp.announce.active", return_value=stale) as active:
+        with mock.patch("noti.webapp.announce.active", return_value=stale) as active:
             response = self._get("/api/announcements", "secret")
             self.assertTrue(response["checking"])
             for _ in range(200):
@@ -4557,7 +4566,7 @@ class TaskApiTest(unittest.TestCase):
         fresh_state.parent.mkdir(parents=True)
         fresh_state.write_text(json.dumps({"announce_checked_at": fresh_checked_at, "announce_response": fresh}), encoding="utf-8")
 
-        with mock.patch("noticehub.webapp.announce.active") as active:
+        with mock.patch("noti.webapp.announce.active") as active:
             response = self._get("/api/announcements", "secret")
         active.assert_not_called()
         self.assertEqual(response["items"], fresh["items"])
@@ -4580,8 +4589,8 @@ class TaskApiTest(unittest.TestCase):
         state_path.parent.mkdir(parents=True)
         state_path.write_text(json.dumps({"announce_checked_at": checked_at, "announce_response": old_cache}), encoding="utf-8")
 
-        with mock.patch("noticehub.webapp._current_version", return_value=APP_VERSION), mock.patch(
-            "noticehub.webapp.announce.active",
+        with mock.patch("noti.webapp._current_version", return_value=APP_VERSION), mock.patch(
+            "noti.webapp.announce.active",
             return_value={"ok": True, "items": [{"id": "new", "title": "新公告"}], "from_cache": False, "checked_at": checked_at, "error": ""},
         ) as active:
             response = self._get("/api/announcements", "secret")
@@ -4612,8 +4621,8 @@ class TaskApiTest(unittest.TestCase):
         state_path.parent.mkdir(parents=True)
         state_path.write_text(json.dumps({"announce_checked_at": checked_at, "announce_response": current_cache}), encoding="utf-8")
 
-        with mock.patch("noticehub.webapp._current_version", return_value=APP_VERSION), mock.patch(
-            "noticehub.webapp.announce.active"
+        with mock.patch("noti.webapp._current_version", return_value=APP_VERSION), mock.patch(
+            "noti.webapp.announce.active"
         ) as active:
             response = self._get("/api/announcements", "secret")
 
@@ -4632,7 +4641,7 @@ class TaskApiTest(unittest.TestCase):
         state_path.parent.mkdir(parents=True)
         state_path.write_text(json.dumps({"announce_checked_at": checked_at, "announce_response": cached, "other_state": 7}), encoding="utf-8")
 
-        with mock.patch("noticehub.webapp.announce.active") as active:
+        with mock.patch("noti.webapp.announce.active") as active:
             result = self._get("/api/announcements", "secret")
             again = self._get("/api/announcements", "secret")
         active.assert_not_called()
@@ -4651,7 +4660,7 @@ class TaskApiTest(unittest.TestCase):
         stale_state.parent.mkdir(parents=True)
         stale_state.write_text(json.dumps({"announce_checked_at": stale_checked_at, "announce_response": stale}), encoding="utf-8")
 
-        with mock.patch("noticehub.webapp.announce.active", return_value=stale) as active:
+        with mock.patch("noti.webapp.announce.active", return_value=stale) as active:
             stale_result = self._get("/api/announcements", "secret")
             self.assertTrue(stale_result["checking"])
             for _ in range(200):
@@ -4667,7 +4676,7 @@ class TaskApiTest(unittest.TestCase):
                 data_dir = Path(self.tmp.name) / ("announcement-error-" + suffix)
                 self.settings.data_dir = data_dir
                 active_effect = outcome if isinstance(outcome, BaseException) else lambda: outcome
-                with mock.patch("noticehub.webapp.announce.active", side_effect=active_effect) as active:
+                with mock.patch("noti.webapp.announce.active", side_effect=active_effect) as active:
                     first_status, _, _ = self._raw_request("/api/announcements")
                     state = self._wait_for_announcement_state(data_dir)
                     status, _, body = self._raw_request("/api/announcements")
@@ -4714,7 +4723,7 @@ class TaskApiTest(unittest.TestCase):
                 "ok": True, "checked_at": "2026-10-11 12:00:00", "channel": "beta",
                 "current": {"version": current_version, "tag": "v" + current_version},
                 "latest": {"tag": tag, "version": tag[1:], "name": "小诺 " + tag, "notes": "", "notes_html": "",
-                           "published_at": "2026-10-11T01:02:03Z", "asset_name": "QQ-Notice-Hub.zip", "size": 1048576,
+                           "published_at": "2026-10-11T01:02:03Z", "asset_name": "Noti.zip", "size": 1048576,
                            "sha256": "ab" * 32, "download_url": "https://example.invalid/x.zip", "html_url": "https://example.invalid/rel"},
                 "has_update": True, "error": "",
             },
@@ -4742,11 +4751,11 @@ class TaskApiTest(unittest.TestCase):
             "ok": True, "checked_at": "2026-10-11 12:00:00", "channel": "beta",
             "current": {"version": "1.0.0", "tag": "v1.0.0"},
             "latest": {"tag": "v9.9.9", "version": "9.9.9", "name": "小诺 v9.9.9", "notes": notes,
-                       "published_at": "2026-10-11T01:02:03Z", "asset_name": "QQ-Notice-Hub.zip", "size": 1048576,
+                       "published_at": "2026-10-11T01:02:03Z", "asset_name": "Noti.zip", "size": 1048576,
                        "sha256": "ab" * 32, "download_url": "https://example.invalid/x.zip", "html_url": "https://example.invalid/rel"},
             "has_update": True, "error": "",
         }
-        with mock.patch("noticehub.webapp.updater") as fake:
+        with mock.patch("noti.webapp.updater") as fake:
             fake.check.return_value = info
             fake.current_version.return_value = "1.0.0"
             fake.resolve_channel.return_value = "beta"
@@ -4775,7 +4784,7 @@ class TaskApiTest(unittest.TestCase):
             "current": {"version": APP_VERSION, "tag": "v" + APP_VERSION},
             "latest": {
                 "tag": "v1.1.0-beta.4", "version": APP_VERSION, "name": "release",
-                "notes": "release notes", "asset_name": "QQ-Notice-Hub.zip", "size": 321,
+                "notes": "release notes", "asset_name": "Noti.zip", "size": 321,
                 "sha256": "ab" * 32, "download_url": "https://example.invalid/main.zip",
                 "fallbacks": [fallback, 123, None],
             },
@@ -4804,7 +4813,7 @@ class TaskApiTest(unittest.TestCase):
         data_dir = Path(self.tmp.name) / "update-cache"
         self.settings.data_dir = data_dir
         state_path = self._seed_update_state(data_dir, age_seconds=60, current_version="1.0.0")
-        with mock.patch("noticehub.webapp.updater") as fake:
+        with mock.patch("noti.webapp.updater") as fake:
             fake.current_version.return_value = "1.0.0"
             payload = self._get("/api/update", "secret")
         fake.check.assert_not_called()
@@ -4821,8 +4830,8 @@ class TaskApiTest(unittest.TestCase):
         state_path = self._seed_update_state_from_old_version(data_dir)
 
         refresh_called = threading.Event()
-        with mock.patch("noticehub.webapp._current_version", return_value=APP_VERSION), mock.patch(
-            "noticehub.webapp._refresh_update", side_effect=lambda _server: refresh_called.set()
+        with mock.patch("noti.webapp._current_version", return_value=APP_VERSION), mock.patch(
+            "noti.webapp._refresh_update", side_effect=lambda _server: refresh_called.set()
         ) as refresh:
             payload = self._get("/api/update", "secret")
             self.assertTrue(refresh_called.wait(2))
@@ -4835,10 +4844,10 @@ class TaskApiTest(unittest.TestCase):
         self.assertNotIn("update_checked_epoch", state)
 
     def test_saving_update_channel_invalidates_cache_and_checks_selected_channel(self) -> None:
-        old_env_value = os.environ.get("QQ_DIGEST_UPDATE_CHANNEL")
-        self.addCleanup(lambda: os.environ.pop("QQ_DIGEST_UPDATE_CHANNEL", None) if old_env_value is None else os.environ.__setitem__("QQ_DIGEST_UPDATE_CHANNEL", old_env_value))
+        old_env_value = os.environ.get("NOTI_UPDATE_CHANNEL")
+        self.addCleanup(lambda: os.environ.pop("NOTI_UPDATE_CHANNEL", None) if old_env_value is None else os.environ.__setitem__("NOTI_UPDATE_CHANNEL", old_env_value))
         env_path = Path(self.tmp.name) / "update-channel.env"
-        env_path.write_text("QQ_DIGEST_UPDATE_CHANNEL=beta\n", encoding="utf-8")
+        env_path.write_text("NOTI_UPDATE_CHANNEL=beta\n", encoding="utf-8")
         self.settings.env_file = env_path
 
         for channel in ("stable", "beta"):
@@ -4852,7 +4861,7 @@ class TaskApiTest(unittest.TestCase):
                     "current": {"version": "1.0.0", "tag": "v1.0.0"}, "latest": {},
                     "has_update": False, "error": "",
                 }
-                with mock.patch("noticehub.webapp.updater") as fake:
+                with mock.patch("noti.webapp.updater") as fake:
                     fake.check.return_value = info
                     fake.current_version.return_value = "1.0.0"
                     fake.resolve_channel.side_effect = lambda value=None: value or "beta"
@@ -4897,12 +4906,12 @@ class TaskApiTest(unittest.TestCase):
                             )
                     self.assertEqual(state["update_result"]["channel"], channel)
                 fake.check.assert_called_once_with(channel=channel, timeout=8.0)
-                self.assertEqual(env_path.read_text(encoding="utf-8").strip(), "NOTICEHUB_UPDATE_CHANNEL=" + channel)
+                self.assertEqual(env_path.read_text(encoding="utf-8").strip(), "NOTI_UPDATE_CHANNEL=" + channel)
                 self.assertEqual(self.settings.update_channel, channel)
 
     def test_invalid_update_channel_normalizes_to_default(self) -> None:
-        old_env_value = os.environ.get("QQ_DIGEST_UPDATE_CHANNEL")
-        self.addCleanup(lambda: os.environ.pop("QQ_DIGEST_UPDATE_CHANNEL", None) if old_env_value is None else os.environ.__setitem__("QQ_DIGEST_UPDATE_CHANNEL", old_env_value))
+        old_env_value = os.environ.get("NOTI_UPDATE_CHANNEL")
+        self.addCleanup(lambda: os.environ.pop("NOTI_UPDATE_CHANNEL", None) if old_env_value is None else os.environ.__setitem__("NOTI_UPDATE_CHANNEL", old_env_value))
         env_path = Path(self.tmp.name) / "invalid-update-channel.env"
         env_path.write_text("", encoding="utf-8")
         self.settings.env_file = env_path
@@ -4910,8 +4919,8 @@ class TaskApiTest(unittest.TestCase):
         self.assertTrue(result["ok"])
         self.assertEqual(result["update_channel"], "")
         self.assertEqual(self.settings.update_channel, "")
-        self.assertEqual(os.environ.get("NOTICEHUB_UPDATE_CHANNEL"), "")
-        self.assertEqual(env_path.read_text(encoding="utf-8"), "NOTICEHUB_UPDATE_CHANNEL=\n")
+        self.assertEqual(os.environ.get("NOTI_UPDATE_CHANNEL"), "")
+        self.assertEqual(env_path.read_text(encoding="utf-8"), "NOTI_UPDATE_CHANNEL=\n")
 
     def test_stale_update_cache_triggers_background_check(self) -> None:
         data_dir = Path(self.tmp.name) / "update-stale"
@@ -4921,10 +4930,10 @@ class TaskApiTest(unittest.TestCase):
             "ok": True, "checked_at": "2026-10-11 13:00:00", "channel": "beta",
             "current": {"version": "1.0.0", "tag": "v1.0.0"},
             "latest": {"tag": "v9.9.10", "version": "9.9.10", "name": "", "notes": "", "published_at": "",
-                       "asset_name": "QQ-Notice-Hub.zip", "size": 1, "sha256": "", "download_url": "https://example.invalid/y.zip", "html_url": ""},
+                       "asset_name": "Noti.zip", "size": 1, "sha256": "", "download_url": "https://example.invalid/y.zip", "html_url": ""},
             "has_update": True, "error": "",
         }
-        with mock.patch("noticehub.webapp.updater") as fake:
+        with mock.patch("noti.webapp.updater") as fake:
             fake.check.return_value = info
             fake.current_version.return_value = "1.0.0"
             payload = self._get("/api/update", "secret")
@@ -4963,7 +4972,7 @@ class TaskApiTest(unittest.TestCase):
             "ok": True, "checked_at": "2026-10-22 20:00:00", "channel": "beta",
             "current": {"version": "1.0.0", "tag": "v1.0.0"},
             "latest": {"tag": "v9.9.11", "version": "9.9.11", "name": "", "notes": "", "published_at": "",
-                       "asset_name": "QQ-Notice-Hub.zip", "size": 1, "sha256": "a" * 64,
+                       "asset_name": "Noti.zip", "size": 1, "sha256": "a" * 64,
                        "download_url": "https://example.invalid/z.zip", "html_url": "", "fallbacks": []},
             "has_update": True, "error": "", "source": "github", "sources_tried": [],
         }
@@ -4975,7 +4984,7 @@ class TaskApiTest(unittest.TestCase):
         def write_announces(n):
             for _ in range(n):
                 try:
-                    with mock.patch("noticehub.webapp.announce.active", return_value=announce_response):
+                    with mock.patch("noti.webapp.announce.active", return_value=announce_response):
                         webapp._refresh_announcements(self.server.server)
                 except Exception as e:
                     errors.append(("announce", str(e)))
@@ -5005,14 +5014,14 @@ class TaskApiTest(unittest.TestCase):
 
     def test_onedir_frozen_update_root_is_executable_directory(self) -> None:
         install_root = Path(self.tmp.name) / "install"
-        with mock.patch("noticehub.webapp.RUNTIME_ROOT", install_root), mock.patch.object(
+        with mock.patch("noti.webapp.RUNTIME_ROOT", install_root), mock.patch.object(
             webapp.sys, "frozen", True, create=True
         ):
             self.assertEqual(webapp._install_root(), install_root)
 
     def test_update_current_version_falls_back_to_unknown(self) -> None:
         self.settings.data_dir = Path(self.tmp.name) / "update-old"
-        with mock.patch("noticehub.webapp.updater") as fake:
+        with mock.patch("noti.webapp.updater") as fake:
             fake.current_version.side_effect = RuntimeError("旧版安装没有版本常量")
             fake.check.return_value = {"ok": False, "checked_at": "", "channel": "", "current": {"version": "", "tag": ""}, "latest": {}, "has_update": False, "error": "GitHub 上没有可用的版本"}
             payload = self._get("/api/update?check=1", "secret")
@@ -5026,11 +5035,11 @@ class TaskApiTest(unittest.TestCase):
             "ok": True, "checked_at": "2026-10-11 12:00:00", "channel": "beta",
             "current": {"version": current, "tag": "v" + current},
             "latest": {"tag": "v" + latest, "version": latest, "name": "", "notes": "", "published_at": "",
-                       "asset_name": "QQ-Notice-Hub.zip", "size": 1, "sha256": "",
+                       "asset_name": "Noti.zip", "size": 1, "sha256": "",
                        "download_url": "https://example.invalid/update.zip", "html_url": ""},
             "has_update": True, "error": "",
         }
-        with mock.patch("noticehub.webapp.updater") as fake:
+        with mock.patch("noti.webapp.updater") as fake:
             fake.check.return_value = info
             payload = self._get("/api/update?check=1", "secret")
         fake.check.assert_called_once()
@@ -5066,10 +5075,10 @@ class TaskApiTest(unittest.TestCase):
             "ok": True, "checked_at": "2026-10-11 12:00:00", "channel": "beta",
             "current": {"version": "1.1.0-beta.1", "tag": "v1.1.0-beta.1"},
             "latest": {"tag": "v1.0.0", "version": "1.0.0", "name": "", "notes": "", "published_at": "",
-                       "asset_name": "QQ-Notice-Hub.zip", "size": 1, "sha256": "", "download_url": "https://example.invalid/z.zip", "html_url": ""},
+                       "asset_name": "Noti.zip", "size": 1, "sha256": "", "download_url": "https://example.invalid/z.zip", "html_url": ""},
             "has_update": True, "error": "",
         }
-        with mock.patch("noticehub.webapp.updater") as fake:
+        with mock.patch("noti.webapp.updater") as fake:
             fake.check.return_value = info
             payload = self._get("/api/update?check=1", "secret")
         self.assertFalse(payload["has_update"])
@@ -5078,7 +5087,7 @@ class TaskApiTest(unittest.TestCase):
 
     def test_update_download_refuses_without_a_known_release(self) -> None:
         self.settings.data_dir = Path(self.tmp.name) / "update-nodl"
-        with mock.patch("noticehub.webapp.updater") as fake:
+        with mock.patch("noti.webapp.updater") as fake:
             result = self._post("/api/update/download", {})
         self.assertFalse(result["ok"])
         self.assertFalse(result["started"])
@@ -5089,8 +5098,8 @@ class TaskApiTest(unittest.TestCase):
         self.settings.data_dir = Path(self.tmp.name) / "update-old-version-download"
         self._seed_update_state_from_old_version(self.settings.data_dir)
 
-        with mock.patch("noticehub.webapp._current_version", return_value=APP_VERSION), mock.patch(
-            "noticehub.webapp.updater.download"
+        with mock.patch("noti.webapp._current_version", return_value=APP_VERSION), mock.patch(
+            "noti.webapp.updater.download"
         ) as download:
             result = self._post("/api/update/download", {})
 
@@ -5102,14 +5111,14 @@ class TaskApiTest(unittest.TestCase):
     def test_update_download_receives_normalized_gitee_fallback(self) -> None:
         data_dir = Path(self.tmp.name) / "update-download-fallback"
         self.settings.data_dir = data_dir
-        fallback = "https://gitee.com/Yukino/notice-hub-mirror/releases/download/v1.1.0-beta.4/QQ-Notice-Hub.zip"
+        fallback = "https://gitee.com/uaftkmao/noti/releases/download/v1.1.0-beta.4/Noti.zip"
         info = {
             "ok": True,
             "source": "github",
             "current": {"version": APP_VERSION, "tag": "v" + APP_VERSION},
             "latest": {
                 "tag": "v1.1.0-beta.4", "version": APP_VERSION, "name": "release",
-                "notes": "", "published_at": "", "asset_name": "QQ-Notice-Hub.zip",
+                "notes": "", "published_at": "", "asset_name": "Noti.zip",
                 "size": 12, "sha256": "ab" * 32,
                 "download_url": "https://example.invalid/unreachable.zip",
                 "html_url": "", "fallbacks": [fallback],
@@ -5143,11 +5152,11 @@ class TaskApiTest(unittest.TestCase):
             on_progress(5, 10)
             started.set()
             release.wait(5)
-            archive = Path(dest) / "QQ-Notice-Hub-v9.9.9.zip"
+            archive = Path(dest) / "Noti-v9.9.9.zip"
             archive.write_bytes(b"zip")
             return {"ok": True, "path": str(archive), "bytes": 10, "sha256": "", "error": ""}
 
-        with mock.patch("noticehub.webapp.updater") as fake:
+        with mock.patch("noti.webapp.updater") as fake:
             fake.current_version.return_value = "1.0.0"
             fake.download.side_effect = slow_download
             first = self._post("/api/update/download", {})
@@ -5175,7 +5184,7 @@ class TaskApiTest(unittest.TestCase):
         data_dir = Path(self.tmp.name) / "update-pending-dl"
         self.settings.data_dir = data_dir
         self._seed_update_state(data_dir, age_seconds=10)
-        archive = Path(self.tmp.name) / "QQ-Notice-Hub-v9.9.9.zip"
+        archive = Path(self.tmp.name) / "Noti-v9.9.9.zip"
 
         def fast_download(info, dest, *, timeout=0, on_progress=None):
             on_progress(10, 10)
@@ -5183,7 +5192,7 @@ class TaskApiTest(unittest.TestCase):
             return {"ok": True, "path": str(archive), "bytes": 10, "sha256": "", "error": ""}
 
         # 只替换下载动作，mark_pending / pending_update 都走真实现（模块级 mock 会让这里假绿）。
-        with mock.patch("noticehub.webapp.updater.download", side_effect=fast_download):
+        with mock.patch("noti.webapp.updater.download", side_effect=fast_download):
             started = self._post("/api/update/download", {})
             self.assertTrue(started["ok"])
             self.assertTrue(started["started"])
@@ -5200,7 +5209,7 @@ class TaskApiTest(unittest.TestCase):
 
     def test_update_apply_refuses_before_download(self) -> None:
         self.settings.data_dir = Path(self.tmp.name) / "update-apply-early"
-        with mock.patch("noticehub.webapp.updater") as fake:
+        with mock.patch("noti.webapp.updater") as fake:
             result = self._post("/api/update/apply", {})
         self.assertFalse(result["ok"])
         self.assertIn("下载", result["error"])
@@ -5209,7 +5218,7 @@ class TaskApiTest(unittest.TestCase):
     def test_update_apply_starts_script_and_schedules_self_exit(self) -> None:
         data_dir = Path(self.tmp.name) / "update-apply"
         self.settings.data_dir = data_dir
-        archive = Path(self.tmp.name) / "QQ-Notice-Hub-v9.9.9.zip"
+        archive = Path(self.tmp.name) / "Noti-v9.9.9.zip"
         archive.write_bytes(b"zip")
         assert self.server.server is not None
         self.server.server.update_download = {"state": "done", "done": 3, "total": 3, "path": str(archive), "error": "", "tag": "v9.9.9"}
@@ -5222,7 +5231,7 @@ class TaskApiTest(unittest.TestCase):
             def start(self):
                 pass
 
-        with mock.patch("noticehub.webapp.updater") as fake, mock.patch("noticehub.webapp.threading.Timer", CapturedTimer):
+        with mock.patch("noti.webapp.updater") as fake, mock.patch("noti.webapp.threading.Timer", CapturedTimer):
             fake.apply_async.return_value = {"ok": True, "script": "C:\\Temp\\update.ps1", "error": ""}
             result = self._post("/api/update/apply", {})
         self.assertTrue(result["ok"])
@@ -5246,9 +5255,9 @@ class TaskApiTest(unittest.TestCase):
             def start(self):
                 pass
 
-        with mock.patch("noticehub.webapp.updater") as fake, mock.patch(
-            "noticehub.webapp.threading.Timer", CapturedTimer
-        ), mock.patch.dict(os.environ, {"NH_TEST_MODE": "", "QQ_DIGEST_HOST_ACTIONS": ""}):
+        with mock.patch("noti.webapp.updater") as fake, mock.patch(
+            "noti.webapp.threading.Timer", CapturedTimer
+        ), mock.patch.dict(os.environ, {"NH_TEST_MODE": "", "NOTI_HOST_ACTIONS": ""}):
             fake.rollback_async.return_value = {
                 "ok": True,
                 "script": "C:\\Temp\\rollback.ps1",
@@ -5266,8 +5275,8 @@ class TaskApiTest(unittest.TestCase):
         self.assertEqual([item[0] for item in timers], [2.0])
 
     def test_update_rollback_without_backup_is_400(self) -> None:
-        with mock.patch("noticehub.webapp.updater") as fake, mock.patch.dict(
-            os.environ, {"NH_TEST_MODE": "", "QQ_DIGEST_HOST_ACTIONS": ""}
+        with mock.patch("noti.webapp.updater") as fake, mock.patch.dict(
+            os.environ, {"NH_TEST_MODE": "", "NOTI_HOST_ACTIONS": ""}
         ):
             fake.rollback_async.return_value = {"ok": False, "error": "没有可回退的备份"}
             status, body = self._lab_request("POST", "/api/update/rollback", payload={})
@@ -5278,8 +5287,8 @@ class TaskApiTest(unittest.TestCase):
         assert self.server.server is not None
         self.server.server.update_applying = True
         try:
-            with mock.patch("noticehub.webapp.updater") as fake, mock.patch.dict(
-                os.environ, {"NH_TEST_MODE": "", "QQ_DIGEST_HOST_ACTIONS": ""}
+            with mock.patch("noti.webapp.updater") as fake, mock.patch.dict(
+                os.environ, {"NH_TEST_MODE": "", "NOTI_HOST_ACTIONS": ""}
             ):
                 status, body = self._lab_request("POST", "/api/update/rollback", payload={})
         finally:
@@ -5289,7 +5298,7 @@ class TaskApiTest(unittest.TestCase):
 
     def test_update_rollback_is_blocked_in_test_mode(self) -> None:
         with mock.patch.dict(os.environ, {"NH_TEST_MODE": "1"}):
-            with mock.patch("noticehub.webapp.updater") as fake:
+            with mock.patch("noti.webapp.updater") as fake:
                 status, _body = self._lab_request("POST", "/api/update/rollback", payload={})
         self.assertEqual(status, 403)
         fake.rollback_async.assert_not_called()
@@ -5308,19 +5317,19 @@ class TaskApiTest(unittest.TestCase):
             "error": "",
         }
         with mock.patch.dict(
-            os.environ, {"NH_TEST_MODE": "", "QQ_DIGEST_HOST_ACTIONS": ""}
-        ), mock.patch("noticehub.webapp.updater") as fake, mock.patch(
-            "noticehub.webapp._update_channel_name", return_value="beta"
+            os.environ, {"NH_TEST_MODE": "", "NOTI_HOST_ACTIONS": ""}
+        ), mock.patch("noti.webapp.updater") as fake, mock.patch(
+            "noti.webapp._update_channel_name", return_value="beta"
         ):
             fake.pending_update.return_value = None
             fake.patch_skip.return_value = 0
             fake.check.return_value = quiet
-            with mock.patch("noticehub.webapp._start_update_download") as start:
+            with mock.patch("noti.webapp._start_update_download") as start:
                 self.server._patch_check_once()
             start.assert_not_called()
 
             fake.check.return_value = dict(quiet, patch_latest=1, patch_update=True)
-            with mock.patch("noticehub.webapp._start_update_download") as start:
+            with mock.patch("noti.webapp._start_update_download") as start:
                 self.server._patch_check_once()
             start.assert_called_once()
             # 补丁号必须活过缓存裁剪，否则下一次读缓存又变回「没有补丁」
@@ -5333,8 +5342,8 @@ class TaskApiTest(unittest.TestCase):
 
     def test_patch_check_stays_quiet_when_switched_off_or_already_pending(self) -> None:
         self.settings.patch_auto = False
-        with mock.patch("noticehub.webapp.updater") as fake, mock.patch(
-            "noticehub.webapp._start_update_download"
+        with mock.patch("noti.webapp.updater") as fake, mock.patch(
+            "noti.webapp._start_update_download"
         ) as start:
             self.server._patch_check_once()
         fake.check.assert_not_called()
@@ -5342,10 +5351,10 @@ class TaskApiTest(unittest.TestCase):
 
         self.settings.patch_auto = True
         with mock.patch.dict(
-            os.environ, {"NH_TEST_MODE": "", "QQ_DIGEST_HOST_ACTIONS": ""}
-        ), mock.patch("noticehub.webapp.updater") as fake, mock.patch(
-            "noticehub.webapp._update_channel_name", return_value="beta"
-        ), mock.patch("noticehub.webapp._start_update_download") as start:
+            os.environ, {"NH_TEST_MODE": "", "NOTI_HOST_ACTIONS": ""}
+        ), mock.patch("noti.webapp.updater") as fake, mock.patch(
+            "noti.webapp._update_channel_name", return_value="beta"
+        ), mock.patch("noti.webapp._start_update_download") as start:
             fake.pending_update.return_value = {"version": "1.1.0-beta.18", "patch": 1}
             self.server._patch_check_once()
         start.assert_not_called()
@@ -5364,10 +5373,10 @@ class TaskApiTest(unittest.TestCase):
             "error": "",
         }
         with mock.patch.dict(
-            os.environ, {"NH_TEST_MODE": "", "QQ_DIGEST_HOST_ACTIONS": ""}
-        ), mock.patch("noticehub.webapp.updater") as fake, mock.patch(
-            "noticehub.webapp._update_channel_name", return_value="beta"
-        ), mock.patch("noticehub.webapp._start_update_download") as start:
+            os.environ, {"NH_TEST_MODE": "", "NOTI_HOST_ACTIONS": ""}
+        ), mock.patch("noti.webapp.updater") as fake, mock.patch(
+            "noti.webapp._update_channel_name", return_value="beta"
+        ), mock.patch("noti.webapp._start_update_download") as start:
             fake.pending_update.return_value = None
             fake.patch_skip.return_value = 3  # 用户退回去的正是这一版
             fake.check.return_value = info
@@ -5386,7 +5395,7 @@ class TaskApiTest(unittest.TestCase):
             "latest": {
                 "tag": "v1.1.0-beta.19",
                 "version": "1.1.0-beta.19",
-                "download_url": "https://example.invalid/notice-hub-1.1.0-beta.19.zip",
+                "download_url": "https://example.invalid/noti-1.1.0-beta.19.zip",
                 "size": 10,
             },
             "checked_at": "2026-11-09T10:00:00+08:00",
@@ -5400,14 +5409,14 @@ class TaskApiTest(unittest.TestCase):
         self.settings.data_dir = Path(self.tmp.name) / "version-check"
         self.settings.patch_auto = True
         with mock.patch.dict(
-            os.environ, {"NH_TEST_MODE": "", "QQ_DIGEST_HOST_ACTIONS": ""}
-        ), mock.patch("noticehub.webapp.updater") as fake, mock.patch(
-            "noticehub.webapp._update_channel_name", return_value="beta"
+            os.environ, {"NH_TEST_MODE": "", "NOTI_HOST_ACTIONS": ""}
+        ), mock.patch("noti.webapp.updater") as fake, mock.patch(
+            "noti.webapp._update_channel_name", return_value="beta"
         ):
             fake.pending_update.return_value = None
             fake.patch_skip.return_value = 0
             fake.check.return_value = self._new_version_result()
-            with mock.patch("noticehub.webapp._start_update_download") as start:
+            with mock.patch("noti.webapp._start_update_download") as start:
                 # 真下载会把状态置成 downloading（下完写 pending）；这里照实模拟，
                 # 于是第二轮检查必须被幂等闸挡住——不能把 51 MB 再下一遍。
                 def begin(server):
@@ -5430,8 +5439,8 @@ class TaskApiTest(unittest.TestCase):
 
     def test_patch_check_does_not_download_a_new_version_when_patch_auto_is_off(self) -> None:
         self.settings.patch_auto = False
-        with mock.patch("noticehub.webapp.updater") as fake, mock.patch(
-            "noticehub.webapp._start_update_download"
+        with mock.patch("noti.webapp.updater") as fake, mock.patch(
+            "noti.webapp._start_update_download"
         ) as start:
             self.server._patch_check_once()
         fake.check.assert_not_called()
@@ -5440,10 +5449,10 @@ class TaskApiTest(unittest.TestCase):
     def test_patch_check_does_not_download_a_new_version_on_the_stable_channel(self) -> None:
         self.settings.patch_auto = True
         with mock.patch.dict(
-            os.environ, {"NH_TEST_MODE": "", "QQ_DIGEST_HOST_ACTIONS": ""}
-        ), mock.patch("noticehub.webapp.updater") as fake, mock.patch(
-            "noticehub.webapp._update_channel_name", return_value="stable"
-        ), mock.patch("noticehub.webapp._start_update_download") as start:
+            os.environ, {"NH_TEST_MODE": "", "NOTI_HOST_ACTIONS": ""}
+        ), mock.patch("noti.webapp.updater") as fake, mock.patch(
+            "noti.webapp._update_channel_name", return_value="stable"
+        ), mock.patch("noti.webapp._start_update_download") as start:
             fake.pending_update.return_value = None
             fake.check.return_value = self._new_version_result()
             self.server._patch_check_once()
@@ -5452,10 +5461,10 @@ class TaskApiTest(unittest.TestCase):
     def test_patch_check_does_not_redownload_a_new_version_already_pending(self) -> None:
         self.settings.patch_auto = True
         with mock.patch.dict(
-            os.environ, {"NH_TEST_MODE": "", "QQ_DIGEST_HOST_ACTIONS": ""}
-        ), mock.patch("noticehub.webapp.updater") as fake, mock.patch(
-            "noticehub.webapp._update_channel_name", return_value="beta"
-        ), mock.patch("noticehub.webapp._start_update_download") as start:
+            os.environ, {"NH_TEST_MODE": "", "NOTI_HOST_ACTIONS": ""}
+        ), mock.patch("noti.webapp.updater") as fake, mock.patch(
+            "noti.webapp._update_channel_name", return_value="beta"
+        ), mock.patch("noti.webapp._start_update_download") as start:
             fake.pending_update.return_value = {"version": "1.1.0-beta.19", "patch": 0}
             fake.check.return_value = self._new_version_result()
             self.server._patch_check_once()
@@ -5463,20 +5472,20 @@ class TaskApiTest(unittest.TestCase):
 
     def test_patch_auto_setting_writes_env_and_takes_effect_live(self) -> None:
         env_path = Path(self.tmp.name) / "patch-auto.env"
-        env_path.write_text("QQ_DIGEST_TOKEN=abc\n", encoding="utf-8")
+        env_path.write_text("NOTI_TOKEN=abc\n", encoding="utf-8")
         self.settings.env_file = str(env_path)
         try:
             result = self._post("/api/settings", {"patch_auto": False})
             self.assertTrue(result["ok"])
             self.assertIs(self.settings.patch_auto, False)
-            self.assertIn("NOTICEHUB_PATCH_AUTO=0", env_path.read_text(encoding="utf-8"))
-            self.assertEqual(os.environ.get("NOTICEHUB_PATCH_AUTO"), "0", "改完当场生效，不必重启")
+            self.assertIn("NOTI_PATCH_AUTO=0", env_path.read_text(encoding="utf-8"))
+            self.assertEqual(os.environ.get("NOTI_PATCH_AUTO"), "0", "改完当场生效，不必重启")
         finally:
-            os.environ.pop("NOTICEHUB_PATCH_AUTO", None)
+            os.environ.pop("NOTI_PATCH_AUTO", None)
 
     def test_patch_auto_must_be_saved_alone_and_as_a_real_boolean(self) -> None:
         env_path = Path(self.tmp.name) / "patch-auto-mixed.env"
-        env_path.write_text("QQ_DIGEST_TOKEN=abc\n", encoding="utf-8")
+        env_path.write_text("NOTI_TOKEN=abc\n", encoding="utf-8")
         self.settings.env_file = str(env_path)
         before = env_path.read_text(encoding="utf-8")
         status, body = self._lab_request(
@@ -5493,7 +5502,7 @@ class TaskApiTest(unittest.TestCase):
         self.assertIn("版本更新", PAGE_SOURCE)
         self.assertIn("下载更新包", PAGE_SOURCE)
         self.assertIn("检查更新", PAGE_SOURCE)
-        self.assertIn("更新包下载好后不会自己装；点托盘『重启并更新』才会换上新版，你的数据和订阅不会丢", PAGE_SOURCE)
+        self.assertIn("更新包下载好后不会自己装；点托盘『重启并更新』才换新版，数据不会丢。", PAGE_SOURCE)
         self.assertIn("点右下角托盘图标 →『重启并更新』，约 10–30 秒后会自动换好并重开", PAGE_SOURCE)
         self.assertIn("已就绪，等待重启", PAGE_SOURCE)
         self.assertNotIn("下载完成，正在安装", PAGE_SOURCE)
@@ -5536,7 +5545,7 @@ class TaskApiTest(unittest.TestCase):
         self.settings.data_dir = data_dir
         payload_in = {"ok": True, "items": [{"id": "a1", "title": "计划维护", "body": "今晚 23:00 维护", "level": "warning", "seen_required": False}],
                       "from_cache": False, "checked_at": dt.datetime.now(dt.timezone.utc).isoformat(), "error": "", "current_version": "1.1.0-beta.1"}
-        with mock.patch("noticehub.webapp.announce.active", return_value=payload_in):
+        with mock.patch("noti.webapp.announce.active", return_value=payload_in):
             payload = self._get("/api/announcements?refresh=1", "secret")
         self.assertEqual(payload["current_version"], "1.1.0-beta.1")
         self.assertEqual(len(payload["items"]), 1)
@@ -5545,7 +5554,7 @@ class TaskApiTest(unittest.TestCase):
         fallback_dir = Path(self.tmp.name) / "ann-modal-fallback"
         self.settings.data_dir = fallback_dir
         payload_in.pop("current_version")
-        with mock.patch("noticehub.webapp.announce.active", return_value=payload_in):
+        with mock.patch("noti.webapp.announce.active", return_value=payload_in):
             fallback = self._get("/api/announcements?refresh=1", "secret")
         self.assertTrue(fallback["current_version"])
 
@@ -5588,7 +5597,7 @@ class TaskApiTest(unittest.TestCase):
         assets = Path(__file__).resolve().parents[1] / "assets"
         png = assets / "donate-wechat.png"
         jpg = assets / "donate-wechat.jpg"
-        with mock.patch("noticehub.webapp.RUNTIME_ROOT", assets.parent):
+        with mock.patch("noti.webapp.RUNTIME_ROOT", assets.parent):
             status, headers, body = self._raw_request("/api/donate/qr.png", token="")
         self.assertEqual(status, 200)
         expected = png if png.is_file() else jpg
@@ -5597,7 +5606,7 @@ class TaskApiTest(unittest.TestCase):
             "image/png" if expected is png else "image/jpeg",
         )
         self.assertEqual(len(body), expected.stat().st_size)
-        with mock.patch("noticehub.webapp.RUNTIME_ROOT", Path(self.tmp.name)):
+        with mock.patch("noti.webapp.RUNTIME_ROOT", Path(self.tmp.name)):
             status, _, _ = self._raw_request("/api/donate/qr.png", token="")
         self.assertEqual(status, 404)
 
@@ -5610,8 +5619,12 @@ class TaskApiTest(unittest.TestCase):
         self.assertEqual(self._post("/api/onboarding/accept", {}, token="")["accepted_at"], first["accepted_at"])
 
     def test_page_contains_onboarding_and_donation_copy(self) -> None:
-        for text in ("支持开发者", "/api/donate/qr.png", "欢迎使用小诺", "我知道了，开始使用", "/api/onboarding", 'id="onboarding-close"', 'aria-label="关闭"', 'id="onboarding-error"'):
+        for text in ("支持开发者", "/api/donate/qr.png", "欢迎使用小诺", "我知道了，开始使用", "/api/onboarding", 'id="onboarding-close"', 'aria-label="关闭"', 'id="onboarding-error"',
+                     "QQ 接入由第三方运行时 SnowLuma 完成，用它登录 QQ 可能触发平台风控，存在被限制或封号的风险。",
+                     "如果登录后很快就被踢下线", "这时请停止反复登录"):
             self.assertIn(text, PAGE_SOURCE)
+        for gone in ("建议用小号", "建议使用小号", "主号", "申请一个 QQ 小号", "单独申请一个"):
+            self.assertNotIn(gone, PAGE_SOURCE, gone)
         # 这是风险提示而不是要用户签的协议：不许再出现「我已阅读并理解 / 稍后再说」这种
         # 假装要同意、不同意也能用的假门。
         self.assertNotIn("我已阅读并理解", PAGE_SOURCE)
@@ -5635,7 +5648,7 @@ class TaskApiTest(unittest.TestCase):
         self.assertEqual(context.exception.code, 401)
 
     def test_list_tasks_and_complete(self) -> None:
-        with mock.patch("noticehub.webapp.now_local", return_value=NOW):
+        with mock.patch("noti.webapp.now_local", return_value=NOW):
             data = self._get("/api/tasks", token="secret")
             self.assertEqual(len(data["today"]), 1)
             self.assertEqual(data["today"][0]["summary"], "提交实验报告")
@@ -5689,7 +5702,7 @@ class TaskApiTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertTrue(json.loads(body)["ok"])
 
-        with mock.patch("noticehub.webapp.now_local", return_value=NOW):
+        with mock.patch("noti.webapp.now_local", return_value=NOW):
             first = self._get("/api/tasks", token="secret")
             refreshed = self._get("/api/tasks", token="secret")
         self.assertEqual(first["today"][0]["id"], urgent_id)
@@ -5701,7 +5714,7 @@ class TaskApiTest(unittest.TestCase):
         status, _, body = self._raw_request("/api/tasks/urgent", "POST", {"task_id": str(urgent_id), "urgent": None})
         self.assertEqual(status, 200)
         self.assertIsNone(json.loads(body)["urgent_override"])
-        with mock.patch("noticehub.webapp.now_local", return_value=NOW):
+        with mock.patch("noti.webapp.now_local", return_value=NOW):
             reset = self._get("/api/tasks", token="secret")
             reset_again = self._get("/api/tasks", token="secret")
         task = next(item for item in reset["today"] if item["id"] == urgent_id)
@@ -5745,7 +5758,7 @@ class TaskApiTest(unittest.TestCase):
         self.assertTrue(json.loads(body)["ok"])
         self.assertTrue(json.loads(body)["pinned"])
 
-        with mock.patch("noticehub.webapp.now_local", return_value=NOW):
+        with mock.patch("noti.webapp.now_local", return_value=NOW):
             data = self._get("/api/tasks", token="secret")
         self.assertEqual([item["id"] for item in data["pinned"]], [pinned_id])
         self.assertTrue(data["pinned"][0]["pinned"])
@@ -5755,7 +5768,7 @@ class TaskApiTest(unittest.TestCase):
         status, _, body = self._raw_request("/api/tasks/pin", "POST", {"task_id": str(pinned_id), "pinned": False})
         self.assertEqual(status, 200)
         self.assertFalse(json.loads(body)["pinned"])
-        with mock.patch("noticehub.webapp.now_local", return_value=NOW):
+        with mock.patch("noti.webapp.now_local", return_value=NOW):
             cleared = self._get("/api/tasks", token="secret")
         self.assertEqual(cleared["pinned"], [])
 
@@ -5807,7 +5820,7 @@ class TaskApiTest(unittest.TestCase):
         loose = json.loads(body)
         self.assertEqual(loose["deadline"], "")
 
-        with mock.patch("noticehub.webapp.now_local", return_value=NOW):
+        with mock.patch("noti.webapp.now_local", return_value=NOW):
             data = self._get("/api/tasks", token="secret")
         today = {item["id"]: item for item in data["today"]}
         self.assertIn(created["task_id"], today)
@@ -5836,10 +5849,10 @@ class TaskApiTest(unittest.TestCase):
     def test_sync_info_counts_canonical_calendar_events(self) -> None:
         self.store.upsert_task(task_key="invalid-calendar-date", summary="Not an event", deadline="2026-99-99")
         self.store.upsert_task(task_key="event-marker-summary", summary="BEGIN:VEVENT", deadline="2026-10-01")
-        with mock.patch("noticehub.webapp._adapter_ipv4s", return_value=[]), mock.patch(
-            "noticehub.webapp._lan_ipv4", return_value="192.168.8.10"
-        ), mock.patch("noticehub.webapp._hostname_ipv4s", return_value=[]), mock.patch(
-            "noticehub.webapp._tailscale_calendar_url", return_value=""
+        with mock.patch("noti.webapp._adapter_ipv4s", return_value=[]), mock.patch(
+            "noti.webapp._lan_ipv4", return_value="192.168.8.10"
+        ), mock.patch("noti.webapp._hostname_ipv4s", return_value=[]), mock.patch(
+            "noti.webapp._tailscale_calendar_url", return_value=""
         ):
             info = self._get("/api/sync/info", token="secret")
         self.assertEqual(info["lan_base"], f"http://192.168.8.10:{self.server.server.server_address[1]}")
@@ -5869,17 +5882,17 @@ class TaskApiTest(unittest.TestCase):
                 "Web": {"demo.ts.net:8443": {"Handlers": {"/": {"Proxy": "http://127.0.0.1:8766"}}}},
             }
         )
-        with mock.patch("noticehub.webapp.tunnel.tailscale_executable", return_value="tailscale"), mock.patch(
-            "noticehub.webapp.tunnel.subprocess.run", return_value=mock.Mock(stdout=serve)
+        with mock.patch("noti.webapp.tunnel.tailscale_executable", return_value="tailscale"), mock.patch(
+            "noti.webapp.tunnel.subprocess.run", return_value=mock.Mock(stdout=serve)
         ):
             self.assertEqual(webapp._tailscale_calendar_url(8766), "https://demo.ts.net:8443/calendar.ics")
 
     def test_sync_info_prefers_public_address_and_keeps_lan_alternate(self) -> None:
         port = self.server.server.server_address[1]
-        with mock.patch("noticehub.webapp._adapter_ipv4s", return_value=[]), mock.patch(
-            "noticehub.webapp._lan_ipv4", return_value="100.78.7.108"
-        ), mock.patch("noticehub.webapp._hostname_ipv4s", return_value=[]), mock.patch(
-            "noticehub.webapp._tailscale_calendar_url", return_value="https://demo.tail1234.ts.net/notice.ics"
+        with mock.patch("noti.webapp._adapter_ipv4s", return_value=[]), mock.patch(
+            "noti.webapp._lan_ipv4", return_value="100.78.7.108"
+        ), mock.patch("noti.webapp._hostname_ipv4s", return_value=[]), mock.patch(
+            "noti.webapp._tailscale_calendar_url", return_value="https://demo.tail1234.ts.net/notice.ics"
         ):
             info = self._get("/api/sync/info", token="secret")
         self.assertEqual(info["calendars"][0]["kind"], "public")
@@ -5905,8 +5918,8 @@ class TaskApiTest(unittest.TestCase):
                 },
             }
         )
-        with mock.patch("noticehub.webapp.shutil.which", return_value=__file__), mock.patch(
-            "noticehub.webapp.subprocess.run", return_value=mock.Mock(stdout=serve)
+        with mock.patch("noti.webapp.shutil.which", return_value=__file__), mock.patch(
+            "noti.webapp.subprocess.run", return_value=mock.Mock(stdout=serve)
         ) as run:
             self.assertEqual(webapp._tailscale_calendar_url(8766), "https://demo-machine.demo-tailnet.ts.net/notice.ics")
             self.assertEqual(webapp._tailscale_calendar_url(9999), "")
@@ -5914,7 +5927,7 @@ class TaskApiTest(unittest.TestCase):
                 self.assertTrue(call.kwargs["creationflags"] & 0x08000000)
 
     def test_sync_info_reports_unavailable_lan_address_as_json(self) -> None:
-        with mock.patch("noticehub.webapp._lan_hosts", return_value=[]), mock.patch("noticehub.webapp._tailscale_calendar_url", return_value=""):
+        with mock.patch("noti.webapp._lan_hosts", return_value=[]), mock.patch("noti.webapp._tailscale_calendar_url", return_value=""):
             status, headers, body = self._raw_request("/api/sync/info")
         self.assertEqual(status, 503)
         self.assertEqual(headers.get_content_type(), "application/json")
@@ -5971,7 +5984,7 @@ class TaskApiTest(unittest.TestCase):
     def test_app_qr_carries_the_connect_link_and_rejects_bad_addresses(self) -> None:
         """手机相机扫一下就带着地址和令牌打开 App；这条码在本页登录后才给，地址必须是 http(s)。"""
         base = "https://demo-machine.demo-tailnet.ts.net:8443"
-        expected = "noticehub://connect?" + urllib.parse.urlencode({"base": base, "token": "secret"})
+        expected = "noti://connect?" + urllib.parse.urlencode({"base": base, "token": "secret"})
         status, headers, raw = self._raw_request("/api/app/qr.png?" + urllib.parse.urlencode({"base": base, "token": "secret"}), token="")
         self.assertEqual(status, 200)
         self.assertEqual(headers.get_content_type(), "image/png")
@@ -6000,7 +6013,7 @@ class TaskApiTest(unittest.TestCase):
             ("/api/tasks/urgent", "POST", {"task_id": str(self.task_id), "urgent": True}),
             (f"/api/tasks/{self.task_id}", "POST", {"action": "done"}),
         )
-        with mock.patch("noticehub.webapp._lan_ipv4") as lan_probe:
+        with mock.patch("noti.webapp._lan_ipv4") as lan_probe:
             for path, method, payload in requests:
                 status, headers, body = self._raw_request(path, method, payload, token="")
                 self.assertEqual(status, 401, path)
@@ -6023,7 +6036,7 @@ class TaskApiTest(unittest.TestCase):
             classification_reason="可能出现弱行动词",
             evidence="记得看一下报名表",
         )
-        with mock.patch("noticehub.webapp.now_local", return_value=NOW):
+        with mock.patch("noti.webapp.now_local", return_value=NOW):
             data = self._get("/api/tasks", token="secret")
         self.assertEqual(len(data["candidates"]), 1)
         self.assertEqual(data["candidates"][0]["id"], candidate_id)
@@ -6153,14 +6166,24 @@ class TaskApiTest(unittest.TestCase):
                     self.assertIn(content_type, response.headers.get_content_type())
                     self.assertTrue(response.read())
 
-    def test_brand_icons_use_single_green_palette(self) -> None:
-        from noticehub.webapp import ICON_SVG
+    def test_brand_icons_use_single_cobalt_palette(self) -> None:
+        from noti.webapp import ICON_SVG
 
-        for legacy in ("1B2A6B", "F59F00", "4f7cff", "8b5cf6", "3B5BDB"):
+        for legacy in ("1B2A6B", "F59F00", "4f7cff", "8b5cf6", "3B5BDB", "173b34", "12695b"):
             self.assertNotIn(legacy, PAGE_SOURCE)
             self.assertNotIn(legacy, ICON_SVG)
-        self.assertIn("%23173b34", PAGE_SOURCE)
-        self.assertIn("#12695b", ICON_SVG)
+        self.assertIn("%233A6FE0", PAGE_SOURCE)
+        self.assertIn("#3A6FE0", ICON_SVG)
+        self.assertIn("#8CE3D2", ICON_SVG)
+
+    def test_brand_icons_use_single_piece_tail_with_round_tip(self) -> None:
+        from noti.webapp import ICON_SVG
+
+        tail = "C208 366 167.794 405.447 156.794 424.5 A9 9 0 0 1 141.206 424.5 C126.206 398.519 88 328 88 280"
+        self.assertIn(tail, ICON_SVG)
+        self.assertIn(tail, PAGE_SOURCE)
+        self.assertNotIn("M142 340 H244 L176 432", ICON_SVG)
+        self.assertNotIn("M142 340 H244 L176 432", PAGE_SOURCE)
 
     def test_task_correction_records_feedback(self) -> None:
         result = self._post(
@@ -6311,14 +6334,14 @@ class TaskApiTest(unittest.TestCase):
     def test_engine_open_qq_confirms_the_process_appeared(self) -> None:
         with mock.patch.object(webapp.snowluma_admin, "launch_qq",
                                return_value={"ok": True, "pid": 1, "already_running": False}), \
-             mock.patch("noticehub.qq_client.named_pids", return_value=[1]):
+             mock.patch("noti.qq_client.named_pids", return_value=[1]):
             result = self._post("/api/engine/open-qq", {})
         self.assertTrue(result["ok"], result)
 
     def test_engine_open_qq_fails_when_process_never_appears(self) -> None:
         with mock.patch.object(webapp.snowluma_admin, "launch_qq",
                                return_value={"ok": True, "pid": 1, "already_running": False}), \
-             mock.patch("noticehub.qq_client.named_pids", return_value=[]):
+             mock.patch("noti.qq_client.named_pids", return_value=[]):
             result = self._post("/api/engine/open-qq", {})
         self.assertFalse(result["ok"])
         self.assertIn("手动打开 QQ", result["error"])
@@ -6333,7 +6356,7 @@ class TaskApiTest(unittest.TestCase):
                                            "pinned": False, "last_active_at": ""}])
 
     def test_engine_groups_exposes_pinned_and_recent_activity(self) -> None:
-        from noticehub.receiver import note_group_activity
+        from noti.receiver import note_group_activity
 
         self.settings.qq_pinned_groups = ("123",)
         note_group_activity(self.settings, "456", at=dt.datetime(2026, 12, 20, 9, 30, tzinfo=dt.timezone.utc))
@@ -6355,7 +6378,7 @@ class TaskApiTest(unittest.TestCase):
 
     def test_subscriptions_pinned_only_save_preserves_whitelist(self) -> None:
         env_path = Path(self.tmp.name) / "subs.env"
-        env_path.write_text("NOTICEHUB_GROUPS=g1,g2\nNOTICEHUB_GROUP_ALIASES=g1=一班\nKEEP=yes\n", encoding="utf-8")
+        env_path.write_text("NOTI_GROUPS=g1,g2\nNOTI_GROUP_ALIASES=g1=一班\nKEEP=yes\n", encoding="utf-8")
         self.settings.env_file = str(env_path)
         self.settings.group_whitelist = ("g1", "g2")
         self.settings.group_aliases = {"g1": "一班"}
@@ -6365,9 +6388,9 @@ class TaskApiTest(unittest.TestCase):
         self.assertEqual(result["pinned"], ["9", "3"])
         self.assertEqual(self.settings.qq_pinned_groups, ("9", "3"))
         text = env_path.read_text(encoding="utf-8")
-        self.assertIn("NOTICEHUB_QQ_PINNED_GROUPS=9,3", text)
-        self.assertIn("NOTICEHUB_GROUPS=g1,g2", text)
-        self.assertIn("NOTICEHUB_GROUP_ALIASES=g1=一班", text)
+        self.assertIn("NOTI_QQ_PINNED_GROUPS=9,3", text)
+        self.assertIn("NOTI_GROUPS=g1,g2", text)
+        self.assertIn("NOTI_GROUP_ALIASES=g1=一班", text)
         self.assertIn("KEEP=yes", text)
         # 只是改置顶，不碰当前订阅（即使页面上还有没保存的勾选）。
         self.assertEqual(self.settings.group_whitelist, ("g1", "g2"))
@@ -6376,7 +6399,7 @@ class TaskApiTest(unittest.TestCase):
         self.assertTrue(second["ok"], second)
         self.assertEqual(second["pinned"], ["9", "3"])
         self.assertEqual(self.settings.qq_pinned_groups, ("9", "3"))
-        self.assertIn("NOTICEHUB_QQ_PINNED_GROUPS=9,3", env_path.read_text(encoding="utf-8"))
+        self.assertIn("NOTI_QQ_PINNED_GROUPS=9,3", env_path.read_text(encoding="utf-8"))
 
     def test_subscriptions_rejects_bad_pinned_without_touching_env(self) -> None:
         env_path = Path(self.tmp.name) / "subs-bad.env"
@@ -6492,7 +6515,7 @@ class TaskApiTest(unittest.TestCase):
         request = urllib.request.Request(f"{self.base}/setup?token=secret")
         with urllib.request.urlopen(request, timeout=5) as response:
             page = response.read().decode("utf-8")
-        self.assertRegex(page, r'<button id="open-qq"[^>]*title="打开你电脑上的 QQ')
+        self.assertRegex(page, r'<button id="open-qq"[^>]*>打开 QQ</button>')
         run_start = PAGE_SOURCE.index("function runOpenQq()")
         run_end = PAGE_SOURCE.index("function initOnboarding()", run_start)
         run_path = PAGE_SOURCE[run_start:run_end]
@@ -6526,7 +6549,7 @@ class TaskApiTest(unittest.TestCase):
         # /api/settings 的成功路径要写 .env，给它一份临时 .env（否则小 body 也返回 400，
         # 就分不清 400 是「超限」还是「写不了 .env」）。
         env_path = Path(self.tmp.name) / ".env"
-        env_path.write_text("QQ_DIGEST_CATCHUP_HOURS=24\n", encoding="utf-8")
+        env_path.write_text("NOTI_CATCHUP_HOURS=24\n", encoding="utf-8")
         self.server.settings.env_file = env_path
         cases = (
             ("/api/settings", ('{"catchup_enabled": true, "catchup_hours": 72, "padding": "%s"}' % ("a" * (64 * 1024))).encode(),
@@ -6628,7 +6651,7 @@ class TaskApiTest(unittest.TestCase):
     def test_hosting_settings_round_trip(self) -> None:
         """托管开关只往返引擎/开机启动/浮球；「退出用户 QQ」这套随 NapCat 一起删除。"""
         env_path = Path(self.tmp.name) / ".env"
-        env_path.write_text("NOTICEHUB_HOSTING_AUTO_ON_START=0\nNOTICEHUB_AUTOSTART=0\nKEEP=yes\n", encoding="utf-8")
+        env_path.write_text("NOTI_HOSTING_AUTO_ON_START=0\nNOTI_AUTOSTART=0\nKEEP=yes\n", encoding="utf-8")
         self.server.settings.env_file = env_path
         payload = json.dumps({"auto_on_start": True, "autostart": False, "quit_qq": False, "restore_qq": True}).encode()
         request = urllib.request.Request(f"{self.base}/api/settings", data=payload, headers={"X-Token":"secret", "Content-Type":"application/json"}, method="POST")
@@ -6639,28 +6662,28 @@ class TaskApiTest(unittest.TestCase):
         self.assertNotIn("quit_qq", data)
         self.assertNotIn("restore_qq", data)
         raw = env_path.read_text(encoding="utf-8")
-        self.assertIn("NOTICEHUB_HOSTING_AUTO_ON_START=1", raw)
+        self.assertIn("NOTI_HOSTING_AUTO_ON_START=1", raw)
         self.assertIn("KEEP=yes", raw)
         self.assertNotIn("QUIT_QQ", raw)
 
     def test_floatball_setting_defaults_off_and_round_trips(self) -> None:
         """浮球默认关闭：GET 回 false；POST true 写进 .env 且立刻能读回，false 亦然。"""
         env_path = Path(self.tmp.name) / ".env"
-        env_path.write_text("QQ_DIGEST_AUTOSTART=0\nKEEP=yes\n", encoding="utf-8")
+        env_path.write_text("NOTI_AUTOSTART=0\nKEEP=yes\n", encoding="utf-8")
         self.server.settings.env_file = env_path
         self.assertFalse(self._get("/api/settings", "secret")["floatball_enabled"])
         self.assertTrue(self._post("/api/settings", {"floatball_enabled": True})["ok"])
         self.assertTrue(self._get("/api/settings", "secret")["floatball_enabled"])
-        self.assertIn("NOTICEHUB_FLOATBALL_ENABLED=1", env_path.read_text(encoding="utf-8"))
+        self.assertIn("NOTI_FLOATBALL_ENABLED=1", env_path.read_text(encoding="utf-8"))
         self.assertTrue(self._post("/api/settings", {"floatball_enabled": False})["ok"])
         self.assertFalse(self._get("/api/settings", "secret")["floatball_enabled"])
-        self.assertIn("NOTICEHUB_FLOATBALL_ENABLED=0", env_path.read_text(encoding="utf-8"))
+        self.assertIn("NOTI_FLOATBALL_ENABLED=0", env_path.read_text(encoding="utf-8"))
         self.assertIn("KEEP=yes", env_path.read_text(encoding="utf-8"))
 
     def test_task71_unauthorized_routes_have_no_side_effects(self) -> None:
         with (
-            mock.patch("noticehub.webapp.catchup") as catchup_module,
-            mock.patch("noticehub.webapp.inbox") as inbox_module,
+            mock.patch("noti.webapp.catchup") as catchup_module,
+            mock.patch("noti.webapp.inbox") as inbox_module,
             mock.patch.object(self.store, "inbox_items") as inbox_items,
             mock.patch.object(self.store, "inbox_counts") as inbox_counts,
             mock.patch.object(self.store, "delete_inbox_items") as delete_inbox_items,
@@ -6701,7 +6724,7 @@ class TaskApiTest(unittest.TestCase):
     def test_history_floor_validates_and_returns_local_cache_boundary(self) -> None:
         fake = mock.Mock()
         fake.available_floor.return_value = {"floor_ts": "2026-10-01T08:00:00", "total_seen": 42, "pages": 2, "error": ""}
-        with mock.patch("noticehub.webapp.catchup", fake):
+        with mock.patch("noti.webapp.catchup", fake):
             result = self._get("/api/history/floor?group_id=g1", "secret")
             self.assertEqual(
                 result,
@@ -6723,7 +6746,7 @@ class TaskApiTest(unittest.TestCase):
         """没探满上限就是「已到缓存底线」，不能贴 partial 标签。"""
         fake = mock.Mock()
         fake.available_floor.return_value = {"floor_ts": "2026-09-01T08:00:00", "total_seen": 300, "pages": 1, "error": ""}
-        with mock.patch("noticehub.webapp.catchup", fake):
+        with mock.patch("noti.webapp.catchup", fake):
             result = self._get("/api/history/floor?group_id=g1", "secret")
         self.assertFalse(result["partial"])
         self.assertEqual(result["note"], "")
@@ -6753,7 +6776,7 @@ class TaskApiTest(unittest.TestCase):
             classify_done.set()
             return {"ok": True, "classified": 2, "counts": {"notice": 1, "suspect": 1, "noise": 0}, "method": "heuristic", "error": ""}
 
-        with mock.patch("noticehub.webapp.catchup.backfill_range", side_effect=backfill) as backfill_mock, mock.patch("noticehub.webapp.inbox.classify_messages", side_effect=classify) as classify_mock:
+        with mock.patch("noti.webapp.catchup.backfill_range", side_effect=backfill) as backfill_mock, mock.patch("noti.webapp.inbox.classify_messages", side_effect=classify) as classify_mock:
             started = self._post("/api/history/fetch", {"groups": ["g1"], "since": "2026-10-01", "until": "2026-10-02"})
             self.assertEqual(started, {"ok": True, "started": True})
             self.assertTrue(history_started.wait(2))
@@ -6835,8 +6858,8 @@ class TaskApiTest(unittest.TestCase):
             return {"ok": True, "inserted": 0, "error": ""}
 
         with (
-            mock.patch("noticehub.webapp.catchup.backfill_range", side_effect=backfill),
-            mock.patch("noticehub.webapp.inbox.classify_messages", side_effect=classify),
+            mock.patch("noti.webapp.catchup.backfill_range", side_effect=backfill),
+            mock.patch("noti.webapp.inbox.classify_messages", side_effect=classify),
         ):
             started = self._post("/api/inbox/classify", {"groups": ["g1"]})
             self.assertTrue(started["started"])
@@ -7057,7 +7080,7 @@ class TaskApiTest(unittest.TestCase):
         附件记录那张图永远 404——而它本来是唯一能出图的路径。这条用例必须真的走
         「下载落盘 → 留原图 → 发 GET」，不许往 ``files/`` 里手搓文件冒充。
         """
-        from noticehub import attachments as att
+        from noti import attachments as att
 
         records: list[dict] = []
         worker = att.AttachmentWorker(self.settings, records.append)
@@ -7231,7 +7254,7 @@ class TaskApiTest(unittest.TestCase):
 
     def test_catchup_settings_round_trip_existing_keys_and_preserves_env(self) -> None:
         env_path = Path(self.tmp.name) / ".env"
-        env_path.write_text("QQ_DIGEST_CATCHUP_ENABLED=0\nQQ_DIGEST_CATCHUP_HOURS=24\nKEEP=yes\n", encoding="utf-8")
+        env_path.write_text("NOTI_CATCHUP_ENABLED=0\nNOTI_CATCHUP_HOURS=24\nKEEP=yes\n", encoding="utf-8")
         self.server.settings.env_file = env_path
         self.assertEqual(self._get("/api/settings", "secret")["catchup_hours"], 24)
         result = self._post("/api/settings", {"catchup_enabled": True, "catchup_hours": 72})
@@ -7243,10 +7266,10 @@ class TaskApiTest(unittest.TestCase):
         saved = self._get("/api/settings", "secret")
         self.assertTrue(saved["catchup_enabled"])
         self.assertEqual(saved["catchup_hours"], 72)
-        self.assertEqual(env_path.read_text(encoding="utf-8"), "NOTICEHUB_CATCHUP_ENABLED=1\nNOTICEHUB_CATCHUP_HOURS=72\nKEEP=yes\n")
+        self.assertEqual(env_path.read_text(encoding="utf-8"), "NOTI_CATCHUP_ENABLED=1\nNOTI_CATCHUP_HOURS=72\nKEEP=yes\n")
 
     def test_lab_rules_setting_round_trip_and_hot_apply(self) -> None:
-        """自动整理规则开关：勾选即存 QQ_DIGEST_LAB_RULES，当次生效，回读一致。"""
+        """自动整理规则开关：勾选即存 NOTI_LAB_RULES，当次生效，回读一致。"""
         env_path = Path(self.tmp.name) / ".env"
         env_path.write_text("KEEP=yes\n", encoding="utf-8")
         self.server.settings.env_file = env_path
@@ -7265,13 +7288,13 @@ class TaskApiTest(unittest.TestCase):
         self.assertFalse(saved["lab_rules"])
 
         text = env_path.read_text(encoding="utf-8")
-        self.assertIn("NOTICEHUB_LAB_RULES=0", text)
+        self.assertIn("NOTI_LAB_RULES=0", text)
         self.assertIn("KEEP=yes", text, "只写这一项，别的行要原样保留")
 
         # 打开：写 1 并回读为 True
         self.assertTrue(self._post("/api/settings", {"lab_rules": True})["ok"])
         self.assertTrue(self._get("/api/settings", "secret")["lab_rules"])
-        self.assertIn("NOTICEHUB_LAB_RULES=1", env_path.read_text(encoding="utf-8"))
+        self.assertIn("NOTI_LAB_RULES=1", env_path.read_text(encoding="utf-8"))
 
         # 非布尔值拒绝；和别的设置混着存也要拒绝（避免一次请求写两个区块）
         bad_status, bad_body = self._lab_request("POST", "/api/settings", payload={"lab_rules": "yes"})
@@ -7342,10 +7365,10 @@ class TaskApiTest(unittest.TestCase):
         self.assertTrue(result["ok"], result)
         self.assertTrue(result["manual_key"])
         text = env_path.read_text(encoding="utf-8")
-        self.assertIn("NOTICEHUB_WECHAT_KEY=" + key.lower(), text, "统一存小写")
+        self.assertIn("NOTI_WECHAT_KEY=" + key.lower(), text, "统一存小写")
         self.assertIn("KEEP=yes", text, "只写这一行，别的行原样保留")
         self.assertEqual(self.settings.wechat_key, key.lower())
-        self.assertEqual(os.environ.get("NOTICEHUB_WECHAT_KEY"), key.lower())
+        self.assertEqual(os.environ.get("NOTI_WECHAT_KEY"), key.lower())
 
     def test_wechat_manual_key_get_never_echoes_the_secret(self) -> None:
         """GET /api/settings 只回 bool，不把密钥原文带回页面（同 /api/wechat/status）。"""
@@ -7364,7 +7387,7 @@ class TaskApiTest(unittest.TestCase):
         self.assertEqual(status, 400)
         self.assertIn("64 位十六进制", body["error"])
         self.assertNotIn("deadbeef", body["error"])
-        self.assertNotIn("NOTICEHUB_WECHAT_KEY", env_path.read_text(encoding="utf-8"))
+        self.assertNotIn("NOTI_WECHAT_KEY", env_path.read_text(encoding="utf-8"))
         self.assertEqual(self.settings.wechat_key, "")
 
     def test_wechat_manual_key_non_string_is_rejected(self) -> None:
@@ -7382,8 +7405,8 @@ class TaskApiTest(unittest.TestCase):
         self.assertTrue(cleared["ok"], cleared)
         self.assertFalse(cleared["manual_key"])
         self.assertEqual(self.settings.wechat_key, "")
-        self.assertIsNone(os.environ.get("NOTICEHUB_WECHAT_KEY"))
-        self.assertIn("NOTICEHUB_WECHAT_KEY=\n", env_path.read_text(encoding="utf-8"))
+        self.assertIsNone(os.environ.get("NOTI_WECHAT_KEY"))
+        self.assertIn("NOTI_WECHAT_KEY=\n", env_path.read_text(encoding="utf-8"))
         self.assertFalse(self._get("/api/settings", "secret")["manual_key"])
 
     def test_push_settings_round_trip_hot_applies_and_masks_secrets(self) -> None:
@@ -7413,7 +7436,7 @@ class TaskApiTest(unittest.TestCase):
         self.assertIn("WXPUSHER_APP_TOKEN=AT_abcdefgh1234", text)
         self.assertIn("WXPUSHER_UIDS=UID_1111,UID_2222", text)
         self.assertIn("WXPUSHER_TOPIC_IDS=12,34", text)
-        self.assertIn("NOTICEHUB_WEBHOOKS=https://example.com/hook/abcd", text)
+        self.assertIn("NOTI_WEBHOOKS=https://example.com/hook/abcd", text)
         self.assertIn("KEEP=yes", text)
         # 响应与 /api/meta 都只给尾 4 位，不回明文
         self.assertNotIn("AT_abcdefgh1234", json.dumps(result))
@@ -7431,7 +7454,7 @@ class TaskApiTest(unittest.TestCase):
         self.assertTrue(cleared["ok"])
         self.assertEqual(self.settings.webhook_urls, ())
         self.assertNotIn("webhook", cleared["channels"])
-        self.assertNotIn("NOTICEHUB_WEBHOOKS=https://example.com/hook/abcd", env_path.read_text(encoding="utf-8"))
+        self.assertNotIn("NOTI_WEBHOOKS=https://example.com/hook/abcd", env_path.read_text(encoding="utf-8"))
 
     def test_push_settings_reject_invalid_values_without_writing(self) -> None:
         env_path = Path(self.tmp.name) / ".env"
@@ -7514,10 +7537,10 @@ class TaskApiTest(unittest.TestCase):
         self.assertEqual(self.settings.dashscope_api_key, "sk-test-abcd1234")
         self.assertEqual(self.settings.vision_model, "deepseek-flash")
         text = env_path.read_text(encoding="utf-8")
-        self.assertIn("NOTICEHUB_LLM=1", text)
-        self.assertIn("NOTICEHUB_LLM_ENDPOINT=https://api.deepseek.com/chat/completions", text)
-        self.assertIn("NOTICEHUB_LLM_MODEL=deepseek-flash", text)
-        self.assertIn("NOTICEHUB_LLM_API_KEY=sk-test-abcd1234", text)
+        self.assertIn("NOTI_LLM=1", text)
+        self.assertIn("NOTI_LLM_ENDPOINT=https://api.deepseek.com/chat/completions", text)
+        self.assertIn("NOTI_LLM_MODEL=deepseek-flash", text)
+        self.assertIn("NOTI_LLM_API_KEY=sk-test-abcd1234", text)
         self.assertIn("KEEP=yes", text)
         meta = self._get("/api/meta", "secret")
         self.assertEqual(meta["llm"]["provider"], "deepseek")
@@ -7535,7 +7558,7 @@ class TaskApiTest(unittest.TestCase):
         self.assertTrue(off["ok"])
         self.assertFalse(off["llm"]["enabled"])
         self.assertFalse(self.settings.llm_enabled)
-        self.assertIn("NOTICEHUB_LLM=0", env_path.read_text(encoding="utf-8"))
+        self.assertIn("NOTI_LLM=0", env_path.read_text(encoding="utf-8"))
 
     def test_llm_settings_reject_invalid_values_without_writing(self) -> None:
         env_path = Path(self.tmp.name) / ".env"
@@ -7598,7 +7621,7 @@ class TaskApiTest(unittest.TestCase):
         fake.hosting_status.return_value = {"ok": True, "hosting_active": False, "napcat_running": False, "napcat_online": False, "user_qq_running": False}
         fake.start.return_value = {"ok": True, "steps": [], "error": None}
         fake.stop.return_value = {"ok": True, "steps": [], "error": None}
-        with mock.patch("noticehub.webapp.hosting", fake):
+        with mock.patch("noti.webapp.hosting", fake):
             self.assertTrue(self._get("/api/hosting/status", "secret")["ok"])
             for endpoint in ("/api/hosting/start", "/api/hosting/stop"):
                 request = urllib.request.Request(self.base + endpoint, data=b"{}", headers={"X-Token":"secret", "Content-Type":"application/json"}, method="POST")
@@ -7606,7 +7629,7 @@ class TaskApiTest(unittest.TestCase):
         fake.start.assert_called_once_with(self.server.settings, uin=None); fake.stop.assert_called_once_with(self.server.settings)
 
     def test_hosting_module_failure_returns_json(self) -> None:
-        with mock.patch("noticehub.webapp.hosting", None):
+        with mock.patch("noti.webapp.hosting", None):
             data = self._get("/api/hosting/status", "secret")
         self.assertFalse(data["ok"])
 
@@ -7614,14 +7637,17 @@ class TaskApiTest(unittest.TestCase):
         request = urllib.request.Request(f"{self.base}/?token=secret")
         with urllib.request.urlopen(request, timeout=5) as response:
             page = response.read().decode("utf-8")
-        # QQ 卡文案精简后只留：独立目录不动平时 QQ、保持登录、点启动引擎/打开 QQ、登录后自动接入。
-        for text in ("引擎装在独立目录，不会动你平时用的 QQ。", "保持 QQ 登录。",
-                     "登录后小诺会自动接入，不用在这里扫码。",
-                     "点「启动引擎」，再点「打开 QQ」，在 QQ 窗口里登录要接入的账号。",
+        # QQ 卡只留：状态、下一步操作和一句保持登录提示；重复说明与「用小号」建议全部删除。
+        for text in ("engine_missing: { primary: ['auto-setup', '安装引擎'], secondary: null, engine: '还没装 QQ 引擎。', nextStep: '点「安装引擎」，装好会自动启动。' }",
+                     "nextStep: '点「启动引擎」，启动后再登录 QQ。'",
+                     "nextStep: '点「打开 QQ」登录；保持登录，退出后消息会停。'",
+                     "；保持登录，退出后消息会停。'",
                      "选择订阅群", "QQ 接入由第三方运行时 SnowLuma 完成"):
             self.assertIn(text, PAGE_SOURCE, text)
-        # 长说明与 agent 提示已删除，避免设置页再变长。
-        for gone in ("不会动你平时使用的电脑版 QQ", "移除该目录即可卸载",
+        # 长说明、重复登录指引、小号建议与 agent 提示已删除，避免设置页再变长。
+        for gone in ("不会动你平时使用的电脑版 QQ", "引擎装在独立目录，不会动你平时用的 QQ。",
+                     "移除该目录即可卸载", "怎么登录", "不用在这里扫码", "保持 QQ 登录。",
+                     "建议用小号", "建议使用小号", "主号",
                      "引擎注入的是你电脑上正在登录的 QQ", "一个 QQ 一份登录", "建议让 agent",
                      "把这一段发给它"):
             self.assertNotIn(gone, PAGE_SOURCE, gone)
@@ -7720,9 +7746,9 @@ class LanHostLookupTest(unittest.TestCase):
             return real_getaddrinfo(*args, **kwargs)
 
         try:
-            with mock.patch("noticehub.webapp.socket.getaddrinfo", side_effect=slow_getaddrinfo), mock.patch(
-                "noticehub.webapp._lan_ipv4", return_value="192.168.8.10"
-            ), mock.patch("noticehub.webapp._adapter_ipv4s", return_value=[]):
+            with mock.patch("noti.webapp.socket.getaddrinfo", side_effect=slow_getaddrinfo), mock.patch(
+                "noti.webapp._lan_ipv4", return_value="192.168.8.10"
+            ), mock.patch("noti.webapp._adapter_ipv4s", return_value=[]):
                 started = time.monotonic()
                 hosts = webapp._lan_hosts()
                 elapsed = time.monotonic() - started
@@ -7738,9 +7764,9 @@ class LanHostLookupTest(unittest.TestCase):
             calls.append(args)
             return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.168.8.11", 0))]
 
-        with mock.patch("noticehub.webapp.socket.getaddrinfo", side_effect=fake_getaddrinfo), mock.patch(
-            "noticehub.webapp._lan_ipv4", return_value="192.168.8.10"
-        ), mock.patch("noticehub.webapp._adapter_ipv4s", return_value=[]):
+        with mock.patch("noti.webapp.socket.getaddrinfo", side_effect=fake_getaddrinfo), mock.patch(
+            "noti.webapp._lan_ipv4", return_value="192.168.8.10"
+        ), mock.patch("noti.webapp._adapter_ipv4s", return_value=[]):
             first = webapp._lan_hosts()
             second = webapp._lan_hosts()
         self.assertEqual(len(calls), 1)
@@ -7756,9 +7782,9 @@ class LanHostLookupTest(unittest.TestCase):
             raise subprocess.TimeoutExpired("Get-NetIPAddress", 3.0)
 
         try:
-            with mock.patch("noticehub.webapp.subprocess.run", side_effect=slow_run), mock.patch(
-                "noticehub.webapp._lan_ipv4", return_value="192.168.8.10"
-            ), mock.patch("noticehub.webapp.socket.getaddrinfo", return_value=[]):
+            with mock.patch("noti.webapp.subprocess.run", side_effect=slow_run), mock.patch(
+                "noti.webapp._lan_ipv4", return_value="192.168.8.10"
+            ), mock.patch("noti.webapp.socket.getaddrinfo", return_value=[]):
                 started = time.monotonic()
                 hosts = webapp._lan_hosts()
                 elapsed = time.monotonic() - started
@@ -7813,11 +7839,11 @@ class PairingNetworkDiagnosticsTest(unittest.TestCase):
     def test_lan_hosts_prefers_adapter_enumeration_without_fallback(self) -> None:
         with (
             mock.patch(
-                "noticehub.webapp._adapter_ipv4s",
+                "noti.webapp._adapter_ipv4s",
                 return_value=["192.168.8.20", "192.168.8.20", "127.0.0.1"],
             ),
-            mock.patch("noticehub.webapp._lan_ipv4") as lan_ipv4,
-            mock.patch("noticehub.webapp._hostname_ipv4s") as hostname,
+            mock.patch("noti.webapp._lan_ipv4") as lan_ipv4,
+            mock.patch("noti.webapp._hostname_ipv4s") as hostname,
         ):
             hosts = webapp._lan_hosts()
         self.assertEqual(hosts, ["192.168.8.20"])
@@ -7826,9 +7852,9 @@ class PairingNetworkDiagnosticsTest(unittest.TestCase):
 
     def test_lan_hosts_falls_back_when_adapter_enumeration_is_empty(self) -> None:
         with (
-            mock.patch("noticehub.webapp._adapter_ipv4s", return_value=[]),
-            mock.patch("noticehub.webapp._lan_ipv4", return_value="192.168.8.10") as lan_ipv4,
-            mock.patch("noticehub.webapp._hostname_ipv4s", return_value=["192.168.8.11"]) as hostname,
+            mock.patch("noti.webapp._adapter_ipv4s", return_value=[]),
+            mock.patch("noti.webapp._lan_ipv4", return_value="192.168.8.10") as lan_ipv4,
+            mock.patch("noti.webapp._hostname_ipv4s", return_value=["192.168.8.11"]) as hostname,
         ):
             hosts = webapp._lan_hosts()
         self.assertEqual(hosts, ["192.168.8.10", "192.168.8.11"])
@@ -7848,7 +7874,7 @@ class PairingNetworkDiagnosticsTest(unittest.TestCase):
         return rule
 
     def test_firewall_detects_enabled_inbound_allow_rule(self) -> None:
-        with mock.patch("noticehub.host_actions.firewall_inbound_rules", return_value=(self._inbound_rule(),)):
+        with mock.patch("noti.host_actions.firewall_inbound_rules", return_value=(self._inbound_rule(),)):
             result = webapp._firewall_allows(8766)
         self.assertTrue(result["checked"])
         self.assertTrue(result["allowed"])
@@ -7856,7 +7882,7 @@ class PairingNetworkDiagnosticsTest(unittest.TestCase):
         self.assertIn("localport=8766", result["command"])
 
     def test_firewall_does_not_treat_other_ports_as_open(self) -> None:
-        with mock.patch("noticehub.host_actions.firewall_inbound_rules", return_value=(self._inbound_rule(),)):
+        with mock.patch("noti.host_actions.firewall_inbound_rules", return_value=(self._inbound_rule(),)):
             result = webapp._firewall_allows(8767)
         self.assertTrue(result["checked"])
         self.assertFalse(result["allowed"])
@@ -7869,21 +7895,21 @@ class PairingNetworkDiagnosticsTest(unittest.TestCase):
             self._inbound_rule(action="Block"),
             self._inbound_rule(localport="8767"),
         )
-        with mock.patch("noticehub.host_actions.firewall_inbound_rules", return_value=rules):
+        with mock.patch("noti.host_actions.firewall_inbound_rules", return_value=rules):
             result = webapp._firewall_allows(8766)
         self.assertTrue(result["checked"])
         self.assertFalse(result["allowed"])
 
     def test_firewall_accepts_any_port_rule(self) -> None:
         with mock.patch(
-            "noticehub.host_actions.firewall_inbound_rules",
+            "noti.host_actions.firewall_inbound_rules",
             return_value=(self._inbound_rule(localport="Any"),),
         ):
             result = webapp._firewall_allows(8766)
         self.assertTrue(result["allowed"])
 
     def test_firewall_reports_unchecked_when_rules_cannot_be_read(self) -> None:
-        with mock.patch("noticehub.host_actions.firewall_inbound_rules", return_value=()):
+        with mock.patch("noti.host_actions.firewall_inbound_rules", return_value=()):
             result = webapp._firewall_allows(8766)
         self.assertFalse(result["checked"])
         self.assertFalse(result["allowed"])
@@ -7891,7 +7917,7 @@ class PairingNetworkDiagnosticsTest(unittest.TestCase):
 
     def test_firewall_rule_list_is_cached_across_ports(self) -> None:
         stdout = (
-            b"Rule Name: notice-hub 8766\r\n"
+            b"Rule Name: noti 8766\r\n"
             b"Enabled: Yes\r\n"
             b"Direction: In\r\n"
             b"LocalPort: 8766\r\n"
@@ -7903,8 +7929,8 @@ class PairingNetworkDiagnosticsTest(unittest.TestCase):
             mock.patch.object(webapp.os, "name", "nt"),
             # host_actions.is_windows() 看的是 sys.platform，不是 os.name：
             # 只 patch os.name 时这个用例在 linux/macos 上根本不跑 netsh（call_count 0）。
-            mock.patch("noticehub.host_actions.is_windows", return_value=True),
-            mock.patch("noticehub.webapp.subprocess.run", return_value=completed) as run,
+            mock.patch("noti.host_actions.is_windows", return_value=True),
+            mock.patch("noti.webapp.subprocess.run", return_value=completed) as run,
         ):
             first = webapp._firewall_allows(8766)
             second = webapp._firewall_allows(8767)
@@ -7915,26 +7941,26 @@ class PairingNetworkDiagnosticsTest(unittest.TestCase):
 
     def test_tailscale_status_hint_explains_login_needed(self) -> None:
         completed = mock.Mock(returncode=0, stdout=b'{"BackendState": "NeedsLogin"}')
-        with mock.patch("noticehub.webapp.subprocess.run", return_value=completed):
+        with mock.patch("noti.webapp.subprocess.run", return_value=completed):
             hint = webapp._tailscale_status_hint("tailscale")
         self.assertIn("还没登录", hint)
 
     def test_tailscale_status_hint_is_silent_when_running(self) -> None:
         completed = mock.Mock(returncode=0, stdout=b'{"BackendState": "Running"}')
-        with mock.patch("noticehub.webapp.subprocess.run", return_value=completed):
+        with mock.patch("noti.webapp.subprocess.run", return_value=completed):
             self.assertEqual(webapp._tailscale_status_hint("tailscale"), "")
 
     def test_tailscale_status_hint_explains_unreachable_command(self) -> None:
-        with mock.patch("noticehub.webapp.subprocess.run", side_effect=OSError("boom")):
+        with mock.patch("noti.webapp.subprocess.run", side_effect=OSError("boom")):
             hint = webapp._tailscale_status_hint("tailscale")
         self.assertIn("没连上 Tailscale", hint)
 
     def test_tailscale_funnel_refuses_before_running_commands_when_not_logged_in(self) -> None:
         hint = "Tailscale 还没登录：请先打开 Tailscale 用同一个账号登录，再点一次「开通公网入口」。"
         with (
-            mock.patch("noticehub.tunnel.tailscale_executable", return_value="tailscale"),
-            mock.patch("noticehub.tunnel.status_hint", return_value=hint),
-            mock.patch("noticehub.tunnel.subprocess.run") as run,
+            mock.patch("noti.tunnel.tailscale_executable", return_value="tailscale"),
+            mock.patch("noti.tunnel.status_hint", return_value=hint),
+            mock.patch("noti.tunnel.subprocess.run") as run,
         ):
             result = webapp._enable_tailscale_funnel(8766)
         self.assertFalse(result["ok"])
@@ -8614,7 +8640,7 @@ function renderFirewallForScenario(firewall, seed) {
 function scenarioFirewallRenderStoresPort() {
   const env = renderFirewallForScenario({
     checked: true, allowed: false, port: 18766,
-    command: 'netsh advfirewall firewall add rule name=notice-hub'
+    command: 'netsh advfirewall firewall add rule name=noti'
   });
   const box = env.elements['pair-firewall'];
   const text = env.elements['pair-firewall-text'].textContent;
@@ -8628,7 +8654,7 @@ function scenarioFirewallRenderStoresPort() {
 // 不能把「没查成」说成「确认未放行」；已放行（allowed=true）时整块收起。
 function scenarioFirewallRenderUncheckedKeepsEntry() {
   const unchecked = renderFirewallForScenario(
-    { checked: false, allowed: false, port: 18766, command: 'netsh advfirewall firewall add rule name=notice-hub' },
+    { checked: false, allowed: false, port: 18766, command: 'netsh advfirewall firewall add rule name=noti' },
     { allowDisabled: true });
   const box = unchecked.elements['pair-firewall'];
   const text = unchecked.elements['pair-firewall-text'].textContent;
@@ -8742,7 +8768,7 @@ function scenarioFirewallScriptBlobAsciiPort() {
   const asciiOnly = !/[^\x00-\x7F]/.test(captured.text);
   const hint = env.elements['pair-firewall-script-hint'];
   const pass = captured.text.indexOf('localport=18766') >= 0
-    && captured.text.indexOf('name="notice-hub 18766"') >= 0
+    && captured.text.indexOf('name="noti 18766"') >= 0
     && captured.text.indexOf('@echo off') === 0
     && captured.text.indexOf('pause') >= 0
     && asciiOnly
@@ -9436,7 +9462,7 @@ chain.then(function () {
         self.assertNotIn("首选：让 AI 助手代做", PAGE_SOURCE)
         self.assertNotIn("帮我取微信密钥并写进小诺的 .env", PAGE_SOURCE)
         self.assertNotIn("wechat_receiver --write-env", PAGE_SOURCE)
-        self.assertNotIn("写进 .env 的 NOTICEHUB_WECHAT_KEY", PAGE_SOURCE)
+        self.assertNotIn("写进 .env 的 NOTI_WECHAT_KEY", PAGE_SOURCE)
         self.assertNotIn(r"tools\\wechat_probe.py --help", PAGE_SOURCE)
         self.assertNotIn("先读 tools", PAGE_SOURCE)
         self.assertLess(PAGE_SOURCE.index('id="wx-connect"'), PAGE_SOURCE.index('<details id="wx-key-guide">'))
@@ -9558,23 +9584,23 @@ class MetaPortSourceTests(unittest.TestCase):
         # 别的用例里 Settings.from_env() 会把 .env 灌进 os.environ（load_env_file 用 setdefault，
         # 灌进去就不退）。这两个键一旦残留，本用例读到的就是别人的端口和令牌 —— 全量跑时
         # 表现为 401/端口对不上。先摘干净，跑完再放回原值。
-        for key in ("QQ_DIGEST_WEB_PORT", "QQ_DIGEST_WEB_TOKEN"):
+        for key in ("NOTI_WEB_PORT", "NOTI_WEB_TOKEN"):
             previous = os.environ.pop(key, None)
             if previous is not None:
                 self.addCleanup(os.environ.__setitem__, key, previous)
         env_path = root / ".env"
         env_path.write_text(
-            "QQ_DIGEST_WEB_PORT=%d\nQQ_DIGEST_WEB_TOKEN=secret\n" % dotenv_port, encoding="utf-8"
+            "NOTI_WEB_PORT=%d\nNOTI_WEB_TOKEN=secret\n" % dotenv_port, encoding="utf-8"
         )
         patcher = mock.patch.dict(
             os.environ,
-            {"QQ_DIGEST_WEB_PORT": str(env_port)} if env_port is not None else {},
+            {"NOTI_WEB_PORT": str(env_port)} if env_port is not None else {},
             clear=False,
         )
         patcher.start()
         self.addCleanup(patcher.stop)
         if env_port is None:
-            os.environ.pop("QQ_DIGEST_WEB_PORT", None)
+            os.environ.pop("NOTI_WEB_PORT", None)
         settings = Settings.from_env(env_file=env_path)
         self.assertEqual(settings.web_port, env_port if env_port is not None else dotenv_port)
 
@@ -9634,7 +9660,7 @@ class SetupAdviceTests(unittest.TestCase):
                 return json.loads(response.read().decode("utf-8"))
 
     def test_every_platform_gets_plain_headline_and_valid_action(self) -> None:
-        from noticehub import routes
+        from noti import routes
 
         body = self._payload()
         api_paths = set(routes.GET_ROUTES) | set(routes.POST_ROUTES)
@@ -9736,7 +9762,7 @@ class EngineHonestWiringTests(unittest.TestCase):
         self.handler.server = mock.Mock(settings=self.settings)
 
     def test_clearing_live_cache_clears_the_engine_probe_cache(self) -> None:
-        from noticehub import qq_client
+        from noti import qq_client
 
         with mock.patch.object(qq_client, "clear_probe_cache") as clear:
             webapp._clear_engine_live_cache()
@@ -9809,10 +9835,10 @@ class BoundedEngineResponseTests(unittest.TestCase):
         )
 
     def test_oversized_engine_response_is_a_failure_not_a_json_decode_error(self) -> None:
-        from noticehub import snowluma_admin
+        from noti import snowluma_admin
 
         oversized = _BoundedFakeResponse([b"x" * (snowluma_admin.RESPONSE_BODY_LIMIT + 1)])
-        with mock.patch("noticehub.snowluma_admin.urllib.request.urlopen", return_value=oversized):
+        with mock.patch("noti.snowluma_admin.urllib.request.urlopen", return_value=oversized):
             with self.assertRaises(snowluma_admin.EngineError) as caught:
                 snowluma_admin.api_call(self.settings, "get_login_info")
         message = str(caught.exception)
@@ -9822,11 +9848,11 @@ class BoundedEngineResponseTests(unittest.TestCase):
         self.assertEqual(oversized.reads, 2, "到上限就停，最多多读 1 字节判断超限")
 
         good = _BoundedFakeResponse([json.dumps({"status": "ok", "retcode": 0, "data": {"x": 1}}).encode("utf-8")])
-        with mock.patch("noticehub.snowluma_admin.urllib.request.urlopen", return_value=good):
+        with mock.patch("noti.snowluma_admin.urllib.request.urlopen", return_value=good):
             self.assertEqual(snowluma_admin.api_call(self.settings, "get_login_info")["data"], {"x": 1})
 
     def test_dripping_engine_response_fails_fast_instead_of_hanging(self) -> None:
-        from noticehub import snowluma_admin
+        from noti import snowluma_admin
 
         response = _BoundedFakeResponse([b"x" * 10], chunk_size=1)
         ticks = iter([0.0, 1.0, 2.0, 999.0])
@@ -9835,7 +9861,7 @@ class BoundedEngineResponseTests(unittest.TestCase):
             return next(ticks, 999.0)
 
         started = time.perf_counter()
-        with mock.patch("noticehub.snowluma_admin.urllib.request.urlopen", return_value=response),              mock.patch.object(snowluma_admin.time, "monotonic", side_effect=fake_monotonic):
+        with mock.patch("noti.snowluma_admin.urllib.request.urlopen", return_value=response),              mock.patch.object(snowluma_admin.time, "monotonic", side_effect=fake_monotonic):
             with self.assertRaises(snowluma_admin.EngineError) as caught:
                 snowluma_admin.api_call(self.settings, "get_login_info")
         elapsed = time.perf_counter() - started

@@ -219,7 +219,7 @@ def start(
         "kind": "http",
         "port": fake.port,
         "base_url": fake.base_url,
-        "env": {"QQ_DIGEST_WEBHOOK_URL": fake.base_url + "/hook"},
+        "env": {"NOTI_WEBHOOK_URL": fake.base_url + "/hook"},
         "info": {
             "mode": mode,
             "requests_file": str(fake.requests_file),

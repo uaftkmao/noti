@@ -8,7 +8,7 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from noticehub import webapp
+from noti import webapp
 
 
 def _handler(settings=None, groups=(), **payloads):
@@ -28,8 +28,8 @@ def _handler(settings=None, groups=(), **payloads):
 
 
 def _sources(handler):
-    with mock.patch("noticehub.webapp.tunnel.tailscale_executable", return_value=""), \
-            mock.patch("noticehub.webapp._tailscale_public_app_url", return_value=""):
+    with mock.patch("noti.webapp.tunnel.tailscale_executable", return_value=""), \
+            mock.patch("noti.webapp._tailscale_public_app_url", return_value=""):
         return webapp._Handler._overview_payload(handler)["sources"]
 
 
@@ -108,7 +108,7 @@ class OverviewChaoxingTests(unittest.TestCase):
         )
         self.assertEqual(sources["chaoxing"]["state"], "error")
         self.assertEqual(sources["chaoxing"]["detail"], "登录已过期，需重新读取")
-        self.assertEqual(sources["chaoxing"]["action"], "重新读取学习通 Cookie")
+        self.assertEqual(sources["chaoxing"]["action"], "重新读取学习通登录凭证")
 
 
 if __name__ == "__main__":

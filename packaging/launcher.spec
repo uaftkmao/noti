@@ -21,7 +21,7 @@ for package in ("PIL", "pystray", "tkinter"):
     binaries += b
     hiddenimports += h
 
-# launcher 会 import noticehub.hosting / noticehub.config（与网页端共用同一份托管逻辑），
+# launcher 会 import noti.hosting / noti.config（与网页端共用同一份托管逻辑），
 # 所以 pathex 必须指向仓库根。
 a = Analysis(
     ["launcher.py"],
@@ -36,5 +36,6 @@ a = Analysis(
     noarchive=False,
 )
 pyz = PYZ(a.pure)
-exe = EXE(pyz, a.scripts, [], [], [], name="QQ-Notice-Hub", console=False, icon=_ICON, manifest=_MANIFEST, exclude_binaries=True, contents_directory="_launcher_internal")
-coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="QQ-Notice-Hub")
+exe = EXE(pyz, a.scripts, [], [], [], name="Noti", console=False, icon=_ICON, manifest=_MANIFEST, exclude_binaries=True, contents_directory="_launcher_internal")
+# PyInstaller dist 目录名不能叫 Noti：Windows 大小写不敏感，会和 service 产物的 dist/noti 撞名。
+coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="Noti-launcher")

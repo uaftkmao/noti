@@ -1,11 +1,11 @@
 """W3 平台替身：学习通接口（登录 / 课程 / 作业 / 通知 / 课时）。
 
-接线方式（`QQ_DIGEST_CHAOXING_BASE`）
+接线方式（`NOTI_CHAOXING_BASE`）
 ------------------------------------
-`noticehub/chaoxing_receiver.py` 的 `_resolve_endpoints()` 读
-`QQ_DIGEST_CHAOXING_BASE`：**只替换 scheme+host，path/query 保持写死的值**；不设置时
+`noti/chaoxing_receiver.py` 的 `_resolve_endpoints()` 读
+`NOTI_CHAOXING_BASE`：**只替换 scheme+host，path/query 保持写死的值**；不设置时
 行为与写死主机完全一致（后端2 已落地，`tests/test_chaoxing.py` 覆盖）。
-所以本替身给的环境变量是 `QQ_DIGEST_CHAOXING_BASE=http://127.0.0.1:<本替身端口>`，
+所以本替身给的环境变量是 `NOTI_CHAOXING_BASE=http://127.0.0.1:<本替身端口>`，
 `ChaoxingClient` 一 new 就指向这里，`validate_login()/my_courses()/notices()/work_list()`
 全走本地。
 
@@ -50,7 +50,7 @@ ROUTES = (
 )
 
 #: 后端2 在 `chaoxing_receiver.py` 里开的覆盖开关（仅 E2E 用）。
-BASE_ENV = "QQ_DIGEST_CHAOXING_BASE"
+BASE_ENV = "NOTI_CHAOXING_BASE"
 
 COURSE_LIST_HTML = """<!doctype html><html><body>
 <div class="course-list">
@@ -228,7 +228,7 @@ def start(mode: str = "ok", delay: float = 20.0) -> dict[str, Any]:
         "env": {BASE_ENV: base},
         "info": {
             "mode": mode,
-            "wiring": "ready: 注入 QQ_DIGEST_CHAOXING_BASE 后 ChaoxingClient 直接指向本替身（只换 scheme+host，path 不变）",
+            "wiring": "ready: 注入 NOTI_CHAOXING_BASE 后 ChaoxingClient 直接指向本替身（只换 scheme+host，path 不变）",
             "base_env": BASE_ENV,
             "routes": list(ROUTES),
             "fid": FID,

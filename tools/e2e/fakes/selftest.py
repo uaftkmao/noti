@@ -10,7 +10,7 @@
 **跑完自己删**（失败也删，除非 `--keep`）。沙箱里 python 写不了 %TEMP% 时，显式指一个仓库外目录：
     set NH_E2E_RUN_DIR=%TEMP%\\nh-e2e-manual
     python tools\\e2e\\fakes\\selftest.py
-注意：默认落点会经 `_rundir.ensure_outside_repo()` 校验，指到仓库内（如 `F:\\qq-notice-hub\\.tmp-*`）
+注意：默认落点会经 `_rundir.ensure_outside_repo()` 校验，指到仓库内（如 `<仓库>\.tmp-*`）
 会直接报错退出；`--root` 不走这项校验，但也别拿它往仓库里写，产物一样要在同一轮删掉。
 跑完确认 `git status --porcelain --untracked-files=all` 里没有残留。
 """
@@ -95,8 +95,8 @@ def selftest_onebot(root: Path) -> None:
         check("onebot: get_login_info 形状", status == 200 and payload.get("data", {}).get("nickname"),
               json.dumps(payload.get("data"), ensure_ascii=False))
         # 真接收端：起 DigestService 的 OneBot 接收器，经 /__inject 打进真实库
-        from noticehub.config import Settings
-        from noticehub.service import DigestService
+        from noti.config import Settings
+        from noti.service import DigestService
 
         data_dir = root / "onebot_service"
         settings = Settings(
@@ -139,22 +139,22 @@ def selftest_onebot(root: Path) -> None:
 def selftest_wechat(root: Path) -> None:
     import os
 
-    from noticehub import wechat_receiver as wr
+    from noti import wechat_receiver as wr
 
     group = "1234@chatroom"
     ok = start("wechat", mode="ok", root=str(root / "wechat_ok"))
     try:
-        os.environ["QQ_DIGEST_WECHAT_DIR"] = ok.env["QQ_DIGEST_WECHAT_DIR"]
-        os.environ["QQ_DIGEST_WECHAT_KEY"] = ok.env["QQ_DIGEST_WECHAT_KEY"]
+        os.environ["NOTI_WECHAT_DIR"] = ok.env["NOTI_WECHAT_DIR"]
+        os.environ["NOTI_WECHAT_KEY"] = ok.env["NOTI_WECHAT_KEY"]
         wr.clear_storage_cache()
         storage = wr.locate_storage()
         check("wechat: locate_storage 找到 db_storage", storage is not None and storage.is_dir(), str(storage))
         key = wr.resolve_key(storage, None)
         check("wechat: 手填 raw key 通过页校验", bool(key) and len(key) == 32)
-        records = wr.fetch_messages(storage_dir=ok.env["QQ_DIGEST_WECHAT_DIR"], groups=[group])
+        records = wr.fetch_messages(storage_dir=ok.env["NOTI_WECHAT_DIR"], groups=[group])
         check("wechat: 读出 2 条消息", len(records) == 2,
               json.dumps([r.get("content") for r in records], ensure_ascii=False))
-        names = wr.group_names(storage_dir=ok.env["QQ_DIGEST_WECHAT_DIR"])
+        names = wr.group_names(storage_dir=ok.env["NOTI_WECHAT_DIR"])
         check("wechat: 群名解析", names.get(group) == "学院通知群", json.dumps(names, ensure_ascii=False))
     finally:
         ok.stop()
@@ -165,7 +165,7 @@ def selftest_wechat(root: Path) -> None:
         target = Path(locked.info["storage"]) / "message" / "message_0.db"
         raised = ""
         try:
-            wr.decrypt_database(target, None, bytes.fromhex(locked.env["QQ_DIGEST_WECHAT_KEY"]))
+            wr.decrypt_database(target, None, bytes.fromhex(locked.env["NOTI_WECHAT_KEY"]))
         except BaseException as error:  # noqa: BLE001
             raised = type(error).__name__
         check("wechat: locked 模式读出真实 PermissionError", raised == "PermissionError", raised)
@@ -175,7 +175,7 @@ def selftest_wechat(root: Path) -> None:
             wr.resolve_key(wr.locate_storage(), None)
         except BaseException as error:  # noqa: BLE001
             verdict = "%s: %s" % (type(error).__name__, str(error)[:60])
-        check("wechat: locked 现状=报密钥错（已知缺陷，不改产品）", "QQ_DIGEST_WECHAT_KEY" in verdict, verdict)
+        check("wechat: locked 现状=报密钥错（已知缺陷，不改产品）", "NOTI_WECHAT_KEY" in verdict, verdict)
     finally:
         locked.stop()
     check("wechat: locked 停后目录已删", not Path(locked.info["root"]).exists())
@@ -183,7 +183,7 @@ def selftest_wechat(root: Path) -> None:
     missing = start("wechat", mode="missing", root=str(root / "wechat_missing"))
     try:
         wr.clear_storage_cache()
-        found = wr.locate_storage(missing.env["QQ_DIGEST_WECHAT_DIR"])
+        found = wr.locate_storage(missing.env["NOTI_WECHAT_DIR"])
         check("wechat: missing 模式找不到库", found is None, str(found))
     finally:
         missing.stop()
@@ -193,8 +193,8 @@ def selftest_wechat(root: Path) -> None:
 def selftest_dingtalk(root: Path) -> None:
     import os
 
-    from noticehub.config import Settings
-    from noticehub.dingtalk_receiver import DingTalkLocalReader
+    from noti.config import Settings
+    from noti.dingtalk_receiver import DingTalkLocalReader
 
     ok = start("dingtalk", root=str(root / "dingtalk_ok"))
     try:
@@ -270,10 +270,10 @@ def selftest_push(root: Path) -> None:
 
 # ---------------------------------------------------------------- chaoxing
 def selftest_chaoxing(root: Path) -> None:
-    """真链路：注入 QQ_DIGEST_CHAOXING_BASE 后，产品的 ChaoxingClient 直接指向替身。"""
+    """真链路：注入 NOTI_CHAOXING_BASE 后，产品的 ChaoxingClient 直接指向替身。"""
     import os
 
-    from noticehub.chaoxing_receiver import (
+    from noti.chaoxing_receiver import (
         CHAOXING_BASE_ENV,
         ChaoxingAuthError,
         ChaoxingClient,
@@ -309,8 +309,8 @@ def selftest_chaoxing(root: Path) -> None:
         hits = ok.impl.hit_count() if ok.impl is not None else -1
         check("chaoxing: 替身真的收到请求", hits >= 4, "hits=%s" % hits)
         # 「逐门课抓作业详情」真链路：course_page（带签名）→ work_list → 相对 detail → 解出作业
-        from noticehub.chaoxing_receiver import ChaoxingReader
-        from noticehub.config import Settings
+        from noti.chaoxing_receiver import ChaoxingReader
+        from noti.config import Settings
 
         reader = ChaoxingReader(
             Settings(chaoxing_enabled=True, chaoxing_cookie="e2e=cookie"),

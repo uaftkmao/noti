@@ -147,8 +147,8 @@ def run(app) -> None:
     assert payload.get("update_channel") == "", f"off 应被收敛成空串，实际 {payload.get('update_channel')!r}"
     assert _channel(app) != "off", f"后端不该把 off 当有效通道，回读是 {_channel(app)!r}"
     env_text = (app.install.install_dir / ".env").read_text(encoding="utf-8", errors="replace")
-    env_lines = [line for line in env_text.splitlines() if line.startswith("QQ_DIGEST_UPDATE_CHANNEL=")]
-    assert env_lines and env_lines[0].strip() == "QQ_DIGEST_UPDATE_CHANNEL=", f".env 里的通道没被清空：{env_lines!r}"
+    env_lines = [line for line in env_text.splitlines() if line.startswith("NOTI_UPDATE_CHANNEL=")]
+    assert env_lines and env_lines[0].strip() == "NOTI_UPDATE_CHANNEL=", f".env 里的通道没被清空：{env_lines!r}"
     # 刷新后页面不能崩，且不会出现第三个单选
     app.goto("/")
     _open_settings(app)

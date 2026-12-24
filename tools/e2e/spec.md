@@ -93,25 +93,25 @@ def run(app):
 
 ## 4. cold_install() 时序
 
-1. 取安装包（默认 `packaging/QQ-Notice-Hub.zip`；小于 1 MiB 直接报「打包没完成」）。
+1. 取安装包（默认 `packaging/Noti.zip`；小于 1 MiB 直接报「打包没完成」）。
 2. 在 `%TEMP%\nh-e2e-<guid>` 建根目录，解包到 `install/`（保留 zip 里的目录结构）。
 3. 要一个**空闲端口**（跳过 8765–8768，且 ≥ 18000）与**随机令牌**。
-4. 先写 `.env`（见 §5），再 `QQ-Notice-Hub.exe`：`cwd=install/`、`BROWSER=nonexistent-browser-probe`、
+4. 先写 `.env`（见 §5），再 `Noti.exe`：`cwd=install/`、`BROWSER=nonexistent-browser-probe`、
    `CREATE_NO_WINDOW`（不弹窗、不弹浏览器）。
 5. 轮询 `GET /api/health`，≤90s 到 200 视为就绪；进程提前退出则立刻失败并给出日志目录。
-6. `teardown()`：先 `QQ-Notice-Hub.exe --quit` 走官方退出，15s 内端口未关则 `taskkill /F /T`；
+6. `teardown()`：先 `Noti.exe --quit` 走官方退出，15s 内端口未关则 `taskkill /F /T`；
    最后删目录（`--keep`、或用例失败时保留并打印路径）。
 
 ## 5. 环境变量（`.env`，冷装自己写）
 
 ```
-QQ_DIGEST_WEB=1                QQ_DIGEST_WEB_HOST=127.0.0.1
-QQ_DIGEST_WEB_PORT=<随机>      QQ_DIGEST_WEB_TOKEN=<随机>
-QQ_DIGEST_DATA_DIR=<install>\data
-QQ_DIGEST_LOG_DIR=<install>\logs
-QQ_DIGEST_LLM=0                QQ_DIGEST_VISION=0
-QQ_DIGEST_UPDATE_CHANNEL=off   QQ_DIGEST_COMMUNITY_TELEMETRY=0
-QQ_DIGEST_AUTOSTART=0
+NOTI_WEB=1                NOTI_WEB_HOST=127.0.0.1
+NOTI_WEB_PORT=<随机>      NOTI_WEB_TOKEN=<随机>
+NOTI_DATA_DIR=<install>\data
+NOTI_LOG_DIR=<install>\logs
+NOTI_LLM=0                NOTI_VISION=0
+NOTI_UPDATE_CHANNEL=off   NOTI_COMMUNITY_TELEMETRY=0
+NOTI_AUTOSTART=0
 ```
 
 `UPDATE_CHANNEL=off` 是 launcher 认的关闭值（`packaging/launcher.py:453-459`），托盘不会去拉更新。
@@ -119,10 +119,10 @@ QQ_DIGEST_AUTOSTART=0
 
 ### 5.1 微信剧本必须显式指定数据目录（硬约定）
 
-用 `fakes:wechat` 的剧本一律由替身给出 `QQ_DIGEST_WECHAT_DIR`，冷装把它写进 `.env`；
-**实例的 `.env` 里没有非空 `QQ_DIGEST_WECHAT_DIR` 时，harness 直接失败**，不许「没有就用本机微信」：
+用 `fakes:wechat` 的剧本一律由替身给出 `NOTI_WECHAT_DIR`，冷装把它写进 `.env`；
+**实例的 `.env` 里没有非空 `NOTI_WECHAT_DIR` 时，harness 直接失败**，不许「没有就用本机微信」：
 
-* `App` 的 `/api/wechat*` 请求会先查 `install.has_env("QQ_DIGEST_WECHAT_DIR")`，缺失就抛错（编者注：防止误读开发者自己机器上的真实微信库）；
+* `App` 的 `/api/wechat*` 请求会先查 `install.has_env("NOTI_WECHAT_DIR")`，缺失就抛错（编者注：防止误读开发者自己机器上的真实微信库）；
 * `app.fake("wechat")` 同样检查，缺失即报错；
 * 报错文案里直接给出怎么修：给剧本加 `tags=("fakes:wechat",)`，或显式传 `extra_env`。
 
@@ -187,7 +187,7 @@ QQ_DIGEST_AUTOSTART=0
 ## 10. 怎么跑、退出码怎么读
 
 ```
-cd <仓库>                                                # F:\qq-notice-hub
+cd <仓库>
 python -X utf8 tools/e2e/run.py --from-source --only 26_announce_and_bell
 ```
 

@@ -6,9 +6,9 @@ from __future__ import annotations
 import datetime as dt
 import unittest
 
-from noticehub.config import Settings
-from noticehub.summarizer import build_digest
-from noticehub.timeutil import iso
+from noti.config import Settings
+from noti.summarizer import build_digest
+from noti.timeutil import iso
 
 NOW = dt.datetime(2026, 11, 15, 10, 0, 0)
 GROUP = "学院通知群"

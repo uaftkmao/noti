@@ -5,7 +5,7 @@ SnowLuma / QQ 接入状态查询接口。前端「QQ 接入」卡片、设置页
 - **方法 / 路径**：`GET /api/engine/status`
 - **鉴权**：`X-Token: <token>` 请求头，或 `?token=<token>` 查询参数（常量时间比较）。服务端 token 为空时只接受本机来源（`127.0.0.1` / `::1`）。
 - **HTTP 状态码**：**总是 200**。业务失败放在响应体的 `ok` / `phase` / `error` 里，不要靠状态码判断。
-- **实现**：`noticehub/webapp.py`（`_engine_status_payload`）→ `noticehub/snowluma_admin.py`（`status`）。
+- **实现**：`noti/webapp.py`（`_engine_status_payload`）→ `noti/snowluma_admin.py`（`status`）。
 
 ## 响应字段
 
@@ -53,7 +53,7 @@ SnowLuma / QQ 接入状态查询接口。前端「QQ 接入」卡片、设置页
 {"ok": true, "phase": "stopped", "stage": "stopped", "installed": true,
  "running": false, "engine_up": false, "online": false,
  "user_id": "", "nickname": "", "qq_exe": "C:/QQ/QQ.exe", "qq_running": false,
- "engine_dir": "E:/notice-hub/data/engine/snowluma", "webui_port": 5099,
+ "engine_dir": "E:/noti/data/engine/snowluma", "webui_port": 5099,
  "version": "2.4.2", "error": "引擎没在运行：点「启动引擎」。"}
 ```
 
@@ -62,7 +62,7 @@ SnowLuma / QQ 接入状态查询接口。前端「QQ 接入」卡片、设置页
 ```json
 {"ok": true, "phase": "waiting_qq", "stage": "waiting_qq", "installed": true,
  "running": true, "engine_up": true, "online": false,
- "error": "引擎已就绪，等待 QQ 登录：请在你电脑上打开 QQ 并登录，小诺会自动接入。"}
+ "error": "引擎已就绪，等待 QQ 登录。"}
 ```
 
 ## 相关接口

@@ -213,7 +213,7 @@ class App:
             raise AssertionError("有失败的请求：" + " | ".join(failed))
 
     # ---------------------------------------------------------------- 平台替身
-    WECHAT_DIR_ENV = "QQ_DIGEST_WECHAT_DIR"
+    WECHAT_DIR_ENV = "NOTI_WECHAT_DIR"
 
     def _guard_wechat(self, path: str) -> None:
         """碰微信接口前必须有显式微信目录：否则服务端 locate_storage() 会扫注册表/盘符。"""

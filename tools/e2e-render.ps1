@@ -44,7 +44,7 @@ $reNotice = '^\d+ ' + [regex]::Escape($hNotice) + '$'
 if (-not $Token -and $InstallDir) {
     $envFile = Join-Path $InstallDir '.env'
     if (Test-Path $envFile) {
-        $line = Select-String -Path $envFile -Pattern '^QQ_DIGEST_WEB_TOKEN=(.*)$' | Select-Object -First 1
+        $line = Select-String -Path $envFile -Pattern '^NOTI_WEB_TOKEN=(.*)$' | Select-Object -First 1
         if ($line) { $Token = $line.Matches[0].Groups[1].Value.Trim() }
     }
 }

@@ -11,7 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from noticehub.domain import ai_policy, rules_v2
+from noti.domain import ai_policy, rules_v2
 
 TZ = dt.timezone(dt.timedelta(hours=8))
 
@@ -178,7 +178,7 @@ class AiPolicyTests(unittest.TestCase):
         self.assertIs(output[0]["message"], item["message"])
 
     def test_summarizer_smart_routing_skips_old_path(self):
-        from noticehub import summarizer
+        from noti import summarizer
 
         settings = SimpleNamespace(
             llm_enabled=True,
@@ -189,9 +189,9 @@ class AiPolicyTests(unittest.TestCase):
         item = {"msg_id": "m1", "message": SimpleNamespace(text="请提交材料"), "category": "action"}
         stats = ai_policy.AiStats(calls=1, sent=1, applied=1)
         with mock.patch(
-            "noticehub.domain.ai_policy.refine_items", return_value=([item], stats)
+            "noti.domain.ai_policy.refine_items", return_value=([item], stats)
         ) as refine, mock.patch(
-            "noticehub.summarizer.qq_digest.refine_with_dashscope"
+            "noti.summarizer.qq_digest.refine_with_dashscope"
         ) as old:
             output, used, error, retryable = summarizer._refine_with_model([item], settings)
         refine.assert_called_once()

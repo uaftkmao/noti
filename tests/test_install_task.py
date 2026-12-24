@@ -1,7 +1,7 @@
 """计划任务脚本的静态契约（不真注册任务）。
 
 SnowLuma 是独立守护进程，由小诺自己启动/停止；计划任务只负责把小诺拉起来，
-不再注册引擎任务或看门狗。这里锁的是「只注册 NoticeHub」与新脚本的静态形状。
+不再注册引擎任务或看门狗。这里锁的是「只注册 Noti」与新脚本的静态形状。
 """
 
 import os
@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from noticehub import version
+from noti import version
 
 ROOT = Path(__file__).parents[1]
 BANNED = ("NapCat", "napcat", "watchdog-task.ps1", "NapCat-QQ-Watchdog")
@@ -40,7 +40,7 @@ class InstallTaskTests(unittest.TestCase):
         self.source = read("install-task.ps1")
 
     def test_only_the_service_task_is_registered(self):
-        self.assertIn("Name = 'NoticeHub'", self.source)
+        self.assertIn("Name = 'Noti'", self.source)
         for word in BANNED:
             self.assertNotIn(word, self.source, f"install-task.ps1 不该再出现 {word}")
 
@@ -73,7 +73,7 @@ class InstallTaskTests(unittest.TestCase):
             timeout=120,
         )
         output = result.stdout + result.stderr
-        self.assertIn("task=NoticeHub", output)
+        self.assertIn("task=Noti", output)
         self.assertNotIn("NapCat", output)
         self.assertNotIn("Watchdog", output)
 
@@ -81,7 +81,7 @@ class InstallTaskTests(unittest.TestCase):
 class UninstallAndStatusTests(unittest.TestCase):
     def test_uninstall_removes_the_service_task_and_legacy_name(self):
         source = read("uninstall-task.ps1")
-        self.assertIn("'NoticeHub'", source)
+        self.assertIn("'Noti'", source)
         self.assertIn("'QQ-Live-Digest'", source)
         for word in BANNED:
             self.assertNotIn(word, source, f"uninstall-task.ps1 不该再出现 {word}")
@@ -98,7 +98,7 @@ class UninstallAndStatusTests(unittest.TestCase):
 class WikiTests(unittest.TestCase):
     def test_install_page_documents_the_single_task(self):
         source = read("docs/wiki/install.md")
-        self.assertIn("NoticeHub", source)
+        self.assertIn("Noti", source)
         self.assertIn("不会再注册任何引擎任务", source)
 
     def test_use_page_says_the_engine_follows_your_qq(self):

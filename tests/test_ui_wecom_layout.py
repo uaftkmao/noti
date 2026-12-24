@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-WEB = ROOT / "noticehub" / "web_static"
+WEB = ROOT / "noti" / "web_static"
 
 
 class WecomCardLayoutTests(unittest.TestCase):

@@ -1,25 +1,25 @@
 # 安装与升级
 
-本文以 `uaftkmao/notice-hub` 当前状态为准。
+本文以 `uaftkmao/noti` 当前状态为准。
 
-> 当前仓库是私有仓库，Windows 压缩包发布在本仓库的 [Releases](https://github.com/uaftkmao/notice-hub/releases) 页面，下载需要有仓库访问权限。安卓 APK 暂未发布；旧维护者的 Release 和仓库镜像不是当前下载源。
+> Windows 压缩包发布在本仓库的 [Releases](https://github.com/uaftkmao/noti/releases) 页面，可直接下载。安卓 APK 暂未发布。
 
 ## Windows：下载安装包
 
-1. 打开 [Releases](https://github.com/uaftkmao/notice-hub/releases)，选择最新版本。
-2. 下载 `QQ-Notice-Hub.zip`。
+1. 打开 [Releases](https://github.com/uaftkmao/noti/releases)，选择最新版本。
+2. 下载 `Noti.zip`。
 3. 退出小诺，把压缩包内容解压覆盖到安装目录。
-4. 启动 `QQ-Notice-Hub.exe`。
+4. 启动 `Noti.exe`。
 
 升级同样覆盖安装目录即可；`data\` 与 `.env` 不会被覆盖。当前包没有代码签名，SmartScreen 可能提示「Windows 已保护你的电脑」，需要点「更多信息 → 仍要运行」。
 
 ## Windows：从源码运行
 
-前置条件：Windows 10/11、Python 3.12+、Git，以及仓库读取权限。
+前置条件：Windows 10/11、Python 3.12+、Git。
 
 ```powershell
-git clone https://github.com/uaftkmao/notice-hub.git
-cd notice-hub
+git clone https://github.com/uaftkmao/noti.git noti
+cd noti
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
@@ -36,15 +36,15 @@ Copy-Item .env.example .env
 .\install-task.ps1
 ```
 
-脚本只注册 `NoticeHub` 主任务，不会再注册任何引擎任务：引擎由小诺在「开始托管 / 启动引擎」时启动。如果你从托盘菜单主动选择「退出」，它会记录人工退出标记，不会被自动拉起。
+脚本只注册 `Noti` 主任务，不会再注册任何引擎任务：引擎由小诺在「开始托管 / 启动引擎」时启动。如果你从托盘菜单主动选择「退出」，它会记录人工退出标记，不会被自动拉起。
 
 移除计划任务运行 `uninstall-task.ps1`。不要用管理员权限直接运行服务主进程；需要防火墙放行时由托盘按请求单独提权。
 
 ## Linux（Ubuntu / Debian）
 
 ```bash
-git clone https://github.com/uaftkmao/notice-hub.git ~/notice-hub
-cd ~/notice-hub
+git clone https://github.com/uaftkmao/noti.git ~/noti
+cd ~/noti
 bash packaging/linux/install.sh
 ```
 
@@ -52,7 +52,7 @@ bash packaging/linux/install.sh
 
 ## Windows 打包
 
-仓库保留 PyInstaller 出货链，维护者用它生成 Releases 里的 `QQ-Notice-Hub.zip`：
+仓库保留 PyInstaller 出货链，维护者用它生成 Releases 里的 `Noti.zip`：
 
 ```powershell
 python -m venv .venv
@@ -70,7 +70,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File packaging\build.ps1
 
 ### 推荐：下载新版压缩包覆盖
 
-从 [Releases](https://github.com/uaftkmao/notice-hub/releases) 下载最新 `QQ-Notice-Hub.zip`，退出小诺后解压覆盖安装目录。`data\` 与 `.env` 会保留，不需要重新配置。
+从 [Releases](https://github.com/uaftkmao/noti/releases) 下载最新 `Noti.zip`，退出小诺后解压覆盖安装目录。`data\` 与 `.env` 会保留，不需要重新配置。
 
 ### 从源码更新
 
@@ -86,14 +86,16 @@ git pull --ff-only
 
 ### 应用内更新的现状
 
-检查、下载、签名校验、SHA-256 校验和回滚代码仍在，但当前仓库私有，应用内检查更新无法匿名读取 Release；同时 `release/update-manifest.json` 也还没有当前版本的签名条目。界面出现“检查更新失败”不是本机安装损坏，手动下载 Release 覆盖即可。要恢复应用内更新，至少要同时满足：
+仓库已公开，应用内检查更新可以匿名读取 Releases；但 `release/update-manifest.json` 目前只保留历史版本的已签名条目，还没有当前版本的签名清单，因此应用内自动更新暂时不会安装新版。手动下载 Releases 里的 `Noti.zip` 覆盖即可，这不是本机安装损坏。
 
-1. 当前维护者控制的公开 Release 或镜像可匿名访问；
-2. 用当前维护者私钥生成有效签名清单；
+要恢复应用内自动更新，需要同时满足：
+
+1. 公开的 Release 或镜像可匿名访问；
+2. 用发布私钥生成包含当前版本的有效签名清单；
 3. 清单中的资产 URL、大小和 SHA-256 与实际产物一致；
-4. 发布门禁与完整 CI 全绿。
+4. 发布门禁与完整 CI 全部通过。
 
-`release/update-manifest.json` 中的旧地址和签名是历史发布记录，不能只替换 URL；否则签名会失效。
+`release/update-manifest.json` 中的历史地址和签名是旧版本发布记录，不能只替换 URL，否则签名会失效。
 
 ## 数据与日志
 
@@ -115,6 +117,6 @@ git pull --ff-only
 | QQ 引擎接入 | ✅ 网页一键安装 | ✅ 自行部署 |
 | 托盘与计划任务 | ✅ | ❌ |
 | 微信/钉钉本机数据库 | ✅ | ❌ |
-| 应用内自动更新 | 需公开可访问的 Release + 签名清单 | ❌ |
+| 应用内自动更新 | 需有效签名清单 | ❌ |
 
 macOS 尚未适配；`packaging/macos/` 只是未验证的保留脚本。

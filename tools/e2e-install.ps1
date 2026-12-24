@@ -12,7 +12,7 @@ param(
     # here first, because a previous install's files may be read-only.
     [switch]$Overwrite,
     # -VerifyTrayQuit = after everything else, drive "tray -> quit" from the command line
-    # (QQ-Notice-Hub.exe --quit) and assert the tray, the service child and the port are all gone.
+    # (Noti.exe --quit) and assert the tray, the service child and the port are all gone.
     # Leaves the app stopped, so pass it only on the last run of a session.
     [switch]$VerifyTrayQuit
 )
@@ -91,7 +91,7 @@ $entries = @($archive.Entries)
 $names = @($entries | ForEach-Object { $_.FullName })
 $archive.Dispose()
 Check "zip has entries" ($names.Count -gt 0) ("entries={0}" -f $names.Count)
-Check "C-01 top level is the install root" ($names -contains 'QQ-Notice-Hub.exe') ("QQ-Notice-Hub.exe at top level = {0}" -f ($names -contains 'QQ-Notice-Hub.exe'))
+Check "C-01 top level is the install root" ($names -contains 'Noti.exe') ("Noti.exe at top level = {0}" -f ($names -contains 'Noti.exe'))
 Check "C-04 entries use / separators" (-not ($names | Where-Object { $_.Contains('\') })) ("backslash entries = {0}" -f @($names | Where-Object { $_.Contains('\') }).Count)
 Check "no data/ or logs/ or .env inside zip" (-not ($names | Where-Object { $_ -like 'data/*' -or $_ -like 'logs/*' -or $_ -eq '.env' }))
 Check "shortcut cmd present" (@($names | Where-Object { $_ -like '*.cmd' }).Count -ge 1) ("cmd entries = {0}" -f @($names | Where-Object { $_ -like '*.cmd' }).Count)
@@ -153,9 +153,9 @@ if ($Overwrite) {
     Check "C-05 overwrite keeps existing data\digest.sqlite3" ([bool]($dataBefore) -and ($dataAfter -eq $dataBefore)) ("before={0} after={1}" -f $dataBefore, $dataAfter)
     Check "C-06 overwrite keeps existing .env" (Test-Path -LiteralPath (Join-Path $InstallDir '.env'))
 }
-$exe = Join-Path $InstallDir 'QQ-Notice-Hub.exe'
-Check "QQ-Notice-Hub.exe extracted" (Test-Path -LiteralPath $exe)
-Check "service exe extracted" (Test-Path -LiteralPath (Join-Path $InstallDir 'noticehub.exe'))
+$exe = Join-Path $InstallDir 'Noti.exe'
+Check "Noti.exe extracted" (Test-Path -LiteralPath $exe)
+Check "service exe extracted" (Test-Path -LiteralPath (Join-Path $InstallDir 'noti-service.exe'))
 $ro = @(Get-ChildItem -LiteralPath $InstallDir -Recurse -File | Where-Object { $_.IsReadOnly })
 Check "C-03 extracted files are not read-only" ($ro.Count -eq 0) ("read-only files = {0}" -f $ro.Count)
 
@@ -165,12 +165,12 @@ Check "C-03 extracted files are not read-only" ($ro.Count -eq 0) ("read-only fil
 if ($Port -ne 8766 -and -not (Test-Path -LiteralPath (Join-Path $InstallDir '.env'))) {
     $seedToken = if ($Token) { $Token } else { "e2e-scratch-token" }
     $seed = @(
-        "QQ_DIGEST_WEB=1"
-        "QQ_DIGEST_WEB_HOST=0.0.0.0"
-        "QQ_DIGEST_WEB_PORT=$Port"
-        "QQ_DIGEST_WEB_TOKEN=$seedToken"
-        "QQ_DIGEST_DATA_DIR=" + (Join-Path $InstallDir 'data')
-        "QQ_DIGEST_LOG_DIR=" + (Join-Path $InstallDir 'logs')
+        "NOTI_WEB=1"
+        "NOTI_WEB_HOST=0.0.0.0"
+        "NOTI_WEB_PORT=$Port"
+        "NOTI_WEB_TOKEN=$seedToken"
+        "NOTI_DATA_DIR=" + (Join-Path $InstallDir 'data')
+        "NOTI_LOG_DIR=" + (Join-Path $InstallDir 'logs')
     ) -join "`n"
     Set-Content -LiteralPath (Join-Path $InstallDir '.env') -Value $seed -Encoding UTF8
     Write-Host ("seeded .env for scratch port {0} (harness step, not part of the user flow)" -f $Port)
@@ -193,12 +193,12 @@ while ((Get-Date) -lt $deadline) {
 }
 Check "GET /api/health returns 200" ($health -and $health.Status -eq 200) ("status={0} ms={1} err={2}" -f $(if ($health) { $health.Status } else { 'n/a' }), $(if ($health) { $health.Ms } else { 0 }), $(if ($health) { $health.Error } else { '' }))
 Start-Sleep -Seconds 3
-$live = @(InstallProcesses | Where-Object { $_.Name -in @('noticehub', 'noticehub.exe') })
-Check "service child process is running" ($live.Count -gt 0) ("noticehub pids = {0}" -f ($live.Id -join ','))
+$live = @(InstallProcesses | Where-Object { $_.Name -in @('noti-service', 'noti-service.exe') })
+Check "service child process is running" ($live.Count -gt 0) ("noti-service pids = {0}" -f ($live.Id -join ','))
 if (-not $Token) {
     $envPathEarly = Join-Path $InstallDir '.env'
     if (Test-Path -LiteralPath $envPathEarly) {
-        $line = @(Get-Content -LiteralPath $envPathEarly -Encoding UTF8 | Where-Object { $_ -like 'QQ_DIGEST_WEB_TOKEN=*' })[0]
+        $line = @(Get-Content -LiteralPath $envPathEarly -Encoding UTF8 | Where-Object { $_ -like 'NOTI_WEB_TOKEN=*' })[0]
         if ($line) {
             $script:tok = $line.Split('=', 2)[1].Trim()
             Write-Host ("using token from the install's own .env (len={0})" -f $script:tok.Length)
@@ -209,7 +209,7 @@ if (-not $Token) {
 Write-Host ""
 Write-Host "=== 4. console + data ==="
 $root = Api '/' 'GET' '' 'text/html'
-Check "GET / returns 200 (or 401 + html hint when token mismatched)" ($root.Status -eq 200 -or ($root.Status -eq 401 -and $root.Text -like '*QQ-Notice-Hub.exe*')) ("status={0}" -f $root.Status)
+Check "GET / returns 200 (or 401 + html hint when token mismatched)" ($root.Status -eq 200 -or ($root.Status -eq 401 -and $root.Text -like '*Noti.exe*')) ("status={0}" -f $root.Status)
 $tasks = Api '/api/tasks'
 Check "GET /api/tasks authorized" ($tasks.Status -eq 200) ("status={0} body_len={1}" -f $tasks.Status, $tasks.Text.Length)
 if ($tasks.Status -eq 200) {
@@ -331,15 +331,15 @@ if (Test-Path -LiteralPath $envPath) {
 $runtime = @(InstallProcesses | Where-Object { $before -notcontains $_.ProcessId })
 Write-Host ("running new pids: {0}" -f (($runtime | Select-Object -ExpandProperty ProcessId) -join ','))
 if ($live.Count -eq 0) {
-    $allService = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -ieq 'noticehub.exe' })
-    Write-Host ("service process diagnostic: InstallDir=[{0}] all noticehub.exe=[{1}]" -f $InstallDir, (($allService | ForEach-Object { 'pid=' + $_.ProcessId + ';path=' + $_.ExecutablePath }) -join ' | '))
+    $allService = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -ieq 'noti-service.exe' })
+    Write-Host ("service process diagnostic: InstallDir=[{0}] all noti-service.exe=[{1}]" -f $InstallDir, (($allService | ForEach-Object { 'pid=' + $_.ProcessId + ';path=' + $_.ExecutablePath }) -join ' | '))
 }
 
 Write-Host ""
 if ($VerifyTrayQuit) {
     Write-Host "=== 7. tray quit (automated, no human at the icon) ==="
     $trayPid = $proc.Id
-    $launcherExe = Join-Path $InstallDir 'QQ-Notice-Hub.exe'
+    $launcherExe = Join-Path $InstallDir 'Noti.exe'
     $quit = Start-Process -FilePath $launcherExe -ArgumentList '--quit' -PassThru -Wait -WindowStyle Hidden
     Check "launcher --quit exits 0" ($quit.ExitCode -eq 0) ("exit={0}" -f $quit.ExitCode)
     Start-Sleep -Seconds 3

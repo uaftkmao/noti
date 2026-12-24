@@ -10,11 +10,11 @@
 
 正确做法：停几个小时甚至一两天，期间用手机上的官方 QQ 正常使用这个账号，确认账号本身没受限，再回来试一次。账号已经被限制登录就按腾讯的提示申诉，这个项目帮不上忙。
 
-长期看，建议给机器人单独申请一个 QQ 小号。
+恢复后如果仍然反复被踢下线，先别再用第三方运行时登录这个账号。
 
 ## 升级 QQ 之后接入失败 / 老是掉线怎么办
 
-先看右下角托盘图标还在不在。不在就是小诺没在跑，双击安装目录里的 `QQ-Notice-Hub.exe` 启动它。
+先看右下角托盘图标还在不在。不在就是小诺没在跑，双击安装目录里的 `Noti.exe` 启动它。
 
 托盘在、网页显示没接入，去「设置 → 消息源 → QQ」点「重启引擎」。引擎会只停掉本安装目录的进程，再重新拉起。
 
@@ -22,12 +22,12 @@
 
 ## 安装引擎失败 / 提示找不到安装包
 
-引擎包按这个顺序找：`NOTICEHUB_SNOWLUMA_PACKAGE` 指向的本地 zip → 打包内置的 `packaging/snowluma/SnowLuma-win-x64.zip` → `NOTICEHUB_SNOWLUMA_DOWNLOAD_URL`。
+引擎包按这个顺序找：`NOTI_SNOWLUMA_PACKAGE` 指向的本地 zip → 打包内置的 `packaging/snowluma/SnowLuma-win-x64.zip` → `NOTI_SNOWLUMA_DOWNLOAD_URL`。
 
 三处都没有时安装会明确报错，不会假装成功。最省事的做法是把构建好的 `SnowLuma-win-x64.zip` 放到本机，然后在 `.env` 里写：
 
 ```dotenv
-NOTICEHUB_SNOWLUMA_PACKAGE=E:\path\to\SnowLuma-win-x64.zip
+NOTI_SNOWLUMA_PACKAGE=E:\path\to\SnowLuma-win-x64.zip
 ```
 
 重启小诺后再点「安装引擎」。安装会校验 `release.json`，解压失败会保留原因在 `/api/engine/install/status` 与页面提示里。
@@ -57,8 +57,8 @@ NOTICEHUB_SNOWLUMA_PACKAGE=E:\path\to\SnowLuma-win-x64.zip
 
 服务默认用 8766（网页）、8765（引擎上报）、3000（反查引擎）、5099（引擎 WebUI）。启动报端口占用时：
 
-1. 先确认不是自己开着的另一个小诺：任务管理器里看有没有多出来的 `QQ-Notice-Hub.exe` / `noticehub.exe`。
-2. 改了端口就得跟着改 `.env` 里的 `NOTICEHUB_WEB_PORT` / `NOTICEHUB_ONEBOT_PORT`，并重启服务。
+1. 先确认不是自己开着的另一个小诺：任务管理器里看有没有多出来的 `Noti.exe` / `noti-service.exe`。
+2. 改了端口就得跟着改 `.env` 里的 `NOTI_WEB_PORT` / `NOTI_ONEBOT_PORT`，并重启服务。
 3. 改完端口，手机端和日历订阅的地址也要跟着换。
 
 ## 手机连不上
@@ -84,9 +84,9 @@ NOTICEHUB_SNOWLUMA_PACKAGE=E:\path\to\SnowLuma-win-x64.zip
 
 ## 微信密钥怎么取？
 
-不用自己找工具，也不用交给 AI 助手：在电脑上打开并登录微信 4.x，到设置 → 消息源 → 微信点「一键接入电脑微信」。程序在本机后台找数据目录、扫描微信进程内存取密钥，写进 `.env` 的 `NOTICEHUB_WECHAT_KEY` 并打开微信，完成后自动拉一次群列表；密钥原文不会回显到页面。首次通常 3–6 分钟，页面关掉不影响后台进度，回来再看结果即可。
+不用自己找工具，也不用交给 AI 助手：在电脑上打开并登录微信 4.x，到设置 → 消息源 → 微信点「一键接入电脑微信」。程序在本机后台找数据目录、扫描微信进程内存取密钥，写进 `.env` 的 `NOTI_WECHAT_KEY` 并打开微信，完成后自动拉一次群列表；密钥原文不会回显到页面。首次通常 3–6 分钟，页面关掉不影响后台进度，回来再看结果即可。
 
-失败时页面会写清卡在哪一步并给下一步：确认微信是 4.0 的 `Weixin.exe`；确认微信已登录、没有被完全退出；提示被占用就先退出微信再重试；提示版本没适配时可以展开「取不到密钥？手动填写」粘 64 位十六进制密钥兜底。命令行仍保留 `python -m noticehub.wechat_receiver --write-env <安装目录>\.env` 给排查用。
+失败时页面会写清卡在哪一步并给下一步：确认微信是 4.0 的 `Weixin.exe`；确认微信已登录、没有被完全退出；提示被占用就先退出微信再重试；提示版本没适配时可以展开「取不到密钥？手动填写」粘 64 位十六进制密钥兜底。命令行仍保留 `python -m noti.wechat_receiver --write-env <安装目录>\.env` 给排查用。
 
 版本兼容性：4.0、4.1、4.2 实测可用，微信 4.1 起密钥不再以明文十六进制串留在内存里，改为放在一块异或过的配置对象中，程序按这段配置的形状把它找出来再校验。**4.3.8 目前按已知限制对待**：有用户报过提取失败，我手上没有这个版本，修法按 4.1 之后的机制改过但至今没有该版本的回执确认。遇到读不出群列表，把版本号和日志里「开始扫描 Weixin.exe 内存」「内存扫描完成」这几行发出来。手动取密钥写入 `.env` 的兜底一直可用。
 
@@ -104,7 +104,7 @@ NOTICEHUB_SNOWLUMA_PACKAGE=E:\path\to\SnowLuma-win-x64.zip
 
 ## 网页打不开 / 托盘不见了
 
-- 网页打不开：程序没在跑，重新双击 `QQ-Notice-Hub.exe`。
+- 网页打不开：程序没在跑，重新双击 `Noti.exe`。
 - 托盘图标不见了：软件被退出或没启动。重新双击，或从桌面快捷方式进。
 - 关掉网页但软件还在跑是正常的，它常驻在托盘里。
 

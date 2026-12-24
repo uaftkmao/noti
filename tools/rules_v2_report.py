@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from noticehub.domain import rules_v2  # noqa: E402
+from noti.domain import rules_v2  # noqa: E402
 
 
 def load_rows(path: Path) -> list[dict]:
@@ -114,7 +114,7 @@ def main(argv: list[str] | None = None) -> int:
         from types import SimpleNamespace
 
         if args.env:
-            from noticehub.config import Settings
+            from noti.config import Settings
 
             settings = Settings.from_env(env_file=Path(args.env))
         else:
@@ -130,7 +130,7 @@ def main(argv: list[str] | None = None) -> int:
                 llm_ai_cache_hours=72,
                 data_dir=out,
             )
-        from noticehub.domain import ai_policy
+        from noti.domain import ai_policy
 
         events, stats = ai_policy.refine_events(events, settings, dry_run=args.ai_dry_run)
         ai_stats = stats.as_dict()

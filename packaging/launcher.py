@@ -1,11 +1,11 @@
-"""notice-hub 启动器：常驻托盘宿主。
+"""noti 启动器：常驻托盘宿主。
 
 - 首次运行生成 `.env`（随机 token）并创建桌面快捷方式，之后复用。
-- 拉起 `noticehub.exe --env <env> run` 作为子进程（无控制台窗口）。
+- 拉起 `noti-service.exe --env <env> run` 作为子进程（无控制台窗口）。
 - 托盘菜单：开始托管 / 结束托管 / 打开控制台 / 退出（浮窗启用时才多一项「显示/隐藏浮窗」）。
 - **从托盘退出 = 结束托管（停止引擎）+ 关服务子进程 + 关程序**。
 
-托管本身实现在 `noticehub/hosting.py`（与网页设置共用同一份逻辑，避免两套真相源）。
+托管本身实现在 `noti/hosting.py`（与网页设置共用同一份逻辑，避免两套真相源）。
 """
 
 from __future__ import annotations
@@ -26,16 +26,16 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
-from noticehub import host_actions, hosting
-from noticehub.config import Settings, parse_env_file
+from noti import host_actions, hosting
+from noti.config import Settings, parse_env_file
 try:  # 浮球走当前 Web 版：Edge 以 app 模式开 /floatball 页面；缺模块时托盘仍要能起来
-    from noticehub.floatball_host import FloatBallHost, ensure_dpi_aware
+    from noti.floatball_host import FloatBallHost, ensure_dpi_aware
 except Exception:  # pragma: no cover - 只影响浮球，不影响主程序
     FloatBallHost = None  # type: ignore[assignment]
     ensure_dpi_aware = None  # type: ignore[assignment]
 
 # 浮球默认关闭（2026-11-06 用户要求）：开不开看 settings.floatball_enabled（.env 的
-# NOTICEHUB_FLOATBALL_ENABLED），看门狗每 2 秒比一次 .env 的 mtime，勾上/取消两秒内生效。
+# NOTI_FLOATBALL_ENABLED），看门狗每 2 秒比一次 .env 的 mtime，勾上/取消两秒内生效。
 BROWSER_SUPPRESSED = False
 
 
@@ -56,9 +56,10 @@ def _open_browser(url: str, force: bool = False) -> bool:
 
 
 CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-SERVICE_EXE = "noticehub.exe"
-LAUNCHER_EXE = "QQ-Notice-Hub.exe"
-SHORTCUT_NAME = "notice-hub.lnk"
+# Windows 文件名不区分大小写，服务 exe 不能叫 noti.exe，否则会和同目录的 Noti.exe 撞名。
+SERVICE_EXE = "noti-service.exe"
+LAUNCHER_EXE = "Noti.exe"
+SHORTCUT_NAME = "Noti.lnk"
 WATCHDOG_POLL_SECONDS = 2.0
 WATCHDOG_BACKOFF_SECONDS = (5.0, 15.0, 45.0)
 APPLYING_FLAG_MAX_AGE_SECONDS = 600
@@ -75,61 +76,70 @@ BUSY_TIMEOUT_SECONDS = 90.0
 QUIT_REQUEST_NAME = "launcher.quit"
 # 用户从托盘点「退出」= 明确表示「别再自动拉起来」。外部看门狗（tools/watchdog-task.ps1）
 # 看到这个标记就跳过重启。放 %LOCALAPPDATA%：安装目录在 Program Files 下时不可写。
-MANUAL_EXIT_DIR_NAME = "NoticeHub"
+MANUAL_EXIT_DIR_NAME = "Noti"
 MANUAL_EXIT_FLAG_NAME = "manual-exit.flag"
 # 整体覆盖标记路径：验收与测试不该往真实用户目录里留状态。
-MANUAL_EXIT_FLAG_ENV = "NOTICEHUB_MANUAL_EXIT_FLAG"
+MANUAL_EXIT_FLAG_ENV = "NOTI_MANUAL_EXIT_FLAG"
 
 ENV_TEMPLATE = (
-    "QQ_DIGEST_WEB=1\n"
-    # 必须绑 0.0.0.0（与 noticehub/config.py 的默认值一致），不能写 127.0.0.1：
+    "NOTI_WEB=1\n"
+    # 必须绑 0.0.0.0（与 noti/config.py 的默认值一致），不能写 127.0.0.1：
     # ① webapp.py 只在 web_host 不是回环地址时才生成并持久化访问令牌，写死回环 ⇒
     #    首装实例永远没有 token，/api/app/qr.png 永远 400「本机还没有访问令牌」，配对二维码加载不出来；
     # ② 只绑回环时 /api/pair/info 广告的是局域网/tailscale 地址，手机根本连不上。
     # 首次启动 Windows 防火墙可能弹窗，要允许「专用网络」访问（手机扫码配对 + 日历订阅需要）。
-    "QQ_DIGEST_WEB_HOST=0.0.0.0\n"
-    "QQ_DIGEST_WEB_PORT={port}\n"
-    "QQ_DIGEST_WEB_TOKEN={token}\n"
-    "QQ_DIGEST_ONEBOT_ENABLED=1\n"
-    "QQ_DIGEST_ONEBOT_TOKEN={onebot_token}\n"
-    "QQ_DIGEST_SNOWLUMA_API_TOKEN=\n"
-    "QQ_DIGEST_SNOWLUMA_API_URL=http://127.0.0.1:3000\n"
+    "NOTI_WEB_HOST=0.0.0.0\n"
+    "NOTI_WEB_PORT={port}\n"
+    "NOTI_WEB_TOKEN={token}\n"
+    "NOTI_ONEBOT_ENABLED=1\n"
+    "NOTI_ONEBOT_TOKEN={onebot_token}\n"
+    "NOTI_SNOWLUMA_API_TOKEN=\n"
+    "NOTI_SNOWLUMA_API_URL=http://127.0.0.1:3000\n"
     "# 引擎安装目录留空：默认 <数据目录>\\engine\\snowluma；安装包留空时用内置包或下载地址\n"
-    "QQ_DIGEST_SNOWLUMA_HOME=\n"
+    "NOTI_SNOWLUMA_HOME=\n"
     # AI 默认「不接」：首装不许假设本机有 Ollama 或 CodeBuddy CLI。以前这里写死了开发机上的
     # 本地模型名、本机推理端点和一个假钥匙，别人机器上没有 Ollama，摘要就静默失效、用户还
     # 以为开着 —— 这就是「AI 摘要默认落本地模型」那个 bug。现在交给「设置 → AI 摘要」引导
     # 用户自己选一家（预设里 DeepSeek 最便宜、智谱 GLM 免费、本机 Ollama 也在列表里，谁都
     # 不用改 .env）；没选之前只做本地规则摘要，不会假装有模型。模型名/端点留空表示还没选，
     # 选了之后由设置页把这三行写实。
-    "QQ_DIGEST_LLM=0\n"
-    "QQ_DIGEST_LLM_BACKEND=auto\n"
-    "QQ_DIGEST_LLM_MODEL=\n"
-    "QQ_DIGEST_LLM_ENDPOINT=\n"
-    "QQ_DIGEST_LLM_API_KEY=\n"
-    "QQ_DIGEST_LLM_TIMEOUT=120\n"
-    "QQ_DIGEST_VISION=0\n"
+    "NOTI_LLM=0\n"
+    "NOTI_LLM_BACKEND=auto\n"
+    "NOTI_LLM_MODEL=\n"
+    "NOTI_LLM_ENDPOINT=\n"
+    "NOTI_LLM_API_KEY=\n"
+    "NOTI_LLM_TIMEOUT=120\n"
+    "NOTI_VISION=0\n"
     "# 「托管」：借用这个 QQ 号挂机收消息的那段时间。开始托管时自动退出电脑版 QQ，结束托管时自动开回来。\n"
-    "QQ_DIGEST_HOSTING_QUIT_QQ=1\n"
-    "QQ_DIGEST_HOSTING_RESTORE_QQ=1\n"
+    "NOTI_HOSTING_QUIT_QQ=1\n"
+    "NOTI_HOSTING_RESTORE_QQ=1\n"
     "# 托盘「退出」时要不要顺手把电脑版 QQ 开回来。默认 0（安静退出）；\n"
     "# 托管自己关掉的 QQ 由上一行在结束托管时恢复，与这里无关。\n"
-    "QQ_DIGEST_QUIT_RESTORE_QQ=0\n"
-    "QQ_DIGEST_HOSTING_AUTO_ON_START=0\n"
-    "QQ_DIGEST_AUTOSTART=0\n"
+    "NOTI_QUIT_RESTORE_QQ=0\n"
+    "NOTI_HOSTING_AUTO_ON_START=0\n"
+    "NOTI_AUTOSTART=0\n"
     # 订阅的群与群名别名。这两行必须预先存在：向导页「保存订阅」是就地改写它们
-    # （noticehub.config.update_env_file），老版本在这里手写了一份拷贝、缺键就报
+    # （noti.config.update_env_file），老版本在这里手写了一份拷贝、缺键就报
     # "required .env keys missing"，导致全新安装第一次保存订阅必定失败。
-    "QQ_DIGEST_GROUPS=\n"
-    "QQ_DIGEST_GROUP_ALIASES=\n"
-    "QQ_DIGEST_DATA_DIR={data}\n"
-    "QQ_DIGEST_LOG_DIR={logs}\n"
+    "NOTI_GROUPS=\n"
+    "NOTI_GROUP_ALIASES=\n"
+    "NOTI_DATA_DIR={data}\n"
+    "NOTI_LOG_DIR={logs}\n"
 )
 
 
 def _read_env_value(env_file: Path, key: str) -> str:
-    # 与主程序共用同一个 .env 解析（noticehub.config.parse_env_file），避免两套规则漂移
-    return parse_env_file(env_file).get(key, "")
+    # 与主程序共用同一个 .env 解析（noti.config.parse_env_file），避免两套规则漂移
+    values = parse_env_file(env_file)
+    if key in values:
+        return values.get(key, "")
+    if key.startswith("NOTI_"):
+        suffix = key[len("NOTI_"):]
+        for prefix in ("NOTICEHUB_", "QQ_DIGEST_"):
+            legacy_key = prefix + suffix
+            if legacy_key in values:
+                return values.get(legacy_key, "")
+    return ""
 
 
 def _ensure_env_file(root: Path, env_file: Path) -> None:
@@ -175,7 +185,7 @@ def _create_desktop_shortcut(root: Path, channel: str | None = None) -> str | No
         "$lnk.TargetPath = $env:NH_TARGET; "
         "$lnk.WorkingDirectory = $env:NH_ROOT; "
         "$lnk.IconLocation = $env:NH_ICON; "
-        "$lnk.Description = 'notice-hub'; "
+        "$lnk.Description = 'noti'; "
         "$lnk.Save()"
     )
     env = os.environ.copy()
@@ -201,7 +211,7 @@ _INSTANCE_MUTEX = None
 def _instance_mutex_name(root: Path) -> str:
     """Per-install-directory mutex name.
 
-    The old name was the global "Local\\notice-hub-launcher", so **any** copy of the
+    The old name was the global "Local\\noti-launcher", so **any** copy of the
     launcher blocked **every** other copy: with production's tray already running,
     double-clicking the beta copy silently exited (exit 0) without ever starting the
     beta service, while still opening the browser to production's own console URL —
@@ -219,7 +229,7 @@ def _instance_mutex_name(root: Path) -> str:
     except OSError:
         resolved = str(root)
     digest = hashlib.sha256(resolved.lower().encode("utf-8", "replace")).hexdigest()[:16]
-    return "Local\\notice-hub-launcher-%s" % digest
+    return "Local\\noti-launcher-%s" % digest
 
 
 def _acquire_single_instance(root: Path | None = None) -> bool:
@@ -250,9 +260,9 @@ def _quit_request_path(root: Path) -> Path:
 def _manual_exit_flag_path() -> Path:
     """用户主动退出的标记：外部看门狗见到就不再拉起服务。
 
-    默认落在 %LOCALAPPDATA%\\NoticeHub\\manual-exit.flag —— 安装目录可能装在
+    默认落在 %LOCALAPPDATA%\\Noti\\manual-exit.flag —— 安装目录可能装在
     Program Files 下不可写，data/ 又会被清理脚本整个删掉，都不适合放这个标记。
-    环境变量 NOTICEHUB_MANUAL_EXIT_FLAG 可整体覆盖路径，供验收与测试用。
+    环境变量 NOTI_MANUAL_EXIT_FLAG 可整体覆盖路径，供验收与测试用。
     """
     override = os.environ.get(MANUAL_EXIT_FLAG_ENV, "").strip()
     if override:
@@ -300,7 +310,7 @@ def _other_instance_running(root: Path) -> bool:
 
 
 def _request_quit(root: Path, wait_seconds: float = 40.0) -> int:
-    """`QQ-Notice-Hub.exe --quit`：让这份安装里正跑着的托盘退出。
+    """`Noti.exe --quit`：让这份安装里正跑着的托盘退出。
 
     等价于右键托盘 →「退出」，但可以从命令行/脚本触发 —— 自动化验收托盘退出
     只能靠它（托盘点不动，进程也不能靠 taskkill 证明退出流程是对的）。返回 0
@@ -434,7 +444,7 @@ UPDATE_STATE_NAME = "state.json"
 
 
 def _data_dir_for(root: Path, settings: object) -> Path:
-    """用户数据目录：跟着 .env 的 QQ_DIGEST_DATA_DIR 走，缺省是安装目录下的 data。"""
+    """用户数据目录：跟着 .env 的 NOTI_DATA_DIR 走，缺省是安装目录下的 data。"""
     try:
         configured = getattr(settings, "data_dir", None)
         if configured:
@@ -453,7 +463,7 @@ def _drop_installed_pending(root: Path, settings: object) -> None:
     真没装。
     """
     try:
-        from noticehub import updater
+        from noti import updater
 
         data_dir = _data_dir_for(root, settings)
         cleared = updater.clear_stale_pending(data_dir)
@@ -469,7 +479,7 @@ def _drop_installed_pending(root: Path, settings: object) -> None:
 
 def _applying_flag_path(data_dir: Path) -> Path:
     try:
-        from noticehub.updater import APPLYING_FLAG
+        from noti.updater import APPLYING_FLAG
 
         name = APPLYING_FLAG
     except Exception:
@@ -527,8 +537,8 @@ def _write_update_state(data_dir: Path, state: dict) -> None:
 
 
 def _update_channel(env_file: Path) -> str | None:
-    """.env 里的 QQ_DIGEST_UPDATE_CHANNEL：stable/beta/off 显式指定，其它值交给 updater 默认。"""
-    value = _read_env_value(env_file, "QQ_DIGEST_UPDATE_CHANNEL").strip().lower()
+    """.env 里的 NOTI_UPDATE_CHANNEL：stable/beta/off 显式指定，其它值交给 updater 默认。"""
+    value = _read_env_value(env_file, "NOTI_UPDATE_CHANNEL").strip().lower()
     return value if value in {"stable", "beta", "off"} else None
 
 
@@ -567,7 +577,7 @@ def _firewall_result_path(data_dir: Path) -> Path:
 def _firewall_allows(port: int, data_dir: Path | None = None) -> dict:
     """只读查本机有没有放行该 TCP 端口入站的规则。查不到时 checked=False，别据此弹 UAC。
 
-    查询与解析统一在 noticehub.host_actions（启动器不能 import webapp，它依赖 Flask）。
+    查询与解析统一在 noti.host_actions（启动器不能 import webapp，它依赖 Flask）。
     缓存也统一在那里（60 秒，键 host_actions.FIREWALL_CACHE_KEY）：启动器是独立进程，
     启动那一次缓存本来就是空的、照样实跑 netsh；缓存只省掉同一进程内 60 秒里的重复探测
     （每次 netsh 枚举约 0.8 秒）。用户明确要「立刻重查」时由 ensure_firewall_rule(force=True) 清缓存。
@@ -695,7 +705,7 @@ def _update_check_worker(root: Path, data_dir: Path, channel: str | None = None)
     跑在守护线程里，而且自己把异常全吃掉：检查更新失败绝不能影响服务启动。
     """
     try:
-        from noticehub import updater
+        from noti import updater
 
         info = updater.check(channel=channel)
         latest = info.get("latest") if isinstance(info.get("latest"), dict) else {}
@@ -750,7 +760,7 @@ def _read_meta_token(env_file: Path, root: Path) -> str:
     这里用标准库 sqlite3 只读回退一次 meta 里的 web_token（无新依赖，失败即空串）。
     """
     try:
-        data_dir_text = _read_env_value(env_file, "QQ_DIGEST_DATA_DIR").strip()
+        data_dir_text = _read_env_value(env_file, "NOTI_DATA_DIR").strip()
         if data_dir_text and Path(data_dir_text).is_absolute():
             data_dir = Path(data_dir_text)
         else:
@@ -770,7 +780,7 @@ def _read_meta_token(env_file: Path, root: Path) -> str:
 
 def _console_url(env_file: Path, port: int) -> str:
     root = Path(env_file).parent
-    token = _read_env_value(env_file, "QQ_DIGEST_WEB_TOKEN") or _read_meta_token(env_file, root)
+    token = _read_env_value(env_file, "NOTI_WEB_TOKEN") or _read_meta_token(env_file, root)
     return "http://127.0.0.1:%d/?token=%s" % (port, urllib.parse.quote(token, safe=""))
 
 
@@ -781,7 +791,7 @@ def _launch_service(root: Path, env_file: Path, port: int | None = None) -> subp
     child_env = os.environ.copy()
     if port is not None:
         # 仅给本次子进程覆盖端口，绝不改用户 .env。
-        child_env["QQ_DIGEST_WEB_PORT"] = str(port)
+        child_env["NOTI_WEB_PORT"] = str(port)
     return subprocess.Popen(
         [str(root / SERVICE_EXE), "--env", str(env_file), "run"],
         cwd=root,
@@ -834,14 +844,14 @@ def _find_available_port(start: int, limit: int = 100) -> int | None:
 
 def _last_service_error_message(root: Path, limit: int = 60) -> str:
     """从服务自己的日志里抠出最后一条 ERROR，让失败框说人话而不是猜原因。"""
-    log = root / "logs" / "noticehub.log"
+    log = root / "logs" / "noti.log"
     try:
         lines = log.read_text(encoding="utf-8", errors="replace").splitlines()[-limit:]
     except OSError:
         return ""
     for line in reversed(lines):
         if " ERROR " in line:
-            # 形如 "2026-10-13 01:23:30,304 ERROR noticehub.service 缺少 AppID…"
+            # 形如 "2026-10-13 01:23:30,304 ERROR noti.service 缺少 AppID…"
             return line.split(" ERROR ", 1)[1].strip()[:300]
     return ""
 
@@ -890,13 +900,13 @@ def _icon_image(root: Path | None = None, channel: str | None = None) -> object 
     size = 64
     image = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     draw = ImageDraw.Draw(image)
-    draw.rounded_rectangle((4, 4, size - 4, size - 4), radius=14, fill=(23, 59, 52, 255))
+    draw.rounded_rectangle((4, 4, size - 4, size - 4), radius=14, fill=(58, 111, 224, 255))
     draw.line((19, 33, 28, 43, 45, 21), fill=(255, 255, 255, 255), width=6, joint="curve")
     return image
 
 
 class TrayHost:
-    """托盘宿主：托管开关都走 `noticehub.hosting`。"""
+    """托盘宿主：托管开关都走 `noti.hosting`。"""
 
     def __init__(self, root: Path, env_file: Path, settings: Settings, process: subprocess.Popen, url: str, port: int | None = None) -> None:
         self.root = root
@@ -1180,7 +1190,7 @@ class TrayHost:
             except (TypeError, ValueError):
                 requested_port = int(self.port or 0)
             self._log_watchdog("收到放行防火墙请求：TCP %d" % requested_port)
-            threading.Thread(target=self._grant_firewall, args=(requested_port,), name="notice-hub-firewall", daemon=True).start()
+            threading.Thread(target=self._grant_firewall, args=(requested_port,), name="noti-firewall", daemon=True).start()
         flag = _applying_flag_path(_data_dir_for(self.root, self.settings))
         try:
             flag_stat = flag.stat()
@@ -1243,7 +1253,7 @@ class TrayHost:
 
     def _start_watchdog(self) -> None:
         self._watchdog_stop.clear()
-        self._watchdog_thread = threading.Thread(target=self._watchdog_loop, name="notice-hub-watchdog", daemon=True)
+        self._watchdog_thread = threading.Thread(target=self._watchdog_loop, name="noti-watchdog", daemon=True)
         self._watchdog_thread.start()
 
     def _stop_watchdog(self) -> None:
@@ -1259,7 +1269,7 @@ class TrayHost:
     def _notify(self, message: str) -> None:
         if self.icon is not None:
             try:
-                self.icon.notify(message, "notice-hub")
+                self.icon.notify(message, "noti")
             except Exception:
                 pass
 
@@ -1312,7 +1322,7 @@ class TrayHost:
 
     def _pending_update(self) -> dict | None:
         try:
-            from noticehub import updater
+            from noti import updater
 
             return updater.pending_update(_data_dir_for(self.root, self.settings))
         except Exception:
@@ -1333,7 +1343,7 @@ class TrayHost:
     def _read_chaoxing_cookie(self) -> None:
         self._cookie_read_busy = True
         try:
-            token = _read_env_value(self.env_file, "QQ_DIGEST_WEB_TOKEN") or _read_meta_token(self.env_file, self.root)
+            token = _read_env_value(self.env_file, "NOTI_WEB_TOKEN") or _read_meta_token(self.env_file, self.root)
             request = urllib.request.Request(
                 self._cookie_read_url(),
                 data=b"{}",
@@ -1415,7 +1425,7 @@ class TrayHost:
             if not cookie:
                 self._notify("剪贴板里没有内容")
                 return
-            token = _read_env_value(self.env_file, "QQ_DIGEST_WEB_TOKEN") or _read_meta_token(self.env_file, self.root)
+            token = _read_env_value(self.env_file, "NOTI_WEB_TOKEN") or _read_meta_token(self.env_file, self.root)
             request = urllib.request.Request(
                 self._settings_url(),
                 data=json.dumps({"chaoxing_cookie": cookie}, ensure_ascii=False).encode("utf-8"),
@@ -1452,7 +1462,7 @@ class TrayHost:
                 if pending:
                     self._notify("正在安装更新并退出…")
                     self._stop_watchdog()
-                    from noticehub import updater
+                    from noti import updater
 
                     result = updater.apply_async(
                         self.root,
@@ -1592,7 +1602,7 @@ class TrayHost:
             base, sep, query = str(self.url).partition("?")
             url = base.rstrip("/") + "/floatball" + (("?" + query) if sep else "")
             if "token=" not in query:
-                token = _read_env_value(self.env_file, "QQ_DIGEST_WEB_TOKEN") or _read_meta_token(self.env_file, self.root)
+                token = _read_env_value(self.env_file, "NOTI_WEB_TOKEN") or _read_meta_token(self.env_file, self.root)
                 if token:
                     url += ("&" if "?" in url else "?") + "token=" + urllib.parse.quote(str(token), safe="")
             if self.floatball is None:
@@ -1631,16 +1641,12 @@ class TrayHost:
             return
         if stamp != self._floatball_env_mtime:
             self._floatball_env_mtime = stamp
-            raw = _read_env_value(self.env_file, "NOTICEHUB_FLOATBALL_ENABLED").strip().lower()
-            if not raw:
-                # 有人照旧前缀手写 .env 时也要认：启动时 settings 已按它读成 True，
-                # 这里读不到就会把开关翻回关闭、球永远起不来，网页却还显示开。
-                raw = _read_env_value(self.env_file, "QQ_DIGEST_FLOATBALL_ENABLED").strip().lower()
+            raw = _read_env_value(self.env_file, "NOTI_FLOATBALL_ENABLED").strip().lower()
             enabled = raw in {"1", "true", "yes", "on"}
             if enabled != self._floatball_allowed():
                 self.settings.floatball_enabled = enabled
                 if enabled:
-                    threading.Thread(target=self._start_floatball, name="notice-hub-floatball", daemon=True).start()
+                    threading.Thread(target=self._start_floatball, name="noti-floatball", daemon=True).start()
                 self._refresh_menu()
         # 关着却还留着浮球：可能是上一轮没停掉，也可能是启动线程正好在飞。每轮都收一次。
         if not self._floatball_allowed() and self.floatball is not None:
@@ -1707,13 +1713,13 @@ class TrayHost:
             return False
         try:
             self._pystray = pystray
-            self.icon = pystray.Icon("notice-hub", image, "notice-hub · " + self._status_line(), self.build_menu(pystray))
+            self.icon = pystray.Icon("noti", image, "noti · " + self._status_line(), self.build_menu(pystray))
             self._start_watchdog()
             # 启动时只读查一次防火墙；缺规则就弹一次 UAC（24 小时内不重复）。
             # 放后台线程：UAC 会一直等到用户点按钮，不能挡住托盘和浮球。
-            threading.Thread(target=self._firewall_check, name="notice-hub-firewall", daemon=True).start()
+            threading.Thread(target=self._firewall_check, name="noti-firewall", daemon=True).start()
             # 浮球不预启：先对一次账（开关开着才起），之后每轮看门狗跟着 .env 的 mtime 走。
-            threading.Thread(target=self._bootstrap_floatball, name="notice-hub-floatball", daemon=True).start()
+            threading.Thread(target=self._bootstrap_floatball, name="noti-floatball", daemon=True).start()
             if bool(getattr(self.settings, "hosting_auto_on_start", False)):
                 threading.Thread(target=self._start, daemon=True).start()
             self.icon.run()
@@ -1822,7 +1828,7 @@ def main() -> int:
         reason = (
             "服务没能启动（端口 %d，退出码 %s）。\n\n"
             "%s"
-            "下一步：看安装目录下 logs\\noticehub.log 与 logs\\launcher.log 的最后几行；\n"
+            "下一步：看安装目录下 logs\\noti.log 与 logs\\launcher.log 的最后几行；\n"
             "两个日志里都没有错误，就再启动一次；仍不行，才把安装包重新解压到一个新目录试。"
         ) % (
             selected_port,
@@ -1835,11 +1841,11 @@ def main() -> int:
     if not _console_window_open():
         _open_browser(url)
     if _update_check_enabled(env_file):
-        # 后台查一次更新（守护线程、不阻塞启动）；QQ_DIGEST_UPDATE_CHANNEL=off 时整块跳过。
+        # 后台查一次更新（守护线程、不阻塞启动）；NOTI_UPDATE_CHANNEL=off 时整块跳过。
         threading.Thread(
             target=_update_check_worker,
             args=(root, _data_dir_for(root, settings), _update_channel(env_file)),
-            name="notice-hub-update-check",
+            name="noti-update-check",
             daemon=True,
         ).start()
     host = TrayHost(root, env_file, settings, process, url, selected_port)

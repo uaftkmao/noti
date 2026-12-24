@@ -3,14 +3,14 @@
 用途
 ----
 E2E 剧本里替代真引擎：被测实例把它当 引擎的 OneBot HTTP API 用
-（`QQ_DIGEST_SNOWLUMA_API_URL=http://127.0.0.1:<port>`），同时提供 `/__inject`
+（`NOTI_SNOWLUMA_API_URL=http://127.0.0.1:<port>`），同时提供 `/__inject`
 让剧本把「群里来了一条消息」推进被测实例的 OneBot 事件接收端
 （默认 `http://127.0.0.1:8765/onebot/event`）。
 
 协议形状来源
 ------------
 应答形状照 `tests/test_catchup.py:41` 的 `FakeEngine`（它只实现了 Python 方法，
-这里补成 HTTP）+ `noticehub/catchup.py:36-73` 的真实调用方式：
+这里补成 HTTP）+ `noti/catchup.py:36-73` 的真实调用方式：
 `POST {base}/{action}`，body JSON，`Authorization: Bearer <token>`，
 应答 `{"status": "ok", "retcode": 0, "data": ...}`。
 事件字段照 `tools/local_smoke.py:61-72` 的 `onebot_event`。
@@ -332,7 +332,7 @@ def start(token: str = "", target_url: str = "", target_token: str = "") -> dict
         "kind": "http",
         "port": fake.port,
         "base_url": fake.base_url,
-        "env": {"QQ_DIGEST_SNOWLUMA_API_URL": fake.base_url},
+        "env": {"NOTI_SNOWLUMA_API_URL": fake.base_url},
         "info": {"token": token, "target_url": target_url},
         "impl": fake,
         "stop": fake.stop,

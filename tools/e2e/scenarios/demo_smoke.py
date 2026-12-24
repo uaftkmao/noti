@@ -20,7 +20,7 @@ def run(app) -> None:
         app.click("#platform-setup-step-1 .platform-setup-later")
         app.wait_for("#platform-setup-wizard", state="hidden", timeout=10)
 
-    # 冷装默认 `QQ_DIGEST_UPDATE_CHANNEL=off`（不联网检查更新），这种安装的页头**没有**版本徽标
+    # 冷装默认 `NOTI_UPDATE_CHANNEL=off`（不联网检查更新），这种安装的页头**没有**版本徽标
     # （webapp.py:2694 只在 beta/stable 通道渲染）。要验徽标，就先切成 beta 再重新加载。
     result = app.api_post("/api/settings", {"update_channel": "beta"})
     assert result.get("ok"), f"切换更新通道失败：{result}"

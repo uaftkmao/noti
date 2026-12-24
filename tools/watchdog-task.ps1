@@ -11,9 +11,9 @@ $ErrorActionPreference = 'Stop'
 if (-not $InstallRoot) { $InstallRoot = Split-Path $PSScriptRoot -Parent }
 $InstallRoot = (Resolve-Path -LiteralPath $InstallRoot).Path
 
-$logRoot = if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'NoticeHub' } else { Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'NoticeHub' }
+$logRoot = if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'Noti' } else { Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Noti' }
 $logFile = Join-Path $logRoot 'watchdog.log'
-$manualFlag = if ($env:NOTICEHUB_MANUAL_EXIT_FLAG) { $env:NOTICEHUB_MANUAL_EXIT_FLAG } else { Join-Path $logRoot 'manual-exit.flag' }
+$manualFlag = if ($env:NOTI_MANUAL_EXIT_FLAG) { $env:NOTI_MANUAL_EXIT_FLAG } else { Join-Path $logRoot 'manual-exit.flag' }
 
 function Write-WatchdogLog([string]$Message) {
     try {
@@ -25,11 +25,11 @@ function Write-WatchdogLog([string]$Message) {
     }
 }
 
-# 端口：读 <根>\.env 的 QQ_DIGEST_WEB_PORT（新名 NOTICEHUB_WEB_PORT 优先），读不到用 8766
+# 端口：读 <根>\.env 的 NOTI_WEB_PORT（旧前缀兜底），读不到用 8766
 $port = 8766
 $envFile = Join-Path $InstallRoot '.env'
 if (Test-Path -LiteralPath $envFile) {
-    foreach ($key in @('NOTICEHUB_WEB_PORT', 'QQ_DIGEST_WEB_PORT')) {
+    foreach ($key in @('NOTI_WEB_PORT', 'NOTICEHUB_WEB_PORT', 'QQ_DIGEST_WEB_PORT')) {
         $match = Select-String -LiteralPath $envFile -Pattern ('^\s*' + $key + '\s*=\s*"?(\d+)"?\s*$') -Encoding UTF8 | Select-Object -First 1
         if ($match) {
             $candidate = [int]$match.Matches[0].Groups[1].Value
@@ -56,7 +56,7 @@ if (Test-Path -LiteralPath $manualFlag) {
     exit 0
 }
 
-$exe = Join-Path $InstallRoot 'QQ-Notice-Hub.exe'
+$exe = Join-Path $InstallRoot 'Noti.exe'
 if (-not (Test-Path -LiteralPath $exe)) {
     Write-WatchdogLog ('没找到启动器，无法拉起：' + $exe)
     exit 2

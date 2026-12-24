@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from noticehub.domain import rules_v2  # noqa: E402
+from noti.domain import rules_v2  # noqa: E402
 
 TZ = dt.timezone(dt.timedelta(hours=8))
 

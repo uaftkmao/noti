@@ -13,10 +13,10 @@ QQ/SnowLuma ─┐
 ```
 
 - `main.py` 是命令行入口，`main.py run` 启动接收、服务和网页能力。
-- `noticehub/adapters/` 对接外部来源和通道。
-- `noticehub/application/` 编排用例，`noticehub/domain/` 放领域规则。
-- `noticehub/infrastructure/` 管理 SQLite 等基础设施，`noticehub/ports/` 定义边界。
-- `noticehub/webapp.py` 实现 HTTP 处理；`noticehub/routes.py` 是集中路由表；`noticehub/web_static/` 是前端资源。
+- `noti/adapters/` 对接外部来源和通道。
+- `noti/application/` 编排用例，`noti/domain/` 放领域规则。
+- `noti/infrastructure/` 管理 SQLite 等基础设施，`noti/ports/` 定义边界。
+- `noti/webapp.py` 实现 HTTP 处理；`noti/routes.py` 是集中路由表；`noti/web_static/` 是前端资源。
 - `packaging/`、`android/` 和 `tools/` 分别承载桌面出货、安卓外壳与维护脚本。
 
 默认网页端口是 `8766`。SnowLuma OneBot HTTP 默认在本机 `3000`，引擎 WebUI 在 `5099`；以 `.env` 或状态接口实际结果为准。
@@ -41,7 +41,7 @@ QQ/SnowLuma ─┐
 当前路由基线由代码动态计算，不在文档手抄固定数字：
 
 ```powershell
-.\.venv\Scripts\python.exe -X utf8 -c "import noticehub.routes as r; print(len(r.GET_ROUTES), len(r.POST_ROUTES), len(r.GET_PATTERN_ROUTES), len(r.POST_PATTERN_ROUTES))"
+.\.venv\Scripts\python.exe -X utf8 -c "import noti.routes as r; print(len(r.GET_ROUTES), len(r.POST_ROUTES), len(r.GET_PATTERN_ROUTES), len(r.POST_PATTERN_ROUTES))"
 ```
 
 完整接口与返回形状见 [HTTP 接口参考](reference/api.md)。
@@ -75,13 +75,13 @@ QQ/SnowLuma ─┐
 
 ## 五、更新与发布边界
 
-更新器实现了签名清单、受信域名、SHA-256、补丁号、安装锁和回滚。当前仓库为私有仓库，`uaftkmao` 名下没有公开 Release 或 Gitee 镜像，所以默认公开更新源为空，应用内更新当前不可用。
+更新器实现了签名清单、受信域名、SHA-256、补丁号、安装锁和回滚。仓库已公开，应用内检查更新可以匿名读取 GitHub Releases；但 `release/update-manifest.json` 仍是历史版本的已签名记录，没有当前版本的条目，因此应用内自动安装暂不可用，手动下载 Release 即可。
 
 `release/update-manifest.json` 是旧发布链留下的已签名历史记录。签名覆盖清单内容，不能把其中 URL 单独改成新身份。恢复发布必须重新构建资产、配置当前签名私钥、生成新清单并通过发布门禁。
 
 ## 六、配置兼容
 
-新配置优先使用 `NOTICEHUB_*`。旧的 `QQ_DIGEST_*` 仍兼容，启动时会提示迁移。常用设置由网页写回 `.env`；并发、超时和实验开关通常要编辑 `.env` 并重启。
+配置统一使用 `NOTI_*`，更早的旧变量名仍兼容读取，首次读到会提示迁移。常用设置由网页写回 `.env`；并发、超时和实验开关通常要编辑 `.env` 并重启。
 
 配置字段和生效方式见 [配置](config.md) 与 `.env.example`。
 

@@ -1,4 +1,4 @@
-' Start 小诺 (noticehub) hidden without a console window.
+' Start 小诺 (noti) hidden without a console window.
 Set fso = CreateObject("Scripting.FileSystemObject")
 Set sh = CreateObject("WScript.Shell")
 scriptDir = fso.GetParentFolderName(WScript.ScriptFullName)

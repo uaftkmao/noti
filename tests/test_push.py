@@ -21,9 +21,9 @@ _ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-from noticehub.application import schedule  # noqa: E402
-from noticehub.config import Settings  # noqa: E402
-from noticehub.push import (  # noqa: E402
+from noti.application import schedule  # noqa: E402
+from noti.config import Settings  # noqa: E402
+from noti.push import (  # noqa: E402
     PushError,
     PushManager,
     Pusher,
@@ -33,9 +33,9 @@ from noticehub.push import (  # noqa: E402
     build_pushers,
     chunk_text,
 )
-from noticehub.store import Store  # noqa: E402
-from noticehub.summarizer import Digest, build_digest  # noqa: E402
-from noticehub.timeutil import iso  # noqa: E402
+from noti.store import Store  # noqa: E402
+from noti.summarizer import Digest, build_digest  # noqa: E402
+from noti.timeutil import iso  # noqa: E402
 
 NOW = dt.datetime(2026, 9, 28, 18, 0, 0)
 
@@ -73,7 +73,7 @@ def record(msg_id: str, content: str) -> dict:
 
 def capture_post(response: dict):
     """替换掉 push.post_json，把调用点留出来给断言用。"""
-    return mock.patch("noticehub.push.post_json", return_value=response)
+    return mock.patch("noti.push.post_json", return_value=response)
 
 
 class FakeScheduleHost:
@@ -283,7 +283,7 @@ class WebhookPusherTest(unittest.TestCase):
         payload = self._send("https://example.com/hook", {})
         self.assertEqual(payload["title"], "通知标题")
         self.assertEqual(payload["content"], "通知正文")
-        self.assertEqual(payload["source"], "noticehub")
+        self.assertEqual(payload["source"], "noti")
 
     def test_dingtalk_signed_url_matches_the_documented_recipe(self) -> None:
         # 待签串是「时间戳 + 换行 + 密钥」，HMAC-SHA256 之后 Base64 再 urlencode。
@@ -490,7 +490,7 @@ class HttpWebhookPusherTest(unittest.TestCase):
         WebhookPusher(f"{base}/hook").send("通知标题", "通知正文")
         payload = received[0]["payload"]
         self.assertEqual(
-            payload, {"title": "通知标题", "content": "通知正文", "source": "noticehub"}
+            payload, {"title": "通知标题", "content": "通知正文", "source": "noti"}
         )
 
     def test_http_dingtalk_signature_matches_independent_hmac(self) -> None:
@@ -563,7 +563,7 @@ class ScheduleGroupNameFallbackTest(unittest.TestCase):
         host = FakeScheduleHost(store, settings)
 
         with mock.patch.object(store, "group_names", side_effect=OSError("database is locked")):
-            with self.assertLogs("noticehub.application.schedule", level="WARNING") as logs:
+            with self.assertLogs("noti.application.schedule", level="WARNING") as logs:
                 produced = schedule.tick(NOW, service=host)
 
         self.assertTrue(produced)

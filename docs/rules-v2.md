@@ -2,7 +2,7 @@
 
 > 目标：把「逐条分类 → 直接生成汇报」改成「消息识别 → 事件提取 → 个人相关性 → 事件合并 → 优先级 → 汇报生成」。
 > 样本：`_artifacts/qq-samples-rulesv2/`（2026-11-22 抓取，9,877 条原始消息；规则迭代使用其中 1,123 条通知类群消息）。
-> 原型：`noticehub/domain/rules_v2.py`；运行器：`tools/rules_v2_report.py`；测试：`tests/test_rules_v2.py`。
+> 原型：`noti/domain/rules_v2.py`；运行器：`tools/rules_v2_report.py`；测试：`tests/test_rules_v2.py`。
 
 ---
 

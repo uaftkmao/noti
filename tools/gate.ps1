@@ -1,6 +1,6 @@
 param(
-    [string]$Python = 'F:\qq-notice-hub\.venv\Scripts\python.exe',
-    [string]$InstallZip = 'F:\qq-notice-hub\packaging\QQ-Notice-Hub.zip',
+    [string]$Python = '',
+    [string]$InstallZip = '',
     [string]$InstallDir = '',
     [int]$Port = 0,
     [switch]$SkipL3,
@@ -9,6 +9,8 @@ param(
 )
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $PSScriptRoot
+if (-not $Python) { $Python = Join-Path $root '.venv\Scripts\python.exe' }
+if (-not $InstallZip) { $InstallZip = Join-Path $root 'packaging\Noti.zip' }
 $ownedInstall = [string]::IsNullOrWhiteSpace($InstallDir)
 if ($ownedInstall) { $InstallDir = Join-Path $env:TEMP ('nh-gate-' + [guid]::NewGuid().ToString('N').Substring(0, 8)) }
 $failed = $false
@@ -27,7 +29,7 @@ function Run-Step([string]$Name, [scriptblock]$Action) {
 # This only asserts; it never rebuilds. Rebuilding is a human decision.
 # NOTE: keep this file pure ASCII (tests/test_acceptance_gate.py reads it as ascii).
 function Test-ArtifactFreshness {
-    $sources = @(Get-ChildItem -Path (Join-Path $root 'noticehub') -Recurse -File -ErrorAction SilentlyContinue |
+    $sources = @(Get-ChildItem -Path (Join-Path $root 'noti') -Recurse -File -ErrorAction SilentlyContinue |
         Where-Object { $_.Extension -in @('.py', '.html', '.js', '.css', '.txt') })
     $sources += @(Get-ChildItem -Path $root -File -ErrorAction SilentlyContinue |
         Where-Object { $_.Extension -eq '.py' })
@@ -49,8 +51,8 @@ function Test-ArtifactFreshness {
     $newestSource = $sources | Sort-Object LastWriteTime -Descending | Select-Object -First 1
     if (-not $newestSource) { Write-Host 'FAIL freshness: no source files found'; return $false }
     $artifacts = @(
-        (Join-Path $root 'packaging\QQ-Notice-Hub.zip'),
-        (Join-Path $root 'packaging\dist\noticehub\noticehub.exe')
+        (Join-Path $root 'packaging\Noti.zip'),
+        (Join-Path $root 'packaging\dist\noti\noti-service.exe')
     )
     # ponytail: ceiling - freshness compares mtime only, so refreshing an artifact's mtime
     # without rebuilding (touch) still passes. Upgrade path: embed a source-tree sha256 in
@@ -78,13 +80,12 @@ function Test-ArtifactFreshness {
 # Release guard: clients read the update manifest from the current repository at
 # release/update-manifest.json. Fetch every configured public URL before publishing;
 # anything that is not HTTP 200 + JSON version 1 aborts the gate. The repository is
-# currently private, so release work must first provide a public source or use
-# -SkipManifestCheck only for non-release local verification.
+# public; use -SkipManifestCheck only for offline local verification.
 # Use -SkipManifestCheck for offline runs.
 # NOTE: keep this file pure ASCII (tests/test_acceptance_gate.py reads it as ascii).
 function Test-ManifestUrls {
     $urls = @(
-        'https://raw.githubusercontent.com/uaftkmao/notice-hub/main/release/update-manifest.json'
+        'https://raw.githubusercontent.com/uaftkmao/noti/main/release/update-manifest.json'
     )
     foreach ($url in $urls) {
         $code = 0
@@ -133,7 +134,7 @@ if (-not $fresh) {
     Write-Host 'SKIP L2/L3 (stale artifact)'
     Write-Host 'SKIP L3 (stale artifact)'
 } else {
-    $exe = Join-Path $root 'packaging\dist\noticehub\noticehub.exe'
+    $exe = Join-Path $root 'packaging\dist\noti\noti-service.exe'
     $exeMissing = -not (Test-Path -LiteralPath $exe)
     if ($exeMissing) { Write-Host ("FAIL package missing: {0}" -f $exe) }
     Run-Step 'L2 package PYZ' {

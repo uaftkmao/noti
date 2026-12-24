@@ -5,8 +5,8 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
-from noticehub import snowluma_admin as sa
-from noticehub.config import Settings
+from noti import snowluma_admin as sa
+from noti.config import Settings
 
 
 def make_settings(root: Path) -> Settings:
@@ -71,7 +71,7 @@ class InstallTests(unittest.TestCase):
         with mock.patch.object(sa, "_iter_package_candidates", return_value=iter(())):
             result = sa.install(self.settings)
         self.assertFalse(result["ok"])
-        self.assertIn("NOTICEHUB_SNOWLUMA_PACKAGE", result["error"])
+        self.assertIn("NOTI_SNOWLUMA_PACKAGE", result["error"])
 
     def test_reinstall_replaces_the_old_directory(self) -> None:
         first = make_package(self.root / "a.zip", version="1.0.0")
@@ -90,7 +90,7 @@ class InstallTests(unittest.TestCase):
         package_dir.mkdir()
         package = make_package(package_dir / "SnowLuma-win-x64.zip")
         with mock.patch.object(sa, "BUNDLED_PACKAGE", self.root / "missing.zip"), \
-                mock.patch.object(sa.sys, "executable", str(self.root / "QQ-Notice-Hub.exe")):
+                mock.patch.object(sa.sys, "executable", str(self.root / "Noti.exe")):
             result = sa.install(self.settings)
         self.assertTrue(result["ok"], result)
         self.assertEqual(sa.version(self.settings), "2.4.2")
@@ -111,7 +111,7 @@ class InstallTests(unittest.TestCase):
 
     def test_bundled_install_reports_missing_package_without_touching_install(self) -> None:
         with mock.patch.object(sa, "BUNDLED_PACKAGE", self.root / "missing.zip"), \
-                mock.patch.object(sa.sys, "executable", str(self.root / "QQ-Notice-Hub.exe")):
+                mock.patch.object(sa.sys, "executable", str(self.root / "Noti.exe")):
             result = sa.install_bundled_if_missing(self.settings)
         self.assertFalse(result["ok"])
         self.assertIn("随程序附带", result["error"])

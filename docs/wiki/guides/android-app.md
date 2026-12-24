@@ -24,7 +24,7 @@ App 申请 **网络访问** 和 **相机** 两个权限（相机只用于扫电�
 
 ## 安装
 
-当前 `uaftkmao/notice-hub` 是私有仓库，当前维护者名下尚未发布可下载的 APK。旧维护者 Release 不是当前下载源。需要测试 App 时，按本文末尾步骤从当前源码构建 debug 包；正式包还需要未入库的签名配置。
+当前 `uaftkmao/noti` 已公开，但尚未发布可下载的 APK。需要测试 App 时，按本文末尾步骤从当前源码构建 debug 包；正式包还需要未入库的签名配置。
 
 拿到由当前源码构建的 APK 后：
 
@@ -106,6 +106,6 @@ cd android
   换密钥会导致老用户无法覆盖安装，请固定复用同一个密钥库。
 - **打包产物**：debug 包在 `android/app/build/outputs/apk/debug/`，release 包在 `android/app/build/outputs/apk/release/`。只有配置并妥善保管当前维护者的固定签名密钥、完成验证后，才能作为正式资产发布。
 - **图标**：由 `assets/icon-512.png` 缩放生成 `res/mipmap-*`。
-- **包信息**：包名 `com.noticehub.app`，`minSdk 23`，`targetSdk 35`，`MainActivity` 为唯一入口。
+- **包信息**：包名 `com.noti.app`，`minSdk 23`，`targetSdk 35`，`MainActivity` 为唯一入口。
 
 </details>

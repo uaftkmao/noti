@@ -9,7 +9,7 @@ SnowLuma 是独立守护进程：它**注入你自己启动并登录的官方 QQ
 - 小诺不需要、也不会启动或退出你的 QQ；
 - 登录发生在 QQ 客户端窗口里，网页上没有二维码；
 - 引擎只在 QQ 登录后才开出 OneBot 端口，所以「引擎在跑但接口连不上」在登录前是正常的；
-- 建议用小号接收通知，主号登录第三方运行时存在风控风险。
+- 第三方运行时登录可能触发账号风控，请自行评估风险。
 
 ## 2. 安装
 
@@ -17,14 +17,14 @@ SnowLuma 是独立守护进程：它**注入你自己启动并登录的官方 QQ
 
 手动安装时，程序按以下顺序找安装包：
 
-1. `NOTICEHUB_SNOWLUMA_PACKAGE` 指向的本地 zip；
+1. `NOTI_SNOWLUMA_PACKAGE` 指向的本地 zip；
 2. 源码树里的 `packaging/snowluma/SnowLuma-win-x64.zip`；
 3. 安装目录里 `engine-package/SnowLuma-win-x64.zip`（本机构建会把包放在这里，方便打包版开箱即用）；
-4. `NOTICEHUB_SNOWLUMA_DOWNLOAD_URL` 指向的下载地址。
+4. `NOTI_SNOWLUMA_DOWNLOAD_URL` 指向的下载地址。
 
-默认安装到 `<数据目录>/engine/snowluma`，可用 `NOTICEHUB_SNOWLUMA_HOME` 改。安装包解压后会校验 `release.json`，并原子替换旧目录；不想用了删除该目录即可卸载。
+默认安装到 `<数据目录>/engine/snowluma`，可用 `NOTI_SNOWLUMA_HOME` 改。安装包解压后会校验 `release.json`，并原子替换旧目录；不想用了删除该目录即可卸载。
 
-> SnowLuma 源码可见但**非商用**，二进制不随本项目发行包分发。需要时请自行构建（见项目仓库说明），或把构建产物放到本机后用 `NOTICEHUB_SNOWLUMA_PACKAGE` 指过去。
+> SnowLuma 源码可见但**非商用**，二进制不随本项目发行包分发。需要时请自行构建（见项目仓库说明），或把构建产物放到本机后用 `NOTI_SNOWLUMA_PACKAGE` 指过去。
 
 ## 3. 启动与登录
 
@@ -40,11 +40,11 @@ SnowLuma 是独立守护进程：它**注入你自己启动并登录的官方 QQ
 
 - `config/runtime.json`：`webuiPort`、`webuiHost=127.0.0.1`、`hookAutoLoad=true`；
 - `config/onebot.json`：
-  - `httpServers`：`noticehub-api`，`127.0.0.1:3000`，`messageFormat=array`，`reportSelfMessage=false`；
-  - `httpClients`：`noticehub-report`，上报到 `http://127.0.0.1:8765/onebot/event`；
-  - token 与小诺的 `NOTICEHUB_ONEBOT_TOKEN` 一致（`NOTICEHUB_SNOWLUMA_API_TOKEN` 可单独覆盖）。
+  - `httpServers`：`noti-api`，`127.0.0.1:3000`，`messageFormat=array`，`reportSelfMessage=false`；
+  - `httpClients`：`noti-report`，上报到 `http://127.0.0.1:8765/onebot/event`；
+  - token 与小诺的 `NOTI_ONEBOT_TOKEN` 一致（`NOTI_SNOWLUMA_API_TOKEN` 可单独覆盖）。
 
-这些文件由程序维护，一般不用手改。要改端口时同时改小诺的 `NOTICEHUB_SNOWLUMA_API_URL`，否则补采与群列表会走错地址。
+这些文件由程序维护，一般不用手改。要改端口时同时改小诺的 `NOTI_SNOWLUMA_API_URL`，否则补采与群列表会走错地址。
 
 ## 5. 验证链路
 
@@ -56,7 +56,7 @@ SnowLuma 是独立守护进程：它**注入你自己启动并登录的官方 QQ
 命令行核对（token 换成自己的）：
 
 ```powershell
-$token = '替换为 NOTICEHUB_ONEBOT_TOKEN'
+$token = '替换为 NOTI_ONEBOT_TOKEN'
 Invoke-RestMethod -Method Post `
   -Uri 'http://127.0.0.1:3000/get_group_list' `
   -Headers @{ 'Authorization' = "Bearer $token"; 'Content-Type' = 'application/json' } `
@@ -65,11 +65,11 @@ Invoke-RestMethod -Method Post `
 
 ## 6. 开机自启
 
-`install-task.ps1` 只注册小诺本身的登录启动任务（`NoticeHub`），不再注册任何引擎任务：引擎由小诺在「开始托管」或「启动引擎」时启动。任务账户要与登录 QQ 的 Windows 用户一致。
+`install-task.ps1` 只注册小诺本身的登录启动任务（`Noti`），不再注册任何引擎任务：引擎由小诺在「开始托管」或「启动引擎」时启动。任务账户要与登录 QQ 的 Windows 用户一致。
 
 ## 7. 风险与边界
 
-- 第三方运行时登录存在账号风控、冻结或限制风险，风险由使用者承担；建议用小号。
+- 第三方运行时登录存在账号风控、冻结或限制风险，风险由使用者承担。
 - 小诺只读群消息，不发言、不改群设置、不主动加好友。
 - 引擎与 QQ 版本需要匹配；升级 QQ 后如果注入失败，先重启引擎，仍失败就更新引擎包。
 - 不要把 token、登录态或群成员隐私提交到仓库或发给他人。

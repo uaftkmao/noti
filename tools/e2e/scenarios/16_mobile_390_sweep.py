@@ -3,7 +3,7 @@
 为什么要这条：窄屏溢出与吸顶栏遮挡在历史上漏到过用户手上（按钮看得见、点不到 / 页面能左右拖）。
 
 依赖：run.py 需要为 `fakes:onebot` 注入
-`QQ_DIGEST_ONEBOT_ENABLED=1`、`QQ_DIGEST_ONEBOT_PORT=<随机>`、`QQ_DIGEST_ONEBOT_TOKEN=<随机>`，
+`NOTI_ONEBOT_ENABLED=1`、`NOTI_ONEBOT_PORT=<随机>`、`NOTI_ONEBOT_TOKEN=<随机>`，
 剧本据此直接 POST 一条 OneBot v11 群消息事件（不需要真引擎）。
 
 复现：
@@ -106,15 +106,15 @@ def _env(app) -> dict[str, str]:
 def _inject_group_messages(app) -> None:
     """往实例的 OneBot 接收端推 3 条群消息（走产品自己的入库路径）。"""
     env = _env(app)
-    if env.get("QQ_DIGEST_ONEBOT_ENABLED", "0") not in ("1", "true", "True"):
+    if env.get("NOTI_ONEBOT_ENABLED", "0") not in ("1", "true", "True"):
         raise AssertionError(
             "冷装实例没有启用 OneBot 接收：run.py 需要为 fakes:onebot 注入 "
-            "QQ_DIGEST_ONEBOT_ENABLED=1 / _PORT / _TOKEN（剧本不带私货去改 .env）"
+            "NOTI_ONEBOT_ENABLED=1 / _PORT / _TOKEN（剧本不带私货去改 .env）"
         )
-    port = int(env.get("QQ_DIGEST_ONEBOT_PORT", "0") or 0)
-    token = env.get("QQ_DIGEST_ONEBOT_TOKEN", "")
+    port = int(env.get("NOTI_ONEBOT_PORT", "0") or 0)
+    token = env.get("NOTI_ONEBOT_TOKEN", "")
     if port <= 0:
-        raise AssertionError("冷装实例的 .env 没有可用的 QQ_DIGEST_ONEBOT_PORT")
+        raise AssertionError("冷装实例的 .env 没有可用的 NOTI_ONEBOT_PORT")
 
     subscribed = app.api_post("/api/subscriptions", {"groups": [GROUP_ID]})
     if not subscribed.get("ok"):

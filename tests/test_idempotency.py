@@ -4,7 +4,7 @@ import threading
 import time
 import unittest
 
-from noticehub.idempotency import CachedResponse, IdempotencyRegistry
+from noti.idempotency import CachedResponse, IdempotencyRegistry
 
 
 def _response(text: bytes = b"ok") -> CachedResponse:

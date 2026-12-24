@@ -14,7 +14,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from noticehub import webapp as w
+from noti import webapp as w
 
 
 PAGE = w.PAGE_HTML
@@ -39,7 +39,7 @@ class Beta11PageBehaviourTests(unittest.TestCase):
         # 根因要说人话：引擎不含 QQ.exe，要靠官方 QQ 才能跑
         self.assertIn("引擎不含 QQ.exe，要靠官方 QQ 才能跑", PAGE_SOURCE)
         # 高级路径写的是真正的 QQ 路径变量，不是引擎目录
-        self.assertIn("NOTICEHUB_QQ_EXE", PAGE_SOURCE)
+        self.assertIn("NOTI_QQ_EXE", PAGE_SOURCE)
         # 文案走 textContent，不拼 innerHTML（内容来自接口错误）
         self.assertIn("why.textContent", PAGE_SOURCE)
 
@@ -104,10 +104,10 @@ class Beta11PageBehaviourTests(unittest.TestCase):
         <script src="js/*.js"> 全是 404，公告和配对整块静默失效（页面不报错，只是不动）。
         反过来逐个点名也不行——webapp 在导入期就读 page.html、manifest、icon，
         漏一个就是启动即 FileNotFoundError（CI 的托盘冒烟这样红过），所以按目录收。"""
-        spec = Path(__file__).resolve().parents[1] / "packaging" / "noticehub.spec"
+        spec = Path(__file__).resolve().parents[1] / "packaging" / "noti.spec"
         text = spec.read_text(encoding="utf-8")
-        self.assertIn('"noticehub", "web_static"', text)
-        self.assertIn('"noticehub/web_static"', text)
+        self.assertIn('"noti", "web_static"', text)
+        self.assertIn('"noti/web_static"', text)
 
     def test_host_write_calls_send_confirm(self) -> None:
         """放行防火墙会真改本机：请求必须带 confirm:true，否则后端会 400。
@@ -143,8 +143,8 @@ class SetupGuidanceTests(unittest.TestCase):
             PAGE_SOURCE,
         )
         # issue #5：手填密钥的入口要写在页面上，别只活在文档里。
-        # 一键接入把密钥也存进同一个 NOTICEHUB_WECHAT_KEY，状态行不再说成「手填」。
-        self.assertIn("QQ_DIGEST_WECHAT_KEY", PAGE_SOURCE)
+        # 一键接入把密钥也存进同一个 NOTI_WECHAT_KEY，状态行不再说成「手填」。
+        self.assertIn("NOTI_WECHAT_KEY", PAGE_SOURCE)
         self.assertIn("if(v.manual_key)parts.push('已配置密钥')", PAGE_SOURCE)
 
     def test_wechat_storage_hint_and_dir_setting_are_reachable(self) -> None:
@@ -159,7 +159,7 @@ class SetupGuidanceTests(unittest.TestCase):
         # 异步装载只在用户没手改过目录输入时才回填（keep 标志由 harvestSettingsInputs 维护）。
         self.assertIn("if(dirInput&&!keep['wx-dir-input'])dirInput.value=typeof v.wechat_dir==='string'?v.wechat_dir:''", PAGE_SOURCE)
         self.assertIn("已保存，立即生效。", PAGE_SOURCE)
-        self.assertIn("保存后立即生效，不用重启小诺", PAGE_SOURCE)
+        self.assertIn("改过存储位置时，填微信「设置 → 文件管理」里的目录。<strong>保存即生效。</strong>", PAGE_SOURCE)
         # 密钥改成保存即生效（settings_api 会重建 reader），不能再说「重启后生效」。
         self.assertNotIn("重启小诺后生效", PAGE_SOURCE)
         self.assertIn("已保存并生效（不回显内容）。", PAGE_SOURCE)

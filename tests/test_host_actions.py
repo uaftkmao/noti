@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from noticehub import host_actions as ha
+from noti import host_actions as ha
 
 
 def _netsh_output(*blocks: str) -> bytes:
@@ -21,7 +21,7 @@ def _netsh_output(*blocks: str) -> bytes:
 
 class FirewallCommandTests(unittest.TestCase):
     def test_allow_command_matches_webapp_character_for_character(self):
-        from noticehub import webapp
+        from noti import webapp
 
         for port in (8080, 3001, 65535):
             self.assertEqual(
@@ -115,7 +115,7 @@ class FirewallProbeTests(unittest.TestCase):
 
     def test_allows_matching_enabled_inbound_rule(self):
         payload = _netsh_output(
-            "Rule Name: notice-hub 8080\r\nEnabled: Yes\r\n"
+            "Rule Name: noti 8080\r\nEnabled: Yes\r\n"
             "Direction: In\r\nAction: Allow\r\n"
             "LocalPort: 8080",
             "Rule Name: other\r\nEnabled: Yes\r\n"

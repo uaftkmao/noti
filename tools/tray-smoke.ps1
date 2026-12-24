@@ -1,7 +1,7 @@
 ﻿# tray-smoke.ps1 — 托盘菜单真机冒烟（发布前手动跑一次，不进 CI）
 #
 # 为什么只能本地跑：pystray 只在收到 WM_RBUTTONUP 时才 TrackPopupMenuEx 模态弹菜单
-# （packaging\dist\noticehub\_launcher_internal\pystray\_win32.py:193-224），
+# （packaging\dist\noti\_launcher_internal\pystray\_win32.py:193-224），
 # 无人值守的 CI 没有交互桌面，就没有菜单窗口可读。
 #
 # 退出码：0 = 全部通过；1 = 有断言失败；3 = 跳过（无桌面 / 锁屏 / RDP 断开 / 等图标超时）
@@ -67,7 +67,7 @@ if (-not $NoUi) {
 }
 
 # ---- 2. 解一份到临时目录 ----
-if (-not $Zip) { $Zip = Join-Path $repo 'packaging\QQ-Notice-Hub.zip' }
+if (-not $Zip) { $Zip = Join-Path $repo 'packaging\Noti.zip' }
 if (-not (Test-Path -LiteralPath $Zip)) { Done 3 ("SKIP: 找不到安装包 {0}（先跑打包）" -f $Zip) }
 
 $script:temp = Join-Path ([System.IO.Path]::GetTempPath()) ('tray-smoke-' + [guid]::NewGuid().ToString('N'))
@@ -84,19 +84,19 @@ try {
     }
 } finally { $archive.Dispose() }
 
-$exe = Join-Path $script:temp 'QQ-Notice-Hub.exe'
+$exe = Join-Path $script:temp 'Noti.exe'
 if (-not (Test-Path -LiteralPath $exe)) { Done 1 ("FAIL: 解压后找不到 {0}" -f $exe) }
 
-# 随机端口 + 临时 data\：绝不碰 F:\notice-hub 的实例与仓库里的 data\
+# 随机端口 + 临时 data\：绝不碰真实安装目录里的实例与仓库里的 data\
 $port = Get-Random -Minimum 20000 -Maximum 40000
 $token = [guid]::NewGuid().ToString('N')
 $seed = @(
-    'QQ_DIGEST_WEB=1'
-    'QQ_DIGEST_WEB_HOST=127.0.0.1'
-    "QQ_DIGEST_WEB_PORT=$port"
-    "QQ_DIGEST_WEB_TOKEN=$token"
-    ('QQ_DIGEST_DATA_DIR=' + (Join-Path $script:temp 'data'))
-    ('QQ_DIGEST_LOG_DIR=' + (Join-Path $script:temp 'logs'))
+    'NOTI_WEB=1'
+    'NOTI_WEB_HOST=127.0.0.1'
+    "NOTI_WEB_PORT=$port"
+    "NOTI_WEB_TOKEN=$token"
+    ('NOTI_DATA_DIR=' + (Join-Path $script:temp 'data'))
+    ('NOTI_LOG_DIR=' + (Join-Path $script:temp 'logs'))
 ) -join "`n"
 Set-Content -LiteralPath (Join-Path $script:temp '.env') -Value $seed -Encoding UTF8
 Write-Host ("scratch install: {0}" -f $script:temp)
@@ -203,9 +203,9 @@ function Get-OverflowButtons {
 }
 
 function Find-Icon {
-    # 图标名 = "notice-hub · " + _status_line()（launcher.py:1423），状态会变 → 只做前缀匹配
+    # 图标名 = "noti · " + _status_line()（launcher.py:1423），状态会变 → 只做前缀匹配
     foreach ($b in @(Get-TrayButtons) + @(Get-OverflowButtons)) {
-        if ($b.Current.Name -like 'notice-hub*') { return $b }
+        if ($b.Current.Name -like 'noti*') { return $b }
     }
     # 被折叠进溢出区：点一下「显示隐藏的图标」再找一次
     foreach ($b in Get-TrayButtons) {
@@ -215,7 +215,7 @@ function Find-Icon {
         }
     }
     foreach ($b in @(Get-TrayButtons) + @(Get-OverflowButtons)) {
-        if ($b.Current.Name -like 'notice-hub*') { return $b }
+        if ($b.Current.Name -like 'noti*') { return $b }
     }
     return $null
 }

@@ -23,7 +23,7 @@ launcher = importlib.util.module_from_spec(_SPEC)
 assert _SPEC.loader is not None
 _SPEC.loader.exec_module(launcher)
 
-from noticehub import hosting  # noqa: E402
+from noti import hosting  # noqa: E402
 
 
 class QuitStepsOrderTests(unittest.TestCase):
@@ -95,7 +95,7 @@ class ManualExitFlagTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.flag = Path(self.tmp.name) / "manual-exit.flag"
-        patcher = patch.dict(os.environ, {"NOTICEHUB_MANUAL_EXIT_FLAG": str(self.flag)})
+        patcher = patch.dict(os.environ, {"NOTI_MANUAL_EXIT_FLAG": str(self.flag)})
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -161,7 +161,7 @@ class ManualExitFlagTests(unittest.TestCase):
 
         安装/更新脚本的 ``--quit`` 同理：那是脚本让托盘退出，不是用户改主意。
         """
-        exe = "QQ-Notice-Hub.exe"
+        exe = "Noti.exe"
         self.assertFalse(launcher._should_clear_manual_exit([exe, "--from-watchdog", "--no-browser"]))
         self.assertFalse(launcher._should_clear_manual_exit([exe, "--quit"]))
         self.assertTrue(launcher._should_clear_manual_exit([exe]))

@@ -1,8 +1,8 @@
 # 小诺 wiki
 
-小诺（Noti，仓库名 notice-hub）把订阅群里的通知整理为本地待办与日历事件。QQ 通过 SnowLuma 引擎接入，也支持 Windows 上的钉钉、微信和学习通来源。消息、任务和附件默认留在运行服务的电脑上。
+小诺（Noti）把订阅群里的通知整理为本地待办与日历事件。QQ 通过 SnowLuma 引擎接入，也支持 Windows 上的钉钉、微信和学习通来源。消息、任务和附件默认留在运行服务的电脑上。
 
-> 当前维护仓库是私有的 `uaftkmao/notice-hub`，维护基线为 `1.4.0`。Windows 安装包发布在本仓库的 [Releases](https://github.com/uaftkmao/notice-hub/releases)，下载需要有仓库访问权限；安卓 APK 暂未发布。旧维护者的发布链接只保留为历史记录。
+> 当前仓库是公开的 [uaftkmao/noti](https://github.com/uaftkmao/noti)，版本为 `1.4.0`。Windows 安装包发布在本仓库的 [Releases](https://github.com/uaftkmao/noti/releases)；安卓 APK 暂未发布。
 
 ## 从这里开始
 
@@ -32,7 +32,7 @@
 ## 能力边界
 
 - 只处理用户明确订阅的群，不发言、不加好友、不改群设置。
-- QQ 使用第三方 SnowLuma 运行时，账号可能触发平台风控，建议使用小号。
+- QQ 使用第三方 SnowLuma 运行时，账号可能触发平台风控，请自行评估账号风险。
 - 微信本机数据库读取需要从进程内存取得密钥，也存在平台风控风险，默认关闭。
 - 电脑关闭时不能实时接收；历史补采能力取决于具体来源。
 - 配置通知渠道后，对应内容会发给用户选择的服务商。

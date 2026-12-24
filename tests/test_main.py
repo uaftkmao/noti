@@ -25,8 +25,8 @@ class DoctorBundleCliTest(unittest.TestCase):
         (self.root / "logs").mkdir()
         self.env_file = self.root / ".env"
         self.env_file.write_text(
-            f"QQ_DIGEST_DATA_DIR={self.root / 'data'}\n"
-            f"QQ_DIGEST_LOG_DIR={self.root / 'logs'}\n"
+            f"NOTI_DATA_DIR={self.root / 'data'}\n"
+            f"NOTI_LOG_DIR={self.root / 'logs'}\n"
             "QQ_BOT_SECRET=supersecretvalue\n",
             encoding="utf-8",
         )
@@ -35,9 +35,9 @@ class DoctorBundleCliTest(unittest.TestCase):
         out = self.root / "out"
         # 不碰真实进程/端口：托管探测在测试里打桩。
         patches = (
-            mock.patch("noticehub.qq_client.named_pids", return_value=[]),
-            mock.patch("noticehub.qq_client.find_qq_exe", return_value=None),
-            mock.patch("noticehub.snowluma_admin._port_open", return_value=False),
+            mock.patch("noti.qq_client.named_pids", return_value=[]),
+            mock.patch("noti.qq_client.find_qq_exe", return_value=None),
+            mock.patch("noti.snowluma_admin._port_open", return_value=False),
         )
         for patch in patches:
             patch.start()

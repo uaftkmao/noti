@@ -13,14 +13,14 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from noticehub.chat.engine import ChatEngine
-from noticehub.chat.knowledge import KnowledgeBase
-from noticehub.chat.llm import ChatResult
-from noticehub.store import Store
-from noticehub.wecom.crypto import WeComCrypto
-from noticehub.wecom.models import WeComEvent, normalize_ai_bot_event
-from noticehub.wecom.service import WeComService
-from noticehub.wecom.store import WeComStore
+from noti.chat.engine import ChatEngine
+from noti.chat.knowledge import KnowledgeBase
+from noti.chat.llm import ChatResult
+from noti.store import Store
+from noti.wecom.crypto import WeComCrypto
+from noti.wecom.models import WeComEvent, normalize_ai_bot_event
+from noti.wecom.service import WeComService
+from noti.wecom.store import WeComStore
 
 TZ = dt.timezone(dt.timedelta(hours=8))
 TOKEN = "test-token"
@@ -49,7 +49,7 @@ class NoEmbedder:
 
 def _settings(**over):
     base = {
-        "data_dir": Path(tempfile.gettempdir()) / "noticehub-wecom-test",
+        "data_dir": Path(tempfile.gettempdir()) / "noti-wecom-test",
         "wecom_ai_enabled": True,
         "wecom_ai_token": TOKEN,
         "wecom_ai_aes_key": AES_KEY,
@@ -110,7 +110,7 @@ class WeComLongConnTests(unittest.TestCase):
     def test_effective_mode(self):
         from unittest.mock import MagicMock
 
-        from noticehub.config import Settings
+        from noti.config import Settings
 
         settings = Settings()
         settings.wecom_mode = "auto"
@@ -125,7 +125,7 @@ class WeComLongConnTests(unittest.TestCase):
     def test_status_shape(self):
         from unittest.mock import MagicMock
 
-        from noticehub.wecom.longconn import WeComLongConnection
+        from noti.wecom.longconn import WeComLongConnection
 
         conn = WeComLongConnection("aib1", "sec", MagicMock())
         self.assertTrue(conn.ready)
@@ -353,7 +353,7 @@ class WeComServiceCallbackTests(unittest.TestCase):
 
 class WeComServiceCreationLockTests(unittest.TestCase):
     def test_concurrent_first_request_constructs_service_once(self):
-        from noticehub import webapp
+        from noti import webapp
 
         created = []
 
@@ -373,7 +373,7 @@ class WeComServiceCreationLockTests(unittest.TestCase):
             results.append(webapp._Handler._wecom_service(handler))
 
         threads = [threading.Thread(target=call) for _ in range(4)]
-        with mock.patch("noticehub.wecom.service.WeComService", SlowService):
+        with mock.patch("noti.wecom.service.WeComService", SlowService):
             for thread in threads:
                 thread.start()
             for thread in threads:

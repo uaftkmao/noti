@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-WEB = PROJECT_ROOT / "noticehub" / "web_static"
+WEB = PROJECT_ROOT / "noti" / "web_static"
 PAGE_HTML = WEB / "page.html"
 SETTINGS_JS = WEB / "js" / "settings.js"
 GUIDE_JS = WEB / "js" / "guide.js"
@@ -328,7 +328,7 @@ class UxFixWiringTest(unittest.TestCase):
             self.assertIn(value, self.settings)
         # 选过之后地址栏底色跟着页面走，提示文案报当前选择。
         self.assertIn("themeMeta.setAttribute('content', dark ? '#101D24' : '#E6EEF0')", self.page)
-        self.assertIn("'当前：' + label + '（仅保存在此浏览器）'", self.page)
+        self.assertIn("'当前：' + label", self.page)
 
     def test_install_progress_wiring(self) -> None:
         self.assertIn("/api/engine/install/status", self.guide)
@@ -341,8 +341,10 @@ class UxFixWiringTest(unittest.TestCase):
 
     def test_copy_fixes(self) -> None:
         self.assertNotIn('>跳到日历订阅</button>', self.page)
-        self.assertIn("暂无推送记录。等第一次推送成功后，这里会留下记录。", self.page)
-        self.assertIn("暂无判定结果。先去「设置」里看看消息源和通知渠道接上没有。", self.page)
+        self.assertIn("暂无推送记录。", self.page)
+        self.assertNotIn("这里会留下记录", self.page)
+        self.assertIn("还没有通知。先去「设置」里接好消息源和通知渠道。", self.page)
+        self.assertNotIn("暂无判定结果。", self.page)
 
 
 if __name__ == "__main__":

@@ -24,9 +24,9 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from noticehub.store import Store  # noqa: E402
-from noticehub.config import Settings  # noqa: E402
-from noticehub.webapp import TaskWebServer  # noqa: E402
+from noti.store import Store  # noqa: E402
+from noti.config import Settings  # noqa: E402
+from noti.webapp import TaskWebServer  # noqa: E402
 from tests import (  # noqa: E402
     isolate_browser_temp_env, open_authed_page, open_settings, restore_browser_temp_env,
     safe_close, wait_for_page_settled,
@@ -52,9 +52,9 @@ if REQUIRE_BROWSER and not HAVE_PLAYWRIGHT:  # pragma: no cover
         "状态覆盖不许被 skip 掉。")
 
 TOKEN = "state-coverage-token"
-WEBAPP_SOURCE = (ROOT / "noticehub" / "webapp.py").read_text(encoding="utf-8")
-SNOWLUMA_SOURCE = (ROOT / "noticehub" / "snowluma_admin.py").read_text(encoding="utf-8")
-GUIDE_SOURCE = (ROOT / "noticehub" / "web_static" / "js" / "guide.js").read_text(encoding="utf-8")
+WEBAPP_SOURCE = (ROOT / "noti" / "webapp.py").read_text(encoding="utf-8")
+SNOWLUMA_SOURCE = (ROOT / "noti" / "snowluma_admin.py").read_text(encoding="utf-8")
+GUIDE_SOURCE = (ROOT / "noti" / "web_static" / "js" / "guide.js").read_text(encoding="utf-8")
 
 
 def backend_engine_states() -> set[str]:
@@ -107,10 +107,10 @@ ENGINE_SCENARIOS: dict[str, dict] = {
     "stopped": {"ok": True, "phase": "stopped", "installed": True,
                 "running": False, "online": False, "error": "引擎没在运行：点「启动引擎」。"},
     "starting": {"ok": True, "phase": "starting", "installed": True,
-                 "running": True, "online": False, "error": "引擎正在启动，等几秒再刷新。"},
+                 "running": True, "online": False, "error": "引擎正在启动。"},
     "waiting_qq": {"ok": True, "phase": "waiting_qq", "installed": True,
                    "running": True, "online": False,
-                   "error": "引擎已就绪，等待 QQ 登录：请在你电脑上打开 QQ 并登录，小诺会自动接入。"},
+                   "error": "引擎已就绪，等待 QQ 登录。"},
     "online": {"ok": True, "phase": "online", "installed": True,
                "running": True, "online": True, "nickname": "123456789", "error": ""},
     "error": {"ok": False, "phase": "error", "installed": True,
@@ -196,10 +196,10 @@ class QQConnectStateCoverageTest(unittest.TestCase):
         # 状态覆盖只验页面渲染，绝不真起 tasklist/PowerShell 查宿主进程或微信目录：
         # CI runner 上这些探测会卡满 10 秒并占住浏览器连接，拖慢后续页面请求。
         for target, value in (
-            ("noticehub.qq_client.tasklist_rows", []),
-            ("noticehub.qq_client.process_details", []),
-            ("noticehub.webapp.wechat_locate_storage", None),
-            ("noticehub.webapp.wechat_storage_hint", ""),
+            ("noti.qq_client.tasklist_rows", []),
+            ("noti.qq_client.process_details", []),
+            ("noti.webapp.wechat_locate_storage", None),
+            ("noti.webapp.wechat_storage_hint", ""),
         ):
             probe_patcher = mock.patch(target, return_value=value)
             probe_patcher.start()

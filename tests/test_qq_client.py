@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from noticehub import qq_client
+from noti import qq_client
 
 
 class TasklistParsingTests(unittest.TestCase):
@@ -78,7 +78,7 @@ class QqPathTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "QQ.exe"
             exe.write_bytes(b"stub")
-            with mock.patch.dict(os.environ, {"NOTICEHUB_QQ_EXE": str(exe)}), \
+            with mock.patch.dict(os.environ, {"NOTI_QQ_EXE": str(exe)}), \
                  mock.patch.object(qq_client, "registry_qq_exe", return_value=None), \
                  mock.patch.object(qq_client, "running_qq_exe", return_value=None):
                 self.assertEqual(qq_client.find_qq_exe(), exe.resolve())

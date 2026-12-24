@@ -5,24 +5,24 @@
 一个单进程 Python 服务：把 QQ / 微信 / 钉钉 / 学习通 / 企业微信的消息收进来，做成摘要与待办，
 再通过网页、推送通道和企业微信机器人送出去。
 
-入口 `main.py`，核心 `DigestService`（`noticehub/service.py`），HTTP 在 `noticehub/webapp.py`。
+入口 `main.py`，核心 `DigestService`（`noti/service.py`），HTTP 在 `noti/webapp.py`。
 
 ## 分层
 
 | 目录 | 职责 | 依赖方向 |
 |---|---|---|
-| `noticehub/domain/` | 领域类型与纯函数：消息、事件、规则、截止时间解析 | 零 I/O |
-| `noticehub/ports/` | 端口：时钟、通知器 | 只有协议 |
-| `noticehub/application/` | 用例：取数、组装、调度，不读环境变量 | → domain / ports |
-| `noticehub/infrastructure/` | 端口实现：SQLite 仓储、时钟、去重投递 | → ports |
-| `noticehub/adapters/` | 入站适配：OneBot / 官方机器人 → `MessageEvent` | → domain |
-| `noticehub/bootstrap/` | 装配：`.env` → `Settings`，命令行动作 | 最外层 |
-| `noticehub/chat/` | 企微对话：人设、记忆、知识库、工具循环 | → domain / wecom.store |
-| `noticehub/wecom/` | 企微接入：加解密、长连接、自建应用、存储、编排 | → chat |
-| `noticehub/third_party/` | 原样搬运的第三方代码（企微长连接 SDK，MIT） | 只读 |
-| `noticehub/web_static/` | 前端：`page.html` + `js/*`，无构建步骤 | — |
+| `noti/domain/` | 领域类型与纯函数：消息、事件、规则、截止时间解析 | 零 I/O |
+| `noti/ports/` | 端口：时钟、通知器 | 只有协议 |
+| `noti/application/` | 用例：取数、组装、调度，不读环境变量 | → domain / ports |
+| `noti/infrastructure/` | 端口实现：SQLite 仓储、时钟、去重投递 | → ports |
+| `noti/adapters/` | 入站适配：OneBot / 官方机器人 → `MessageEvent` | → domain |
+| `noti/bootstrap/` | 装配：`.env` → `Settings`，命令行动作 | 最外层 |
+| `noti/chat/` | 企微对话：人设、记忆、知识库、工具循环 | → domain / wecom.store |
+| `noti/wecom/` | 企微接入：加解密、长连接、自建应用、存储、编排 | → chat |
+| `noti/third_party/` | 原样搬运的第三方代码（企微长连接 SDK，MIT） | 只读 |
+| `noti/web_static/` | 前端：`page.html` + `js/*`，无构建步骤 | — |
 
-根目录那 50 多个 `noticehub/*.py` 是历史平铺层（`push.py`、`summarizer.py`、`bot.py`、`hosting.py` 等），
+根目录那 50 多个 `noti/*.py` 是历史平铺层（`push.py`、`summarizer.py`、`bot.py`、`hosting.py` 等），
 仍在服役，新代码优先放上面这些分层目录。
 
 ## 启动链路
@@ -101,21 +101,21 @@ kb_documents / kb_chunks / kb_index_meta / kb_chunks_fts
 
 唯一来源是 `.env`（`bootstrap/settings.py` 解析成 `Settings`）。
 
-- 环境变量前缀 `NOTICEHUB_`，旧前缀 `QQ_DIGEST_` 仍兼容读取。
+- 环境变量前缀 `NOTI_`，更早的旧变量名仍兼容读取。
 - 管理页保存配置会写回 `.env` 并把 `settings` 对象上的值同时更新；
   预算类字段（`WECOM_BUDGET_RANGES`）保存即热更新，凭据类字段需要重启。
-- 每个配置项的默认值和范围：`.env.example` + `noticehub/config.py`。
+- 每个配置项的默认值和范围：`.env.example` + `noti/config.py`。
 
 ## 扩展点
 
 | 想加什么 | 改哪里 |
 |---|---|
-| 新的消息来源 | `noticehub/adapters/` 加适配器，产出 `MessageEvent`；在 `service._start_*` 挂上 |
-| 新的推送通道 | `noticehub/push.py` 加发送函数；`infrastructure/notify.py` 负责去重 |
+| 新的消息来源 | `noti/adapters/` 加适配器，产出 `MessageEvent`；在 `service._start_*` 挂上 |
+| 新的推送通道 | `noti/push.py` 加发送函数；`infrastructure/notify.py` 负责去重 |
 | 新的聊天命令 | `chat/engine.py` 的 `_command` |
 | 新的模型工具 | `chat/engine.py` 的 `TOOLS` 定义 + `_tool` 分发 |
 | 新的企微通道 | `wecom/client.py`（发送侧）、`wecom/service.py`（编排） |
-| 新的网页接口 | `noticehub/routes.py` 注册 + `webapp.py` 写 `_route_*`；`tests/test_routes.py` 要同步计数 |
+| 新的网页接口 | `noti/routes.py` 注册 + `webapp.py` 写 `_route_*`；`tests/test_routes.py` 要同步计数 |
 
 ## 改代码前的三条硬规矩
 

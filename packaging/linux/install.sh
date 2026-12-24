@@ -9,7 +9,7 @@ PYTHON="${PYTHON:-python3}"
 
 if [[ ! -e "$ROOT/.env" ]]; then
     cp "$ROOT/.env.example" "$ROOT/.env"
-    sed -i 's/^QQ_DIGEST_WEB_HOST=.*/QQ_DIGEST_WEB_HOST=127.0.0.1/' "$ROOT/.env"
+    sed -i 's/^NOTI_WEB_HOST=.*/NOTI_WEB_HOST=127.0.0.1/' "$ROOT/.env"
     printf 'Created %s from .env.example with loopback web access\n' "$ROOT/.env"
 else
     printf 'Keeping existing %s\n' "$ROOT/.env"
@@ -18,8 +18,8 @@ fi
 UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 mkdir -p "$UNIT_DIR"
 ROOT="$ROOT" \
-UNIT_TEMPLATE="$ROOT/packaging/linux/notice-hub.service" \
-UNIT_DEST="$UNIT_DIR/notice-hub.service" \
+UNIT_TEMPLATE="$ROOT/packaging/linux/noti.service" \
+UNIT_DEST="$UNIT_DIR/noti.service" \
     "$ROOT/.venv/bin/python" - <<'PY'
 import os
 from pathlib import Path
@@ -31,6 +31,6 @@ Path(os.environ["UNIT_DEST"]).write_text(
 )
 PY
 
-printf 'Installed user unit: %s\n' "$UNIT_DIR/notice-hub.service"
-printf 'Enable and start: systemctl --user daemon-reload && systemctl --user enable --now notice-hub.service\n'
-printf 'Follow logs: journalctl --user -u notice-hub.service -f\n'
+printf 'Installed user unit: %s\n' "$UNIT_DIR/noti.service"
+printf 'Enable and start: systemctl --user daemon-reload && systemctl --user enable --now noti.service\n'
+printf 'Follow logs: journalctl --user -u noti.service -f\n'

@@ -20,8 +20,8 @@ import subprocess
 import unittest
 from unittest.mock import patch
 
-from noticehub import qq_client
-from noticehub.win_text import decode_console_output
+from noti import qq_client
+from noti.win_text import decode_console_output
 
 # A netstat line whose state/host columns carry Chinese-locale bytes (cp936).
 GBK_NETSTAT = (
@@ -61,8 +61,8 @@ class DecodeConsoleOutputTests(unittest.TestCase):
         # 不能只把 ambient patch 成 "utf-8"：那样候选表里下一个能解的会是硬编码的 "mbcs"
         # （英文 runner 上是 cp1252，任何单字节都能"成功"解码），GBK 永远轮不到，
         # 断言在英文机器上必然红 —— CI 上就是这么红的。
-        with patch("noticehub.win_text.locale.getpreferredencoding", return_value="cp936"), patch(
-            "noticehub.win_text.sys.getfilesystemencoding", return_value="cp936"
+        with patch("noti.win_text.locale.getpreferredencoding", return_value="cp936"), patch(
+            "noti.win_text.sys.getfilesystemencoding", return_value="cp936"
         ):
             decoded = decode_console_output(GBK_POWERSHELL)
         self.assertIn("程序文件", decoded)
@@ -114,8 +114,8 @@ class MatchingProcessTests(unittest.TestCase):
                 return b'"node.exe","1234","Console","1","1 K"\r\n'
             return GBK_CIM_JSON
 
-        with patch("noticehub.win_text.locale.getpreferredencoding", return_value="cp936"), patch(
-            "noticehub.win_text.sys.getfilesystemencoding", return_value="cp936"
+        with patch("noti.win_text.locale.getpreferredencoding", return_value="cp936"), patch(
+            "noti.win_text.sys.getfilesystemencoding", return_value="cp936"
         ), patch.object(qq_client.subprocess, "check_output", fake_run):
             pids = qq_client.matching_pids("node.exe", r"C:\程序文件\NapCat")
         self.assertEqual(pids, [1234], "只有命令行含这个中文目录的那个")

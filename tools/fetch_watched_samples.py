@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""把「关注源」（NOTICEHUB_GROUPS 里的 QQ 群）最近的历史消息抓成本地样本。
+"""把「关注源」（NOTI_GROUPS 里的 QQ 群）最近的历史消息抓成本地样本。
 
 只走 引擎的 OneBot HTTP 接口，不碰数据库、不改运行中的服务。
 
@@ -257,15 +257,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--since-days", type=int, default=0, help="0 表示不按时间截断，只按条数")
     parser.add_argument("--page-size", type=int, default=100)
     parser.add_argument("--pause", type=float, default=0.3)
-    parser.add_argument("--groups", default="", help="覆盖 NOTICEHUB_GROUPS，逗号分隔")
+    parser.add_argument("--groups", default="", help="覆盖 NOTI_GROUPS，逗号分隔")
     args = parser.parse_args(argv)
 
     env = read_env(Path(args.env))
-    base = env.get("QQ_DIGEST_SNOWLUMA_API_URL") or "http://127.0.0.1:3000"
-    token = env.get("QQ_DIGEST_ONEBOT_TOKEN") or ""
-    groups = [item.strip() for item in (args.groups or env.get("NOTICEHUB_GROUPS", "")).split(",") if item.strip()]
+    base = env.get("NOTI_SNOWLUMA_API_URL") or "http://127.0.0.1:3000"
+    token = env.get("NOTI_ONEBOT_TOKEN") or ""
+    groups = [item.strip() for item in (args.groups or env.get("NOTI_GROUPS", "")).split(",") if item.strip()]
     if not groups:
-        print("没有关注群：NOTICEHUB_GROUPS 为空", file=sys.stderr)
+        print("没有关注群：NOTI_GROUPS 为空", file=sys.stderr)
         return 2
 
     stamp = dt.datetime.now(TZ).strftime("%Y%m%d_%H%M%S")

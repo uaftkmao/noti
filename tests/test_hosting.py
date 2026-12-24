@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from noticehub import hosting as ho
+from noti import hosting as ho
 
 
 class FakeSettings:
@@ -109,15 +109,15 @@ class HostingTests(unittest.TestCase):
     def test_save_prefs_only_rewrites_its_own_lines(self):
         with tempfile.TemporaryDirectory() as tmp:
             env = Path(tmp) / ".env"
-            env.write_text("KEEP=yes\nNOTICEHUB_AUTOSTART=0\n", encoding="utf-8")
+            env.write_text("KEEP=yes\nNOTI_AUTOSTART=0\n", encoding="utf-8")
             settings = FakeSettings(env_file=env)
             with mock.patch.object(ho, "set_autostart", return_value={"ok": True}):
                 result = ho.save_prefs(settings, {"autostart": True, "floatball_enabled": True})
             self.assertTrue(result["ok"], result)
             text = env.read_text(encoding="utf-8")
             self.assertIn("KEEP=yes", text)
-            self.assertIn("NOTICEHUB_AUTOSTART=1", text)
-            self.assertIn("NOTICEHUB_FLOATBALL_ENABLED=1", text)
+            self.assertIn("NOTI_AUTOSTART=1", text)
+            self.assertIn("NOTI_FLOATBALL_ENABLED=1", text)
             self.assertTrue(settings.autostart)
             self.assertTrue(settings.floatball_enabled)
 
@@ -225,7 +225,7 @@ class HostingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             settings = FakeSettings(data_dir=tmp)
             with mock.patch.object(ho.Path, "replace", side_effect=OSError("busy")):
-                with self.assertLogs("noticehub.hosting", level="WARNING") as logs:
+                with self.assertLogs("noti.hosting", level="WARNING") as logs:
                     ho._write_state(settings, {"active": True})
             self.assertTrue(any("写托管状态失败" in line for line in logs.output))
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""notice-hub 的命令行入口：跑服务、跑调度、预览、自检、看统计、解析群文件。
+"""noti 的命令行入口：跑服务、跑调度、预览、自检、看统计、解析群文件。
 
 子命令（`python main.py <子命令>`）：
     run          常驻监听、汇总、推送（服务本体）
@@ -22,7 +22,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from noticehub.bootstrap import cli as cli_commands  # noqa: E402
+from noti.bootstrap import cli as cli_commands  # noqa: E402
 
 # 子命令全表：(名字, 一行帮助, 处理函数, ((参数名, 关键字参数), ...))。
 # 位置参数与选项在这里没有区别，谁带前导「-」谁是选项。加命令只往下面添一项，
@@ -138,7 +138,7 @@ def _take_exclusive(handle) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     """按 _COMMANDS 拼出完整命令行。"""
-    parser = argparse.ArgumentParser(description="notice-hub：把群通知变成待办与日历事件")
+    parser = argparse.ArgumentParser(description="noti：把群通知变成待办与日历事件")
     parser.add_argument("--env", default="", help=".env 文件路径，默认项目根目录 .env")
     sub = parser.add_subparsers(dest="command", required=True)
     for name, help_text, handler, argument_specs in _COMMANDS:

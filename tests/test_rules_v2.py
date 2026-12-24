@@ -8,7 +8,7 @@ import json
 import unittest
 from pathlib import Path
 
-from noticehub.domain import rules_v2 as r
+from noti.domain import rules_v2 as r
 
 TZ = dt.timezone(dt.timedelta(hours=8))
 USER = r.UserProfile(

@@ -17,8 +17,8 @@ from urllib.parse import parse_qs, urlsplit
 from pathlib import Path
 from unittest.mock import patch
 
-from noticehub import update_signing, updater, update_sources
-from noticehub.version import APP_CHANNEL, APP_VERSION
+from noti import update_signing, updater, update_sources
+from noti.version import APP_CHANNEL, APP_VERSION
 from tests.test_update_signing import TEST_D, TEST_E, TEST_KEY_ID, TEST_N, _b64, _sign_raw
 
 
@@ -82,7 +82,7 @@ def release_payload(tag="v1.1.0", *, name="小诺 1.1.0", digest="sha256:" + "a"
     asset = {
         "name": updater.ASSET_NAME,
         "size": size,
-        "browser_download_url": "https://example.invalid/QQ-Notice-Hub.zip",
+        "browser_download_url": "https://example.invalid/Noti.zip",
     }
     if digest is not None:
         asset["digest"] = digest
@@ -345,7 +345,7 @@ class CheckUrlTests(SignedManifestCheckMixin, unittest.TestCase):
             seen["url"] = request.full_url
             return FakeResponse([release_payload()])
 
-        clean_env = {k: v for k, v in updater.os.environ.items() if k != "QQ_DIGEST_UPDATE_CHANNEL"}
+        clean_env = {k: v for k, v in updater.os.environ.items() if k != "NOTI_UPDATE_CHANNEL"}
         with patch.dict("os.environ", clean_env, clear=True):
             with patch.object(updater.update_sources, "sources", return_value=self._github_only()):
                 with patch.object(updater.urllib.request, "urlopen", fake_urlopen):
@@ -359,27 +359,27 @@ class ChannelResolutionTests(unittest.TestCase):
     """契约：显式参数 > 环境变量 > version.APP_CHANNEL；大小写不敏感；非法值当 beta。"""
 
     def test_explicit_argument_wins_over_environment(self):
-        with patch.dict("os.environ", {"QQ_DIGEST_UPDATE_CHANNEL": "stable"}):
+        with patch.dict("os.environ", {"NOTI_UPDATE_CHANNEL": "stable"}):
             self.assertEqual(updater.resolve_channel("beta"), "beta")
 
     def test_environment_wins_over_app_channel(self):
-        with patch.dict("os.environ", {"QQ_DIGEST_UPDATE_CHANNEL": "stable"}):
+        with patch.dict("os.environ", {"NOTI_UPDATE_CHANNEL": "stable"}):
             self.assertEqual(updater.resolve_channel(), "stable")
             self.assertEqual(updater.resolve_channel(None), "stable")
 
     def test_environment_is_case_insensitive(self):
-        with patch.dict("os.environ", {"QQ_DIGEST_UPDATE_CHANNEL": "BeTa"}):
+        with patch.dict("os.environ", {"NOTI_UPDATE_CHANNEL": "BeTa"}):
             self.assertEqual(updater.resolve_channel(), "beta")
-        with patch.dict("os.environ", {"QQ_DIGEST_UPDATE_CHANNEL": "OFF"}):
+        with patch.dict("os.environ", {"NOTI_UPDATE_CHANNEL": "OFF"}):
             self.assertEqual(updater.resolve_channel(), "off")
 
     def test_illegal_values_fall_back_to_beta(self):
-        with patch.dict("os.environ", {"QQ_DIGEST_UPDATE_CHANNEL": "nightly"}):
+        with patch.dict("os.environ", {"NOTI_UPDATE_CHANNEL": "nightly"}):
             self.assertEqual(updater.resolve_channel(), "beta")
         self.assertEqual(updater.resolve_channel("nightly"), "beta")
 
     def test_empty_environment_value_uses_app_channel(self):
-        with patch.dict("os.environ", {"QQ_DIGEST_UPDATE_CHANNEL": "   "}):
+        with patch.dict("os.environ", {"NOTI_UPDATE_CHANNEL": "   "}):
             self.assertEqual(updater.resolve_channel(), updater._normalize_channel(APP_CHANNEL))
 
     def test_off_check_returns_empty_result_without_network(self):
@@ -398,7 +398,7 @@ class ChannelResolutionTests(unittest.TestCase):
         def boom(*args, **kwargs):
             raise AssertionError("off 通道不许联网")
 
-        with patch.dict("os.environ", {"QQ_DIGEST_UPDATE_CHANNEL": "off"}):
+        with patch.dict("os.environ", {"NOTI_UPDATE_CHANNEL": "off"}):
             with patch.object(updater.urllib.request, "urlopen", boom):
                 result = updater.check()
         self.assertEqual(result["channel"], "off")
@@ -492,7 +492,7 @@ class MirrorCheckTests(SignedManifestCheckMixin, unittest.TestCase):
             "items": [{
                 "tag": tag,
                 "version": version,
-                "name": "notice-hub " + version,
+                "name": "noti " + version,
                 "notes": "mirror release",
                 "published_at": "2026-10-22T00:00:00Z",
                 "asset_name": updater.ASSET_NAME,
@@ -512,7 +512,7 @@ class MirrorCheckTests(SignedManifestCheckMixin, unittest.TestCase):
                 raise github_error
             return FakeResponse(self._signed(self._manifest()))
 
-        with patch.dict("os.environ", {"QQ_DIGEST_UPDATE_MIRROR": "Yukino/notice-hub"}, clear=True):
+        with patch.dict("os.environ", {"NOTI_UPDATE_MIRROR": "Yukino/notice-hub"}, clear=True):
             with patch.object(updater.urllib.request, "urlopen", fake_urlopen):
                 result = updater.check(channel="beta")
 
@@ -527,7 +527,7 @@ class MirrorCheckTests(SignedManifestCheckMixin, unittest.TestCase):
 
     def test_both_sources_fail_and_error_names_both(self):
         error = urllib.error.URLError("offline")
-        with patch.dict("os.environ", {"QQ_DIGEST_UPDATE_MIRROR": "Yukino/notice-hub"}, clear=True):
+        with patch.dict("os.environ", {"NOTI_UPDATE_MIRROR": "Yukino/notice-hub"}, clear=True):
             with patch.object(updater.urllib.request, "urlopen", side_effect=error):
                 result = updater.check(channel="beta")
         self.assertFalse(result["ok"])
@@ -548,7 +548,7 @@ class MirrorCheckTests(SignedManifestCheckMixin, unittest.TestCase):
                 raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
             return FakeResponse(self._signed(self._manifest()))
 
-        with patch.dict("os.environ", {"QQ_DIGEST_UPDATE_MIRROR": "Yukino/notice-hub"}, clear=True):
+        with patch.dict("os.environ", {"NOTI_UPDATE_MIRROR": "Yukino/notice-hub"}, clear=True):
             with patch.object(updater.urllib.request, "urlopen", fake_urlopen):
                 result = updater.check(channel="beta")
 
@@ -567,7 +567,7 @@ class MirrorCheckTests(SignedManifestCheckMixin, unittest.TestCase):
                 raise urllib.error.URLError("offline")
             raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
 
-        with patch.dict("os.environ", {"QQ_DIGEST_UPDATE_MIRROR": "Yukino/notice-hub"}, clear=True):
+        with patch.dict("os.environ", {"NOTI_UPDATE_MIRROR": "Yukino/notice-hub"}, clear=True):
             with patch.object(updater.urllib.request, "urlopen", fake_urlopen):
                 result = updater.check(channel="beta")
 
@@ -584,7 +584,7 @@ class MirrorCheckTests(SignedManifestCheckMixin, unittest.TestCase):
                 raise urllib.error.URLError("offline")
             return FakeResponse({"version": 1, "items": [{"tag": "v1.2.0"}]})
 
-        with patch.dict("os.environ", {"QQ_DIGEST_UPDATE_MIRROR": "Yukino/notice-hub"}, clear=True):
+        with patch.dict("os.environ", {"NOTI_UPDATE_MIRROR": "Yukino/notice-hub"}, clear=True):
             with patch.object(updater.urllib.request, "urlopen", fake_urlopen):
                 result = updater.check(channel="beta")
         self.assertFalse(result["ok"])
@@ -601,7 +601,7 @@ class MirrorCheckTests(SignedManifestCheckMixin, unittest.TestCase):
                         raise urllib.error.URLError("offline")
                     return FakeResponse(bad_body) if isinstance(bad_body, bytes) else FakeResponse(bad_body)
 
-                with patch.dict("os.environ", {"QQ_DIGEST_UPDATE_MIRROR": "Yukino/notice-hub"}, clear=True):
+                with patch.dict("os.environ", {"NOTI_UPDATE_MIRROR": "Yukino/notice-hub"}, clear=True):
                     with patch.object(updater.urllib.request, "urlopen", fake_urlopen):
                         result = updater.check(channel="beta")
                 self.assertFalse(result["ok"])
@@ -620,7 +620,7 @@ class MirrorCheckTests(SignedManifestCheckMixin, unittest.TestCase):
                 raise urllib.error.URLError("offline")
             return FakeResponse(unsigned)
 
-        with patch.dict("os.environ", {"QQ_DIGEST_UPDATE_MIRROR": "Yukino/notice-hub"}, clear=True):
+        with patch.dict("os.environ", {"NOTI_UPDATE_MIRROR": "Yukino/notice-hub"}, clear=True):
             with patch.object(updater.urllib.request, "urlopen", fake_urlopen):
                 result = updater.check(channel="beta")
         self.assertFalse(result["ok"])
@@ -641,7 +641,7 @@ class MirrorCheckTests(SignedManifestCheckMixin, unittest.TestCase):
                 raise urllib.error.URLError("offline")
             return FakeResponse(self._signed(manifest))
 
-        with patch.dict("os.environ", {"QQ_DIGEST_UPDATE_MIRROR": "Yukino/notice-hub"}, clear=True):
+        with patch.dict("os.environ", {"NOTI_UPDATE_MIRROR": "Yukino/notice-hub"}, clear=True):
             with patch.object(updater.urllib.request, "urlopen", fake_urlopen):
                 result = updater.check(channel="stable")
         self.assertTrue(result["ok"])
@@ -657,7 +657,7 @@ class MirrorCheckTests(SignedManifestCheckMixin, unittest.TestCase):
                 return FakeResponse([github])
             return FakeResponse(self._signed(mirror))
 
-        with patch.dict("os.environ", {"QQ_DIGEST_UPDATE_MIRROR": "Yukino/notice-hub"}, clear=True):
+        with patch.dict("os.environ", {"NOTI_UPDATE_MIRROR": "Yukino/notice-hub"}, clear=True):
             with patch.object(updater.urllib.request, "urlopen", fake_urlopen):
                 result = updater.check(channel="beta")
         self.assertEqual(result["source"], "github")
@@ -678,7 +678,7 @@ class MirrorCheckTests(SignedManifestCheckMixin, unittest.TestCase):
                 return FakeResponse([github])
             return FakeResponse(self._signed(mirror))
 
-        with patch.dict("os.environ", {"QQ_DIGEST_UPDATE_MIRROR": "Yukino/notice-hub"}, clear=True):
+        with patch.dict("os.environ", {"NOTI_UPDATE_MIRROR": "Yukino/notice-hub"}, clear=True):
             with patch.object(updater.urllib.request, "urlopen", fake_urlopen):
                 result = updater.check(channel="beta")
         self.assertTrue(result["ok"])
@@ -697,7 +697,7 @@ class MirrorCheckTests(SignedManifestCheckMixin, unittest.TestCase):
                 return FakeResponse([github])
             return FakeResponse(self._signed(mirror))
 
-        with patch.dict("os.environ", {"QQ_DIGEST_UPDATE_MIRROR": "Yukino/notice-hub"}, clear=True):
+        with patch.dict("os.environ", {"NOTI_UPDATE_MIRROR": "Yukino/notice-hub"}, clear=True):
             with patch.object(updater.urllib.request, "urlopen", fake_urlopen):
                 result = updater.check(channel="beta")
         self.assertTrue(result["ok"])
@@ -716,7 +716,7 @@ class MirrorCheckTests(SignedManifestCheckMixin, unittest.TestCase):
                 return FakeResponse([github])
             return FakeResponse(self._signed(mirror))
 
-        with patch.dict("os.environ", {"QQ_DIGEST_UPDATE_MIRROR": "Yukino/notice-hub"}, clear=True):
+        with patch.dict("os.environ", {"NOTI_UPDATE_MIRROR": "Yukino/notice-hub"}, clear=True):
             with patch.object(updater.urllib.request, "urlopen", fake_urlopen):
                 with patch.object(updater.LOGGER, "warning") as warn:
                     result = updater.check(channel="beta")
@@ -742,7 +742,7 @@ class MirrorCheckTests(SignedManifestCheckMixin, unittest.TestCase):
                 return FakeResponse([github])
             return FakeResponse(self._signed(mirror))
 
-        with patch.dict("os.environ", {"QQ_DIGEST_UPDATE_MIRROR": "Yukino/notice-hub"}, clear=True):
+        with patch.dict("os.environ", {"NOTI_UPDATE_MIRROR": "Yukino/notice-hub"}, clear=True):
             with patch.object(updater.urllib.request, "urlopen", fake_urlopen):
                 result = updater.check(channel="beta")
         self.assertTrue(result["ok"])
@@ -756,7 +756,7 @@ class MirrorCheckTests(SignedManifestCheckMixin, unittest.TestCase):
                 raise urllib.error.URLError("offline")
             return FakeResponse(self._signed(self._manifest(tag="v1.4.0", version="1.4.0", sha="f" * 64)))
 
-        with patch.dict("os.environ", {"QQ_DIGEST_UPDATE_MIRROR": "Yukino/notice-hub"}, clear=True):
+        with patch.dict("os.environ", {"NOTI_UPDATE_MIRROR": "Yukino/notice-hub"}, clear=True):
             with patch.object(updater.urllib.request, "urlopen", fake_urlopen):
                 result = updater.check(channel="beta")
         self.assertTrue(result["ok"])
@@ -812,7 +812,7 @@ class DownloadTests(unittest.TestCase):
         return {
             "tag": tag,
             "sha256": digest,
-            "download_url": "https://github.com/qq-notice-hub/QQ-Notice-Hub.zip",
+            "download_url": "https://github.com/qq-notice-hub/Noti.zip",
         }
 
     def _download(self, info, dest, **kwargs):
@@ -823,7 +823,7 @@ class DownloadTests(unittest.TestCase):
     def test_download_writes_named_file_and_verifies_sha256(self):
         import hashlib
 
-        body = b"hello notice hub"
+        body = b"hello Noti"
         digest = hashlib.sha256(body).hexdigest()
         with tempfile.TemporaryDirectory() as tmp:
             response = FakeResponse(body, headers={"Content-Length": str(len(body))})
@@ -833,7 +833,7 @@ class DownloadTests(unittest.TestCase):
             self.assertEqual(result["bytes"], len(body))
             self.assertEqual(result["sha256"], digest)
             path = Path(result["path"])
-            self.assertEqual(path.name, "QQ-Notice-Hub-v1.1.0.zip")
+            self.assertEqual(path.name, "Noti-v1.1.0.zip")
             self.assertEqual(path.read_bytes(), body)
 
     def test_download_deletes_file_when_sha256_mismatches(self):
@@ -948,7 +948,7 @@ class DownloadTests(unittest.TestCase):
     def test_download_rejects_untrusted_host_without_network(self):
         with tempfile.TemporaryDirectory() as tmp:
             info = self._info("a" * 64)
-            info["download_url"] = "https://evil.example/QQ-Notice-Hub.zip"
+            info["download_url"] = "https://evil.example/Noti.zip"
             with patch.dict(updater.PINNED_SHA256, {"v1.1.0": "a" * 64}, clear=True), patch.object(updater.urllib.request, "urlopen") as fetch:
                 result = updater.download(info, Path(tmp))
             self.assertFalse(result["ok"])
@@ -1065,7 +1065,7 @@ class PendingUpdateTests(unittest.TestCase):
 
 class ApplyAsyncTests(unittest.TestCase):
     def _make_zip(self, tmp):
-        archive = Path(tmp) / "QQ-Notice-Hub-v1.1.0.zip"
+        archive = Path(tmp) / "Noti-v1.1.0.zip"
         archive.write_bytes(b"PK\x03\x04 pretend zip")
         return archive
 
@@ -1134,7 +1134,7 @@ class ApplyAsyncTests(unittest.TestCase):
                 self.assertIn("for ($i = 1; $i -le 3; $i++)", text)
                 self.assertIn("/health", text)
                 self.assertIn("Start-Sleep -Seconds 2", text)
-                self.assertIn("请手动双击 QQ-Notice-Hub.exe 启动", text)
+                self.assertIn("请手动双击 Noti.exe 启动", text)
                 self.assertLess(text.index("Start-Process -FilePath $launcher -ArgumentList '--no-browser' -WorkingDirectory $root"), text.index("/health"))
                 # 自动更新后的重启不该抢屏幕：必须带 --no-browser，别再多开一个标签。
                 self.assertIn("Start-Process -FilePath $launcher -ArgumentList '--no-browser' -WorkingDirectory $root", text)
@@ -1271,12 +1271,12 @@ class ApplyAsyncTests(unittest.TestCase):
     def test_autostart_task_action_passes_no_browser(self):
         """开机自启是后台行为：计划任务的 launcher 分支必须带 --no-browser。
 
-        只注册 NoticeHub 一个任务；引擎由小诺自己启动，不再有 NapCat/看门狗任务。
+        只注册 Noti 一个任务；引擎由小诺自己启动，不再有 NapCat/看门狗任务。
         """
         script = Path(__file__).parents[1] / "install-task.ps1"
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / "QQ-Notice-Hub.exe").write_bytes(b"MZ")
+            (root / "Noti.exe").write_bytes(b"MZ")
             result = subprocess.run(
                 [
                     "pwsh", "-NoProfile", "-ExecutionPolicy", "Bypass",
@@ -1296,10 +1296,10 @@ class ApplyAsyncTests(unittest.TestCase):
             "install-task.ps1 -WhatIf 没跑通（自启必须后台跑，不许弹浏览器）。实际输出：\n"
             + "\n".join(lines),
         )
-        service_lines = [line for line in lines if "task=NoticeHub " in line and "execute=" in line]
+        service_lines = [line for line in lines if "task=Noti " in line and "execute=" in line]
         self.assertTrue(
             service_lines,
-            "没找到 NoticeHub 的动作行，自启必须后台跑，不许弹浏览器。实际 WhatIf 行：\n"
+            "没找到 Noti 的动作行，自启必须后台跑，不许弹浏览器。实际 WhatIf 行：\n"
             + "\n".join(lines),
         )
         self.assertIn(
@@ -1336,7 +1336,7 @@ class ApplyAsyncTests(unittest.TestCase):
                 self.assertIn(release_url, result["error"])
                 self.assertIn(str(archive), result["error"])
                 self.assertFalse((data / "updates" / "applying.flag").exists())
-                self.assertEqual(list(tmp.glob("notice-hub-update-*.ps1")), [])
+                self.assertEqual(list(tmp.glob("noti-update-*.ps1")), [])
                 popen.assert_not_called()
 
     @unittest.skipUnless(os.name == "nt", "PowerShell apply script is Windows-only")
@@ -1401,7 +1401,7 @@ class LauncherWatchdogUpdateTests(unittest.TestCase):
             return self.returncode
 
     def _host(self, tmp, process):
-        from noticehub import hosting
+        from noti import hosting
 
         settings = type("Settings", (), {"data_dir": Path(tmp) / "data"})()
         with patch.object(hosting, "hosting_status", return_value={"hosting_active": False}):
@@ -1454,21 +1454,21 @@ class LauncherUpdateCheckTests(unittest.TestCase):
     def test_channel_off_skips_the_whole_block(self):
         with tempfile.TemporaryDirectory() as tmp:
             env_file = Path(tmp) / ".env"
-            env_file.write_text("QQ_DIGEST_UPDATE_CHANNEL=off\n", encoding="utf-8")
+            env_file.write_text("NOTI_UPDATE_CHANNEL=off\n", encoding="utf-8")
             self.assertFalse(launcher._update_check_enabled(env_file))
             self.assertEqual(launcher._update_channel(env_file), "off")
-            env_file.write_text("QQ_DIGEST_UPDATE_CHANNEL=OFF\n", encoding="utf-8")
+            env_file.write_text("NOTI_UPDATE_CHANNEL=OFF\n", encoding="utf-8")
             self.assertFalse(launcher._update_check_enabled(env_file))
 
     def test_channel_beta_and_stable_are_forwarded(self):
         with tempfile.TemporaryDirectory() as tmp:
             env_file = Path(tmp) / ".env"
-            env_file.write_text("QQ_DIGEST_UPDATE_CHANNEL=beta\n", encoding="utf-8")
+            env_file.write_text("NOTI_UPDATE_CHANNEL=beta\n", encoding="utf-8")
             self.assertTrue(launcher._update_check_enabled(env_file))
             self.assertEqual(launcher._update_channel(env_file), "beta")
-            env_file.write_text("QQ_DIGEST_UPDATE_CHANNEL=stable\n", encoding="utf-8")
+            env_file.write_text("NOTI_UPDATE_CHANNEL=stable\n", encoding="utf-8")
             self.assertEqual(launcher._update_channel(env_file), "stable")
-            env_file.write_text("QQ_DIGEST_UPDATE_CHANNEL=nonsense\n", encoding="utf-8")
+            env_file.write_text("NOTI_UPDATE_CHANNEL=nonsense\n", encoding="utf-8")
             self.assertIsNone(launcher._update_channel(env_file))
 
     def test_new_version_is_announced_once_and_state_is_written(self):
@@ -1540,7 +1540,7 @@ class PatchCheckTests(SigningKeyMixin, unittest.TestCase):
         return {
             "tag": tag,
             "version": version,
-            "name": "notice-hub " + version,
+            "name": "noti " + version,
             "notes": "fix",
             "published_at": "2026-10-22T00:00:00Z",
             "asset_name": updater.ASSET_NAME,
@@ -1599,7 +1599,7 @@ class ManifestPatchValidationTests(SigningKeyMixin, unittest.TestCase):
         item = {
             "tag": tag,
             "version": version,
-            "name": "notice-hub " + version,
+            "name": "noti " + version,
             "notes": "",
             "published_at": "2026-10-22T00:00:00Z",
             "asset_name": updater.ASSET_NAME,
@@ -1669,7 +1669,7 @@ class PendingPatchRoundTripTests(unittest.TestCase):
             data_dir = Path(tmp)
             updates = data_dir / "updates"
             updates.mkdir()
-            archive = updates / "QQ-Notice-Hub.zip"
+            archive = updates / "Noti.zip"
             archive.write_bytes(b"PK\x03\x04 pretend zip")
             patcher = patch.object(updater, "current_patch", return_value=0)
             patcher.start()
@@ -1690,10 +1690,10 @@ class BackupScriptTests(unittest.TestCase):
 
     def _install_script(self, *, patch=2, backup_patch=1):
         return updater._script_text(
-            Path("C:/notice-hub"),
-            Path("C:/notice-hub/updates/QQ-Notice-Hub.zip"),
+            Path("C:/noti"),
+            Path("C:/noti/updates/Noti.zip"),
             1234,
-            Path("C:/notice-hub/data"),
+            Path("C:/noti/data"),
             8766,
             "a" * 64,
             patch=patch,
@@ -1719,10 +1719,10 @@ class BackupScriptTests(unittest.TestCase):
 
     def test_rollback_script_deletes_the_backup_only_after_success(self):
         text = updater._rollback_script_text(
-            Path("C:/notice-hub"),
-            Path("C:/notice-hub/data/updates/rollback/prev-1.zip"),
+            Path("C:/noti"),
+            Path("C:/noti/data/updates/rollback/prev-1.zip"),
             1234,
-            Path("C:/notice-hub/data"),
+            Path("C:/noti/data"),
             8766,
             2,
             1,

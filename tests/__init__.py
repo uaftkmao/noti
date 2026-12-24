@@ -1,8 +1,8 @@
-"""noticehub 测试包。
+"""noti 测试包。
 
-Keep test discovery hermetic: config.py reads NOTICEHUB_ENV / QQ_DIGEST_ENV at import time,
+Keep test discovery hermetic: config.py reads NOTI_ENV (and legacy prefixes) at import time,
 so point it at an isolated file and disable provider settings before any test
-module imports noticehub.config. This does not clear unrelated process
+module imports noti.config. This does not clear unrelated process
 variables such as PATH, TEMP, or USERPROFILE.
 """
 
@@ -15,7 +15,7 @@ import urllib.request
 import warnings
 from pathlib import Path
 
-_TEST_ENV_DIR = Path(tempfile.mkdtemp(prefix="noticehub-tests-"))
+_TEST_ENV_DIR = Path(tempfile.mkdtemp(prefix="noti-tests-"))
 # 测试结束删掉隔离用的 .env 目录，别留在 TEMP（或仓库根）里。
 atexit.register(shutil.rmtree, _TEST_ENV_DIR, ignore_errors=True)
 # 系统 TEMP 不可写时 tempfile 会回退到当前目录（即仓库根），把全部测试临时目录
@@ -23,7 +23,7 @@ atexit.register(shutil.rmtree, _TEST_ENV_DIR, ignore_errors=True)
 _TEST_TMP_DIR = _TEST_ENV_DIR / "tmp"
 _TEST_TMP_DIR.mkdir()
 tempfile.tempdir = str(_TEST_TMP_DIR)
-os.environ["QQ_DIGEST_ENV"] = str(_TEST_ENV_DIR / "test.env")
+os.environ["NOTI_ENV"] = str(_TEST_ENV_DIR / "test.env")
 for _key in (
     "DASHSCOPE_API_KEY",
     "LLM",
@@ -33,11 +33,20 @@ for _key in (
     "LLM_TIMEOUT",
     "CODEBUDDY_CLI",
 ):
-    # 新旧两套名字都要清：NOTICEHUB_* 优先，QQ_DIGEST_* 兜底。
-    os.environ.pop("NOTICEHUB_" + _key, None)
-    os.environ.pop("QQ_DIGEST_" + _key, None)
+    # 新旧名字都要清：NOTI_* 优先，旧前缀兜底。
+    for _prefix in ("NOTI_", "NOTICEHUB_", "QQ_DIGEST_"):
+        os.environ.pop(_prefix + _key, None)
 
-_ENV_PREFIXES = ("NOTICEHUB_", "QQ_DIGEST_")
+_ENV_PREFIXES = ("NOTI_", "NOTICEHUB_", "QQ_DIGEST_")
+
+
+def clear_legacy_env(case, *suffixes: str) -> None:
+    """只清理旧前缀环境变量（验证旧名前缀兜底时避免进程里残留的 NOTI_* 压掉旧名）。"""
+    for suffix in suffixes:
+        for prefix in _ENV_PREFIXES[1:]:
+            key = prefix + suffix
+            previous = os.environ.pop(key, None)
+            case.addCleanup(_restore_env, key, previous)
 
 
 def open_loopback_request(request: urllib.request.Request, *, timeout: float = 20, attempts: int = 3):
@@ -60,7 +69,7 @@ def _restore_env(key: str, previous: "str | None") -> None:
 
 
 def clear_env_prefixes(case, *suffixes: str) -> None:
-    """把 NOTICEHUB_<s> 与 QQ_DIGEST_<s> 两套名字都摘干净，用例结束后还原。
+    """把 NOTI_<s> 与旧前缀 <s> 的名字都摘干净，用例结束后还原。
 
     环境变量改名后新名优先：只清旧名的话，前面用例灌进进程的新名会把本用例的
     mock.patch.dict 压掉（表现为「读到了别人的 key」）。跨用例读环境变量的夹具都该调它。
@@ -74,7 +83,7 @@ def clear_env_prefixes(case, *suffixes: str) -> None:
 
 
 def snapshot_env_prefixes(case) -> None:
-    """快照进程里所有 NOTICEHUB_* / QQ_DIGEST_*，用例结束时精确还原。
+    """快照进程里所有 NOTI_* / 旧前缀环境变量，用例结束时精确还原。
 
     会热写设置的用例（POST /api/settings 之类）用它兜底：它们往里写的
     ``os.environ[...]`` 不会自己退，会串到后面读环境变量的用例里。
@@ -92,7 +101,7 @@ def snapshot_env_prefixes(case) -> None:
 # Settings() is intentionally convenient for application code, but its
 # dataclass defaults leave LLM enabled. Make implicit test fixtures offline;
 # tests that exercise LLM behavior pass an explicit backend/key/flag.
-from noticehub.config import Settings as _Settings  # noqa: E402
+from noti.config import Settings as _Settings  # noqa: E402
 _original_settings_init = _Settings.__init__
 
 
@@ -182,7 +191,7 @@ def open_authed_page(context, page, base: str, token: str, timeout_ms: int = 300
     「带 token 换 Cookie 再重载」那条路单独由 `test_url_token_exchanges_for_cookie_and_reloads`
     覆盖——只有它需要等换页。
     """
-    from noticehub.webapp import SESSION_COOKIE_NAME, _session_cookie_value
+    from noti.webapp import SESSION_COOKIE_NAME, _session_cookie_value
 
     context.add_cookies([{
         "name": SESSION_COOKIE_NAME,

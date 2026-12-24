@@ -1,6 +1,6 @@
 # 微信本地库读取与多密钥适配
 
-本文只讲 Windows 上 `noticehub/wechat_receiver.py` 这条链路。适用范围：微信 4.1.x / 4.2.x 实测；4.3.8 还没有回执确认。
+本文只讲 Windows 上 `noti/wechat_receiver.py` 这条链路。适用范围：微信 4.1.x / 4.2.x 实测；4.3.8 还没有回执确认。
 
 ## 1. 数据布局
 
@@ -14,7 +14,7 @@
   contact\contact.db-wal / -shm
 ```
 
-程序只读：不写微信目录、不注入、不 `WriteProcessMemory`。`NOTICEHUB_WECHAT_DIR` 指向账号目录（含 `db_storage` 的那一层）或 `db_storage` 本身都可以。
+程序只读：不写微信目录、不注入、不 `WriteProcessMemory`。`NOTI_WECHAT_DIR` 指向账号目录（含 `db_storage` 的那一层）或 `db_storage` 本身都可以。
 
 ## 2. 密钥模型
 
@@ -22,7 +22,7 @@
 - **每个库可能各自一把密钥**：`message_0.db`、`message_1.db`、`message_2.db`、`contact.db` 不一定共用。
 - 不能把 `message_0.db` 的 key 套到所有分片；也不能把消息库的 key 当 `contact.db` 的 key。
 - 密钥缓存键是 `(storage, target_db 相对路径)`，按库分开缓存。
-- `.env` 里的 `NOTICEHUB_WECHAT_KEY` 只是提示：对某个库不匹配时，`resolve_key(..., allow_scan_with_manual=True)` 会继续按目标库扫描并缓存，而不是整条链路失败。
+- `.env` 里的 `NOTI_WECHAT_KEY` 只是提示：对某个库不匹配时，`resolve_key(..., allow_scan_with_manual=True)` 会继续按目标库扫描并缓存，而不是整条链路失败。
 
 ## 3. 两个已经踩过的坑
 
@@ -44,19 +44,19 @@
 
 ```powershell
 # 把消息库密钥写进 .env（写前自动备份）
-.\.venv\Scripts\python.exe -m noticehub.wechat_receiver --write-env C:\path\to\.env
+.\.venv\Scripts\python.exe -m noti.wechat_receiver --write-env C:\path\to\.env
 
 # 校验 .env 里的密钥能否解开当前消息库
-.\.venv\Scripts\python.exe -m noticehub.wechat_receiver --check C:\path\to\.env
+.\.venv\Scripts\python.exe -m noti.wechat_receiver --check C:\path\to\.env
 ```
 
 指定账号目录后，验证群名和消息读取：
 
 ```powershell
-$env:NOTICEHUB_WECHAT_DIR = 'D:\wechat\xwechat_files\<wxid>_<后缀>'
-$env:NOTICEHUB_WECHAT_KEY = '<64 位十六进制>'
+$env:NOTI_WECHAT_DIR = 'D:\wechat\xwechat_files\<wxid>_<后缀>'
+$env:NOTI_WECHAT_KEY = '<64 位十六进制>'
 
-.\.venv\Scripts\python.exe -c "from noticehub.wechat_receiver import group_names; print(len(group_names()))"
+.\.venv\Scripts\python.exe -c "from noti.wechat_receiver import group_names; print(len(group_names()))"
 ```
 
 微信相关测试：
@@ -73,16 +73,16 @@ $env:NOTICEHUB_WECHAT_KEY = '<64 位十六进制>'
 
 产物：
 
-- `packaging\dist\noticehub\`：onedir 运行目录，含 `noticehub.exe`、`QQ-Notice-Hub.exe`、`_internal`
-- `packaging\QQ-Notice-Hub.zip`：可分发包
+- `packaging\dist\noti\`：onedir 运行目录，含 `noti-service.exe`、`Noti.exe`、`_internal`
+- `packaging\Noti.zip`：可分发包
 
 本地覆盖安装时只替换程序文件，保留 `.env`、`data\`、`logs\`：
 
-1. 先停 `QQ-Notice-Hub.exe`，再停 `noticehub.exe`（启动器会看护服务进程）。
+1. 先停 `Noti.exe`，再停 `noti-service.exe`（启动器会看护服务进程）。
 2. 备份旧程序目录、`.env`、`data\digest.sqlite3`。
 3. 把旧 `_internal`、`_launcher_internal`、`assets`、`docs`、`tools` 移到备份目录。
-4. 把 `packaging\dist\noticehub\*` 复制到安装根目录。
-5. 启动 `QQ-Notice-Hub.exe`，确认 `http://127.0.0.1:8766/` 可访问。
+4. 把 `packaging\dist\noti\*` 复制到安装根目录。
+5. 启动 `Noti.exe`，确认 `http://127.0.0.1:8766/` 可访问。
 
 验收接口：
 
@@ -100,4 +100,4 @@ POST /api/wechat/scan
 
 - `/api/health` 的 `receivers.wechat` 在扫描完成、状态回到 `idle` 后仍可能显示 `unknown`；以 `/api/selfcheck` 和 `/api/wechat/status` 为准。
 - 微信 4.3.8 未实测。升级客户端后先跑一次 `--check` 和群列表接口。
-- 内存扫描可能触发微信风控，默认建议用小号或先评估账号风险。
+- 内存扫描可能触发微信风控，请先评估账号风险，再决定是否启用。

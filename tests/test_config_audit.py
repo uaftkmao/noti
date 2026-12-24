@@ -21,10 +21,10 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from noticehub.config import Settings  # noqa: E402
-from noticehub.config_audit import SET, UNSET, audit_config  # noqa: E402
-from noticehub.store import Store  # noqa: E402
-from noticehub.webapp import TaskWebServer  # noqa: E402
+from noti.config import Settings  # noqa: E402
+from noti.config_audit import SET, UNSET, audit_config  # noqa: E402
+from noti.store import Store  # noqa: E402
+from noti.webapp import TaskWebServer  # noqa: E402
 from tests import clear_env_prefixes  # noqa: E402
 
 
@@ -44,21 +44,25 @@ class AuditSourceTests(unittest.TestCase):
     def _audit(self, content: str, environ: dict[str, str] | None = None) -> dict[str, dict]:
         self._write_env(content)
         with mock.patch.dict(os.environ, environ or {}, clear=False):
-            for key in ("QQ_DIGEST_WEB_PORT", "QQ_DIGEST_SNOWLUMA_API_URL", "QQ_DIGEST_WECHAT_DIR"):
+            for key in (
+                "NOTI_WEB_PORT", "NOTICEHUB_WEB_PORT", "QQ_DIGEST_WEB_PORT",
+                "NOTI_SNOWLUMA_API_URL", "NOTICEHUB_SNOWLUMA_API_URL", "QQ_DIGEST_SNOWLUMA_API_URL",
+                "NOTI_WECHAT_DIR", "NOTICEHUB_WECHAT_DIR", "QQ_DIGEST_WECHAT_DIR",
+            ):
                 if environ is None or key not in environ:
                     os.environ.pop(key, None)
             settings = Settings.from_env(env_file=self.env_file)
             return _by_key(audit_config(settings))
 
     def test_env_port_overrides_dotenv_and_reports_shadowed(self) -> None:
-        items = self._audit("QQ_DIGEST_WEB_PORT=58066\n", {"QQ_DIGEST_WEB_PORT": "58067"})
+        items = self._audit("NOTI_WEB_PORT=58066\n", {"NOTI_WEB_PORT": "58067"})
         port = items["web_port"]
         self.assertEqual(port["value"], "58067", "生效值取环境变量")
         self.assertEqual(port["source"], "env")
         self.assertEqual(port["shadowed"], {"value": "58066", "source": "dotenv"})
 
     def test_dotenv_only_has_no_shadowed(self) -> None:
-        port = self._audit("QQ_DIGEST_WEB_PORT=58066\n")["web_port"]
+        port = self._audit("NOTI_WEB_PORT=58066\n")["web_port"]
         self.assertEqual(port["value"], "58066")
         self.assertEqual(port["source"], "dotenv")
         self.assertIsNone(port["shadowed"])
@@ -72,14 +76,17 @@ class AuditSourceTests(unittest.TestCase):
 
     def test_unreadable_env_file_is_reported_as_unknown_not_default(self):
         """配置文件读不出来时不能报「默认值」，那会让用户以为自己没配过。"""
-        self._write_env("QQ_DIGEST_WEB_PORT=58066\n")
+        self._write_env("NOTI_WEB_PORT=58066\n")
         with mock.patch.dict(os.environ, {}, clear=False):
             settings = Settings.from_env(env_file=self.env_file)
-            for key in ("QQ_DIGEST_WEB_PORT", "NOTICEHUB_WEB_PORT",
-                        "QQ_DIGEST_SNOWLUMA_API_URL", "QQ_DIGEST_WECHAT_DIR"):
+            for key in (
+                "NOTI_WEB_PORT", "NOTICEHUB_WEB_PORT", "QQ_DIGEST_WEB_PORT",
+                "NOTI_SNOWLUMA_API_URL", "NOTICEHUB_SNOWLUMA_API_URL", "QQ_DIGEST_SNOWLUMA_API_URL",
+                "NOTI_WECHAT_DIR", "NOTICEHUB_WECHAT_DIR", "QQ_DIGEST_WECHAT_DIR",
+            ):
                 os.environ.pop(key, None)
             with mock.patch(
-                "noticehub.config_audit.parse_env_file",
+                "noti.config_audit.parse_env_file",
                 side_effect=PermissionError("文件被占用"),
             ):
                 items = _by_key(audit_config(settings))
@@ -95,7 +102,7 @@ class AuditSourceTests(unittest.TestCase):
     def test_probed_engine_url_is_auto(self) -> None:
         self._write_env("")
         with mock.patch.dict(os.environ, {}, clear=False):
-            os.environ.pop("QQ_DIGEST_SNOWLUMA_API_URL", None)
+            os.environ.pop("NOTI_SNOWLUMA_API_URL", None)
             settings = Settings.from_env(env_file=self.env_file)
             settings.snowluma_api_url = "http://127.0.0.1:3002"  # 模拟探测后写回
             item = _by_key(audit_config(settings))["snowluma_api_url"]
@@ -129,7 +136,7 @@ class AuditSecretTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             env_file = Path(tmp) / ".env"
             env_file.write_text(
-                "QQ_DIGEST_CHAOXING_COOKIE=%s\nQQ_DIGEST_LLM_API_KEY=%s\nQQ_DIGEST_ATTACHMENTS=0\n" % (cookie, api_key),
+                "NOTI_CHAOXING_COOKIE=%s\nNOTI_LLM_API_KEY=%s\nNOTI_ATTACHMENTS=0\n" % (cookie, api_key),
                 encoding="utf-8",
             )
             with mock.patch.dict(os.environ, {}, clear=False):
@@ -149,8 +156,8 @@ class AuditSecretTests(unittest.TestCase):
         cookie = "sessionid=SHADOWEDSECRET789"
         with tempfile.TemporaryDirectory() as tmp:
             env_file = Path(tmp) / ".env"
-            env_file.write_text("QQ_DIGEST_CHAOXING_COOKIE=%s\n" % cookie, encoding="utf-8")
-            with mock.patch.dict(os.environ, {"NOTICEHUB_CHAOXING_COOKIE": "sessionid=ENVCOOKIE"}):
+            env_file.write_text("NOTI_CHAOXING_COOKIE=%s\n" % cookie, encoding="utf-8")
+            with mock.patch.dict(os.environ, {"NOTI_CHAOXING_COOKIE": "sessionid=ENVCOOKIE"}):
                 settings = Settings.from_env(env_file=env_file)
                 item = _by_key(audit_config(settings))["chaoxing_cookie"]
         self.assertEqual(item["value"], SET)
@@ -211,12 +218,12 @@ class AuditRouteTests(unittest.TestCase):
         root = Path(self.tmp.name)
         self.env_file = root / ".env"
         self.env_file.write_text(
-            "QQ_DIGEST_WEB_TOKEN=%s\n"
-            "QQ_DIGEST_LLM_API_KEY=%s\n"
-            "QQ_DIGEST_CHAOXING_COOKIE=%s\n"
-            "QQ_DIGEST_WEB_PORT=0\n"
-            "QQ_DIGEST_DATA_DIR=%s\n"
-            "QQ_DIGEST_LOG_DIR=%s\n" % (self.TOKEN, self.API_KEY, self.COOKIE, root / "data", root / "logs"),
+            "NOTI_WEB_TOKEN=%s\n"
+            "NOTI_LLM_API_KEY=%s\n"
+            "NOTI_CHAOXING_COOKIE=%s\n"
+            "NOTI_WEB_PORT=0\n"
+            "NOTI_DATA_DIR=%s\n"
+            "NOTI_LOG_DIR=%s\n" % (self.TOKEN, self.API_KEY, self.COOKIE, root / "data", root / "logs"),
             encoding="utf-8",
         )
         # 只摘掉配置类变量，别清空整份环境：SSL_CERT_* / 代理这类系统变量一没，
@@ -224,7 +231,7 @@ class AuditRouteTests(unittest.TestCase):
         base_env = {
             key: value
             for key, value in os.environ.items()
-            if not key.startswith(("QQ_DIGEST_", "WXPUSHER_", "SERVERCHAN_", "PUSHPLUS_"))
+            if not key.startswith(("NOTI_", "NOTICEHUB_", "QQ_DIGEST_", "WXPUSHER_", "SERVERCHAN_", "PUSHPLUS_"))
         }
         patcher = mock.patch.dict(os.environ, base_env, clear=True)
         patcher.start()

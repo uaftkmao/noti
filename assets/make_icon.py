@@ -1,188 +1,182 @@
-"""notice-hub 品牌图标生成器（纯 Python + Pillow，确定性、可重跑）。
+"""Noti 品牌图标生成器（纯 Python + Pillow，确定性、可重跑）。
 
 用法：
     .venv\\Scripts\\python.exe assets\\make_icon.py
 
 产物：
-    assets\\icon.ico        真多尺寸 ICO（16/24/32/48/64/128/256）
-    assets\\icon-16.png     自检小尺寸
-    assets\\icon-256.png    托盘图标源
-    assets\\icon-512.png
-    .reports\\logo-candidate-1.png / -2.png / -3.png   512×512，白底 + 深色底各一块
-    .reports\\logo-final-light-dark.png                正式 mark 的深浅底预览
-    .reports\\logo-final-16x-upscaled.png              icon-16.png 的 16× 最近邻放大（自检）
+    assets\\icon.ico、icon-16.png、icon-256.png、icon-512.png
+    assets\\icon-beta.ico、icon-256-beta.png
 
-设计语义：QQ 群通知 → 待办 / 日历。mark 只用 1–2 色、粗笔画，保证 16×16 可认。
-三个候选只是「造型 / 配色 / 语义」三种取向；当前正式 mark = 候选 3（圆＋勾＋琥珀点，用户选定）。
-要换取向，改 DEFAULT_STYLE 一处即可，其余全部重算。
+设计：钴蓝圆角瓦片 + 白色通知气泡 + 深墨对勾 + 冰青未读点（beta 用暖橙变体）。
+同一套几何同时用在 Web 页头、网页 icon 与桌面/托盘图标。
 """
 
 from __future__ import annotations
 
+import math
 import struct
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parent
-REPORTS = ROOT / ".reports"
-
-# 与 launcher.py 现有内联图标同源的品牌主色，ui-taste.md 第 9/13 条：单一主强调色。
-BRAND = (18, 105, 91, 255)  # #12695b
-NAVY = (23, 59, 52, 255)  # #173b34
-AMBER = (18, 105, 91, 255)  # #12695b
-WHITE = (255, 255, 255, 255)
+MASTER = 1024
 
 ICO_SIZES = (16, 24, 32, 48, 64, 128, 256)
-DEFAULT_STYLE = "dot"
+PNG_SIZES = (16, 256, 512)
 
-STYLES = {
-    "bubble": {"fill": BRAND, "accent": WHITE, "check": WHITE},
-    "calendar": {"fill": BRAND, "accent": WHITE, "check": WHITE},
-    "dot": {"fill": NAVY, "accent": AMBER, "check": WHITE},
+STABLE = {
+    "bg_top": (58, 111, 224),     # #3A6FE0
+    "bg_bottom": (35, 88, 200),   # #2358C8
+    "ink": (17, 46, 55),          # #112E37
+    "paper": (248, 251, 255),     # #F8FBFF
+    "dot": (140, 227, 210),       # #8CE3D2
+}
+
+BETA = {
+    "bg_top": (224, 122, 46),     # #E07A2E
+    "bg_bottom": (181, 69, 27),   # #B5451B
+    "ink": (17, 46, 55),
+    "paper": (248, 251, 255),
+    "dot": (255, 226, 184),       # #FFE2B8
 }
 
 
-def _render_base(style: str, size: int) -> Image.Image:
-    """在 size×size 上以超采样绘制 mark，返回抗锯齿后的 RGBA 图。"""
-    ss = 8 if size < 64 else 4
-    s = size * ss
-    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+def _mix(a: tuple[int, int, int], b: tuple[int, int, int], t: float) -> tuple[int, int, int, int]:
+    return (
+        round(a[0] + (b[0] - a[0]) * t),
+        round(a[1] + (b[1] - a[1]) * t),
+        round(a[2] + (b[2] - a[2]) * t),
+        255,
+    )
+
+
+def _cubic(p0, p1, p2, p3, n=96):
+    points = []
+    for i in range(n + 1):
+        t = i / n
+        u = 1 - t
+        points.append((
+            u**3 * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t**3 * p3[0],
+            u**3 * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t**3 * p3[1],
+        ))
+    return points
+
+
+def _arc(cx, cy, r, a0, a1, n=96):
+    return [
+        (
+            cx + r * math.cos(math.radians(a0 + (a1 - a0) * i / n)),
+            cy + r * math.sin(math.radians(a0 + (a1 - a0) * i / n)),
+        )
+        for i in range(n + 1)
+    ]
+
+
+def _bubble_outline():
+    """气泡 + 一体式左下尾巴轮廓（512 坐标系，顺时针）。
+
+    尾尖是 r=9 圆头：内边（120°）、圆头、外边（240°）切线首尾对齐；
+    内边起点切平底边，外边接回左侧竖边，整条轮廓无台阶与折角。
+    """
+    tip_c = (149.0, 420.0)
+    tip_r = 9.0
+    root3 = math.sqrt(3)
+    tip_b = (tip_c[0] + tip_r * math.cos(math.radians(30)), tip_c[1] + tip_r * math.sin(math.radians(30)))
+    tip_e = (tip_c[0] + tip_r * math.cos(math.radians(150)), tip_c[1] + tip_r * math.sin(math.radians(150)))
+    inner_c2 = (tip_b[0] + 11.0, tip_b[1] - 11.0 * root3)
+    outer_c1 = (tip_e[0] - 15.0, tip_e[1] - 15.0 * root3)
+    points = [(172.0, 112.0), (332.0, 112.0)]
+    points += _arc(332, 196, 84, -90, 0)[1:]
+    points += [(416.0, 282.0)]
+    points += _arc(332, 282, 84, 0, 90)[1:]
+    points += [(238.0, 366.0)]
+    points += _cubic((238.0, 366.0), (208.0, 366.0), inner_c2, tip_b)[1:]
+    points += _arc(tip_c[0], tip_c[1], tip_r, 30, 150)[1:]
+    points += _cubic(tip_e, outer_c1, (88.0, 328.0), (88.0, 280.0))[1:]
+    points += [(88.0, 196.0)]
+    points += _arc(172, 196, 84, 180, 270)[1:]
+    return points
+
+
+def render_master(palette: dict[str, tuple[int, int, int]]) -> Image.Image:
+    top, bottom = palette["bg_top"], palette["bg_bottom"]
+    img = Image.new("RGBA", (MASTER, MASTER), (0, 0, 0, 0))
+    pixels = img.load()
+    for y in range(MASTER):
+        for x in range(MASTER):
+            pixels[x, y] = _mix(top, bottom, (x * 0.35 + y * 0.65) / MASTER)
+
+    mask = Image.new("L", (MASTER, MASTER), 0)
+    ImageDraw.Draw(mask).rounded_rectangle(
+        (0, 0, MASTER - 1, MASTER - 1), radius=round(MASTER * 120 / 512), fill=255
+    )
+    img.putalpha(mask)
     draw = ImageDraw.Draw(img)
-    c = STYLES[style]
 
-    def px(v: float) -> float:
-        return v * s
+    def sc(value: float) -> int:
+        return round(value * MASTER / 512)
 
-    def stroke(points, width: int, fill) -> None:
-        """折线 + 圆头端点：Pillow 的 line() 只圆化拐点、端头是平口，
-        这里补两个圆端，和手写 SVG 的 stroke-linecap="round" 逐像素对齐。"""
-        pts = [(px(x), px(y)) for x, y in points]
-        draw.line(pts, fill=fill, width=width, joint="curve")
-        r = width / 2.0
-        for cx, cy in (pts[0], pts[-1]):
-            draw.ellipse((cx - r, cy - r, cx + r, cy + r), fill=fill)
+    ink = (*palette["ink"], 255)
+    paper = (*palette["paper"], 255)
+    dot = (*palette["dot"], 255)
 
-    if style == "bubble":
-        # 圆角气泡（群通知）+ 左下小尾巴，内部粗勾（待办完成）。
-        draw.rounded_rectangle((px(0.10), px(0.10), px(0.90), px(0.68)), radius=px(0.18), fill=c["fill"])
-        draw.polygon([(px(0.20), px(0.56)), (px(0.46), px(0.60)), (px(0.24), px(0.94))], fill=c["fill"])
-        stroke([(0.30, 0.40), (0.42, 0.52), (0.70, 0.25)], int(px(0.11)), c["check"])
-    elif style == "calendar":
-        # 日历本（日期）+ 顶部装订条 + 粗勾（待办）。
-        draw.rounded_rectangle((px(0.12), px(0.16), px(0.88), px(0.92)), radius=px(0.14), fill=c["fill"])
-        draw.rectangle((px(0.12), px(0.335), px(0.88), px(0.375)), fill=c["accent"])
-        stroke([(0.30, 0.52), (0.42, 0.64), (0.70, 0.44)], int(px(0.10)), c["check"])
-    elif style == "dot":
-        # 圆形通知 + 右上未读角标（通知点）+ 粗勾（已处理）。
-        # 16px 调优：勾加粗到 0.13（≈2.1px@16）、角标整体放大且白描边加厚到 0.06，
-        # 并内收避免右/上边缘被裁。勾整体压在圆的左下象限，长臂末端 (0.54,0.46)
-        # 停在角标白环外 —— 否则小尺寸下勾尖会贴到白环、整条勾与角标连成一道斜杠。
-        draw.ellipse((px(0.05), px(0.15), px(0.85), px(0.95)), fill=c["fill"])
-        draw.ellipse((px(0.57), px(0.00), px(0.99), px(0.42)), fill=WHITE)
-        draw.ellipse((px(0.63), px(0.06), px(0.93), px(0.36)), fill=c["accent"])
-        stroke([(0.22, 0.60), (0.36, 0.74), (0.54, 0.46)], int(px(0.13)), c["check"])
-    else:
-        raise ValueError("unknown style: " + style)
-
-    return img.resize((size, size), Image.LANCZOS)
+    draw.rounded_rectangle(
+        (sc(8), sc(8), sc(504), sc(504)),
+        radius=sc(112),
+        outline=(255, 255, 255, 40),
+        width=sc(4),
+    )
+    # 通知气泡 + 一体式左下圆头尾巴 + 气泡内对勾
+    draw.polygon([(sc(x), sc(y)) for x, y in _bubble_outline()], fill=paper)
+    points = [(sc(182), sc(238)), (sc(236), sc(292)), (sc(324), sc(198))]
+    draw.line(points, fill=ink, width=sc(46), joint="curve")
+    radius = sc(23)
+    for x, y in (points[0], points[-1]):
+        draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill=ink)
+    # 右上未读角标：白环 + 冰青/暖橙内点
+    cx, cy = sc(408), sc(104)
+    draw.ellipse((cx - sc(62), cy - sc(62), cx + sc(62), cy + sc(62)), fill=paper)
+    draw.ellipse((cx - sc(42), cy - sc(42), cx + sc(42), cy + sc(42)), fill=dot)
+    return img
 
 
-def _font(size: int) -> ImageFont.ImageFont:
-    for name in ("segoeui.ttf", "arial.ttf", "DejaVuSans.ttf"):
-        try:
-            return ImageFont.truetype(name, size)
-        except OSError:
-            continue
-    try:
-        return ImageFont.load_default(size=size)
-    except TypeError:  # 老 Pillow 没有 size 参数
-        return ImageFont.load_default()
+def _save_ico(path: Path, master: Image.Image) -> None:
+    images = [master.resize((size, size), Image.LANCZOS) for size in ICO_SIZES]
+    largest = images[-1]
+    largest.save(
+        path,
+        format="ICO",
+        sizes=[(size, size) for size in ICO_SIZES],
+        append_images=images[:-1],
+    )
 
 
 def _ico_entries(path: Path) -> list[tuple[int, int, int]]:
-    """解析 ICO 目录项，返回 [(w, h, bytes)]，用于证明是真多尺寸。"""
     data = path.read_bytes()
     count = struct.unpack("<H", data[4:6])[0]
     out = []
     for i in range(count):
         base = 6 + i * 16
-        w, h = data[base], data[base + 1]
+        width, height = data[base], data[base + 1]
         size = struct.unpack("<I", data[base + 8:base + 12])[0]
-        out.append((w or 256, h or 256, size))
+        out.append((width or 256, height or 256, size))
     return out
 
 
-def _sheet(style: str, title: str, label: str) -> Image.Image:
-    """512×512：左白底、右深色底，各一块 256×512 面板，中间放 160px mark。"""
-    sheet = Image.new("RGBA", (512, 512), (255, 255, 255, 255))
-    sheet.paste(Image.new("RGBA", (256, 512), (22, 24, 29, 255)), (256, 0))
-    mark = _render_base(style, 160)
-    for i, bg_dark in enumerate((False, True)):
-        x0 = i * 256
-        sheet.alpha_composite(mark, (x0 + 48, 150))
-        ink = (255, 255, 255, 255) if bg_dark else (17, 24, 39, 255)
-        draw = ImageDraw.Draw(sheet)
-        draw.text((x0 + 16, 16), title, font=_font(22), fill=ink)
-        draw.text((x0 + 16, 448), label, font=_font(18), fill=ink)
-        accent = (138, 180, 255, 255) if bg_dark else BRAND
-        draw.text((x0 + 16, 480), "notice hub", font=_font(18), fill=accent)
-    return sheet
-
-
-def _candidate_sheet(style: str, index: int) -> Image.Image:
-    labels = {"bubble": "1  bubble + check", "calendar": "2  calendar + check", "dot": "3  dot + check"}
-    return _sheet(style, "Candidate %d" % index, labels[style])
-
-
-def _final_sheet(style: str) -> Image.Image:
-    labels = {"bubble": "1  bubble + check", "calendar": "2  calendar + check", "dot": "3  dot + check"}
-    return _sheet(style, "final mark", labels[style])
-
-
-def _upscale_16x() -> Image.Image:
-    """把已生成的 icon-16.png 用最近邻放大 16 倍（256×256），肉眼核查小尺寸可读性。"""
-    with Image.open(HERE / "icon-16.png") as small:
-        return small.convert("RGBA").resize((256, 256), Image.NEAREST)
-
-
 def main() -> int:
-    REPORTS.mkdir(parents=True, exist_ok=True)
-    frames = {size: _render_base(DEFAULT_STYLE, size) for size in ICO_SIZES}
-    large = max(ICO_SIZES)
-    ico_path = HERE / "icon.ico"
-    frames[large].save(
-        ico_path,
-        format="ICO",
-        sizes=[(s, s) for s in ICO_SIZES],
-        append_images=[frames[s] for s in ICO_SIZES if s != large],
-    )
+    stable = render_master(STABLE)
+    beta = render_master(BETA)
 
-    outputs = [ico_path]
-    for size in (16, 256, 512):
-        p = HERE / ("icon-%d.png" % size)
-        _render_base(DEFAULT_STYLE, size).save(p, format="PNG")
-        outputs.append(p)
+    stable_ico = HERE / "icon.ico"
+    _save_ico(stable_ico, stable)
+    _save_ico(HERE / "icon-beta.ico", beta)
+    for size in PNG_SIZES:
+        stable.resize((size, size), Image.LANCZOS).save(HERE / ("icon-%d.png" % size), format="PNG")
+    beta.resize((256, 256), Image.LANCZOS).save(HERE / "icon-256-beta.png", format="PNG")
 
-    for i, style in enumerate(("bubble", "calendar", "dot"), start=1):
-        p = REPORTS / ("logo-candidate-%d.png" % i)
-        _candidate_sheet(style, i).save(p, format="PNG")
-        outputs.append(p)
-
-    final_sheet = REPORTS / "logo-final-light-dark.png"
-    _final_sheet(DEFAULT_STYLE).save(final_sheet, format="PNG")
-    outputs.append(final_sheet)
-    upscaled = REPORTS / "logo-final-16x-upscaled.png"
-    _upscale_16x().save(upscaled, format="PNG")
-    outputs.append(upscaled)
-
-    print("style = %s" % DEFAULT_STYLE)
-    for p in outputs:
-        print("%-46s %8d bytes" % (str(p.relative_to(ROOT)), p.stat().st_size))
-    for w, h, n in _ico_entries(ico_path):
-        print("icon.ico entry %3d x %-3d %6d bytes" % (w, h, n))
-    print("done: %d files" % len(outputs))
+    print("icon.ico = %d sizes (%s)" % (len(_ico_entries(stable_ico)), ICO_SIZES))
+    print("icon-beta.ico = %d sizes" % len(_ico_entries(HERE / "icon-beta.ico")))
     return 0
 
 

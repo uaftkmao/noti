@@ -1,4 +1,4 @@
-"""notice-hub E2E 入口。
+"""noti E2E 入口。
 
     python tools/e2e/run.py                 # 全部剧本 × 各自声明的视口，每个用例一份全新冷装
     python tools/e2e/run.py --only demo     # 按名字/tag 过滤（可重复、可逗号分隔）
@@ -38,13 +38,13 @@ from harness.cdp import free_port  # noqa: E402
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(prog="run.py", description="notice-hub 冷装 E2E")
+    parser = argparse.ArgumentParser(prog="run.py", description="noti 冷装 E2E")
     parser.add_argument("--only", action="append", default=[], help="按名字或 tag 过滤；可重复")
     parser.add_argument("--list", action="store_true", help="只列剧本，不执行")
     parser.add_argument("--keep", action="store_true", help="保留本次运行目录并打印路径")
     parser.add_argument("--reuse", action="store_true", help="复用同一实例（仅 fakes:none 的剧本）")
     parser.add_argument("--headful", action="store_true", help="有头浏览器（调试用）")
-    parser.add_argument("--zip", default="", help="安装包路径，默认 packaging/QQ-Notice-Hub.zip")
+    parser.add_argument("--zip", default="", help="安装包路径，默认 packaging/Noti.zip")
     parser.add_argument("--run-dir", default="", help="产物根目录（默认 %%TEMP%%；禁止仓库内）")
     parser.add_argument(
         "--from-source", action="store_true",
@@ -89,7 +89,7 @@ def start_fakes(
     for name in names:
         options: dict = {}
         if name == "onebot":
-            # OneBot 事件不是打给 Web UI 的：被测实例自带接收器（QQ_DIGEST_ONEBOT_HOST:PORT），
+            # OneBot 事件不是打给 Web UI 的：被测实例自带接收器（NOTI_ONEBOT_HOST:PORT），
             # 所以 target_url 必须指向那个端口，否则注入的事件没人收。
             target = f"http://127.0.0.1:{onebot_port}/onebot/event" if onebot_port else f"{base_url}/onebot/event"
             options = {"token": token, "target_url": target, "target_token": token}
@@ -101,10 +101,10 @@ def start_fakes(
         if name == "onebot" and onebot_port:
             # 打开接收器；token 同时是引擎 API token（留空时回落 OneBot token），替身与实例才对得上。
             env.update({
-                "QQ_DIGEST_ONEBOT_ENABLED": "1",
-                "QQ_DIGEST_ONEBOT_HOST": "127.0.0.1",
-                "QQ_DIGEST_ONEBOT_PORT": str(onebot_port),
-                "QQ_DIGEST_ONEBOT_TOKEN": token,
+                "NOTI_ONEBOT_ENABLED": "1",
+                "NOTI_ONEBOT_HOST": "127.0.0.1",
+                "NOTI_ONEBOT_PORT": str(onebot_port),
+                "NOTI_ONEBOT_TOKEN": token,
             })
         handles.append(handle)
     return handles, env

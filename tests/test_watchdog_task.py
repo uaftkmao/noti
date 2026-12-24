@@ -53,7 +53,7 @@ class WatchdogScriptContractTests(unittest.TestCase):
 
     def test_flag_path_is_localappdata_not_install_dir(self):
         text = source()
-        self.assertIn("'NoticeHub'", text)
+        self.assertIn("'Noti'", text)
         self.assertIn("manual-exit.flag", text)
         self.assertIn("LOCALAPPDATA", text)
 
@@ -86,8 +86,8 @@ class WatchdogScriptContractTests(unittest.TestCase):
     def test_port_read_from_env_with_8766_fallback(self):
         text = source()
         self.assertIn("$port = 8766", text)
-        self.assertIn("QQ_DIGEST_WEB_PORT", text)
-        self.assertIn("NOTICEHUB_WEB_PORT", text)
+        self.assertIn("NOTI_WEB_PORT", text)
+        self.assertIn("NOTI_WEB_PORT", text)
         self.assertTrue(re.search(r"\$candidate -ge 1 -and \$candidate -le 65535", text))
 
     def test_no_scheduled_task_state_as_proxy_for_service_health(self):

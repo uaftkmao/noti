@@ -18,10 +18,10 @@ REPO = Path(__file__).resolve().parent.parent
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
-from noticehub import attachments as att  # noqa: E402
-from noticehub.config import Settings  # noqa: E402
-from noticehub.receiver import OneBotReceiver  # noqa: E402
-from noticehub.summarizer import filter_recent_duplicates  # noqa: E402
+from noti import attachments as att  # noqa: E402
+from noti.config import Settings  # noqa: E402
+from noti.receiver import OneBotReceiver  # noqa: E402
+from noti.summarizer import filter_recent_duplicates  # noqa: E402
 from qq_digest import Message, analyze_message, dedupe_items, similar_text  # noqa: E402
 
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
@@ -602,13 +602,13 @@ class ConfigTest(unittest.TestCase):
     def test_attachment_env_overrides(self) -> None:
         settings = Settings.from_env(
             dict(
-                QQ_DIGEST_ATTACHMENTS="0",
-                QQ_DIGEST_ATTACHMENT_MAX_MB="25",
-                QQ_DIGEST_VISION="0",
-                QQ_DIGEST_VL_MODEL="qwen-vl-max",
-                QQ_DIGEST_DOCUMENT_MAX_CHARS="12000",
-                QQ_DIGEST_PDF_OCR_MAX_PAGES="8",
-                QQ_DIGEST_DEDUPE_HOURS="12",
+                NOTI_ATTACHMENTS="0",
+                NOTI_ATTACHMENT_MAX_MB="25",
+                NOTI_VISION="0",
+                NOTI_VL_MODEL="qwen-vl-max",
+                NOTI_DOCUMENT_MAX_CHARS="12000",
+                NOTI_PDF_OCR_MAX_PAGES="8",
+                NOTI_DEDUPE_HOURS="12",
             )
         )
         self.assertFalse(settings.attachments_enabled)

@@ -8,7 +8,7 @@
 
 约定：
 * 未安装 playwright 时整类 skipTest，本地与现有三平台 CI 照常绿（requirements-dev.txt 不进 requirements.txt）。
-* 自起 TaskWebServer（随机端口、127.0.0.1）、跑完自停，绝不触碰 F:\\notice-hub 实例。
+* 自起 TaskWebServer（随机端口、127.0.0.1）、跑完自停，绝不触碰真实安装目录里的实例。
 * 不跑 playwright install：channel=BROWSER_CHANNEL 用系统 Edge（windows-latest 预装 155）。
 * 设 NH_BROWSER_ARTIFACT_DIR 时留存 trace.zip 与失败截图（CI 失败上传 artifact 用）。
 """
@@ -34,13 +34,13 @@ if str(PROJECT_ROOT) not in sys.path:
 
 # 推送设置那张「后端键名 → 输入框 id」对照表，直接从产品代码里读出来（不在这里另抄一份）：
 # 抄一份的话，产品和测试会一起错，正是这个 bug 之前的模样。
-SETTINGS_JS_SOURCE = (PROJECT_ROOT / "noticehub" / "web_static" / "js" / "settings.js").read_text(
+SETTINGS_JS_SOURCE = (PROJECT_ROOT / "noti" / "web_static" / "js" / "settings.js").read_text(
     encoding="utf-8")
 PUSH_FIELD_PAIRS = re.findall(r"\['([a-z_]+)','(push-[a-z_\-]+)'\]", SETTINGS_JS_SOURCE)
 
-from noticehub.store import Store  # noqa: E402
-from noticehub.config import Settings  # noqa: E402
-from noticehub.webapp import SESSION_COOKIE_NAME, TaskWebServer  # noqa: E402
+from noti.store import Store  # noqa: E402
+from noti.config import Settings  # noqa: E402
+from noti.webapp import SESSION_COOKIE_NAME, TaskWebServer  # noqa: E402
 from tests import (  # noqa: E402
     harden, isolate_browser_temp_env, open_authed_page, restore_browser_temp_env,
     scroll_into_view, wait_for_page_settled, open_settings, safe_close,
@@ -126,16 +126,16 @@ class QrViewportBrowserTest(unittest.TestCase):
                         "uin": "", "qq_exe": "", "qq_running": False, "engine_up": False,
                         "version": "", "engine_dir": "", "webui_port": 5099}
 
-        patcher = mock.patch("noticehub.hosting._snowluma", return_value=_StubEngine())
+        patcher = mock.patch("noti.hosting._snowluma", return_value=_StubEngine())
         patcher.start()
         self.addCleanup(patcher.stop)
         # 浏览器用例只验界面，绝不真起 tasklist/powershell 查宿主进程：
         # CI runner 上 tasklist/PowerShell 会卡满 10 秒，把轮询连接占满导致页面请求排队超时。
         for target, value in (
-            ("noticehub.qq_client.tasklist_rows", []),
-            ("noticehub.qq_client.process_details", []),
-            ("noticehub.webapp.wechat_locate_storage", None),
-            ("noticehub.webapp.wechat_storage_hint", ""),
+            ("noti.qq_client.tasklist_rows", []),
+            ("noti.qq_client.process_details", []),
+            ("noti.webapp.wechat_locate_storage", None),
+            ("noti.webapp.wechat_storage_hint", ""),
         ):
             probe_patcher = mock.patch(target, return_value=value)
             probe_patcher.start()
@@ -291,7 +291,7 @@ class QrViewportBrowserTest(unittest.TestCase):
         body = json.dumps({
             "ok": True, "installed": True, "running": True, "online": False, "engine_up": True,
             "phase": "waiting_qq", "stage": "waiting_qq", "nickname": "", "user_id": "",
-            "error": "引擎已就绪，等待 QQ 登录：请在你电脑上打开 QQ 并登录，小诺会自动接入。",
+            "error": "引擎已就绪，等待 QQ 登录。",
         })
         route.fulfill(status=200, content_type="application/json", body=body)
 
@@ -328,6 +328,11 @@ class QrViewportBrowserTest(unittest.TestCase):
                         self.assertFalse(page.is_hidden("#restart-engine"), "重启引擎应作为次按钮留着")
                         self.assertIn("打开 QQ", page.inner_text("#open-qq"))
                         self.assertIn("等待 QQ 登录", page.inner_text("#engine-status"))
+                        self.assertEqual(page.inner_text("#status").strip(), "未接入")
+                        card_text = page.inner_text("#connect")
+                        self.assertIn("点「打开 QQ」登录；保持登录，退出后消息会停。", card_text)
+                        for gone in ("建议用小号", "怎么登录", "不用在这里扫码", "不会动你平时用的 QQ"):
+                            self.assertNotIn(gone, card_text, gone)
                         self.assertTrue(page.is_hidden("#qrbox"))
                         # 有尺寸且不被挡住：中心点命中的必须是它自己。
                         scroll_into_view(page, "#open-qq")
@@ -2314,7 +2319,7 @@ class QrViewportBrowserTest(unittest.TestCase):
                 expect(connect).to_be_visible()
                 expect(connect).to_be_enabled()
                 expect(connect).to_have_text("一键接入电脑微信")
-                expect(status).to_contain_text("首次提取要扫描微信进程内存")
+                expect(status).to_contain_text("首次接入约需 3–6 分钟，可以先做别的，关掉页面也不影响。")
                 page.click("#wx-connect")
                 expect(connect).to_be_disabled()
                 expect(connect).to_have_text("正在接入…")

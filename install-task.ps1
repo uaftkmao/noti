@@ -15,17 +15,17 @@ try {
 } catch {
     throw ("InstallDir does not exist or cannot be resolved: {0}" -f $InstallDir)
 }
-$launcher = Join-Path $root 'QQ-Notice-Hub.exe'
+$launcher = Join-Path $root 'Noti.exe'
 $runScript = Join-Path $root 'run.ps1'
 # powershell.exe -WindowStyle Hidden 仍会先建一个控制台再隐藏，每 5 分钟闪一下黑框；
 # 经 wscript 无窗口启动才真的不闪（VBS 里 shell.Run 的窗口样式 0 = 隐藏）。
 $hiddenRunner = Join-Path $root 'tools\run-hidden.vbs'
 
 # C-01: report leftover service binaries instead of silently registering a task that supervises
-# the wrong one. The launcher always starts <root>\noticehub.exe, so the root copy is authoritative;
+# the wrong one. The launcher always starts <root>\noti-service.exe, so the root copy is authoritative;
 # a leftover legacy directory from the old zip layout may still hold an old exe. We do NOT delete
 # anything here (the install dir may be the live production one) -- we print what we found.
-$rootService = Join-Path $root 'noticehub.exe'
+$rootService = Join-Path $root 'noti-service.exe'
 $legacyDir = Join-Path $root 'qq-live-digest'
 if ((Test-Path -LiteralPath $legacyDir -PathType Container) -and (Test-Path -LiteralPath $rootService -PathType Leaf)) {
     Write-Warning ("发现旧布局残留目录：{0}" -f $legacyDir)
@@ -46,8 +46,8 @@ if (Test-Path -LiteralPath $launcher) {
 } else {
     # C-01: fail with readable Chinese and a clean exit code instead of a PowerShell red stack
     # trace, so a user (or the automated check) running this gets an actionable message.
-    Write-Host ("没有在 {0} 里找到 QQ-Notice-Hub.exe，也没有 run.ps1，无法注册开机自启。" -f $root)
-    Write-Host '请确认解压完整（顶层应该直接有 QQ-Notice-Hub.exe），或用 -InstallDir 指定正确的安装目录。'
+    Write-Host ("没有在 {0} 里找到 Noti.exe，也没有 run.ps1，无法注册开机自启。" -f $root)
+    Write-Host '请确认解压完整（顶层应该直接有 Noti.exe），或用 -InstallDir 指定正确的安装目录。'
     exit 0
 }
 
@@ -56,7 +56,7 @@ if (Test-Path -LiteralPath $launcher) {
 # 而「预览」不该依赖注册权限。
 # SnowLuma 引擎由小诺自己启动/停止（跟随用户已登录的 QQ），不需要单独注册引擎任务。
 $tasks = @()
-$tasks += @{ Name = 'NoticeHub'; Execute = $serviceExe; Arguments = $serviceArgs; WorkDirectory = $root; Triggers = @(@{ Kind = 'Logon' }) }
+$tasks += @{ Name = 'Noti'; Execute = $serviceExe; Arguments = $serviceArgs; WorkDirectory = $root; Triggers = @(@{ Kind = 'Logon' }) }
 
 if ($WhatIf) {
     Write-Host ("WhatIf: root={0} service_kind={1}" -f $root, $serviceKind)
@@ -100,8 +100,8 @@ foreach ($task in $tasks) {
         Write-Host ("Registered scheduled task: {0}" -f $task.Name)
     } catch {
         $message = $_.Exception.Message
-        if ($task.Name -eq 'NoticeHub' -and ($message -match 'Access is denied|access denied|拒绝访问|权限')) {
-            Write-Host 'NoticeHub 注册需要以管理员身份运行 install-task.ps1。'
+        if ($task.Name -eq 'Noti' -and ($message -match 'Access is denied|access denied|拒绝访问|权限')) {
+            Write-Host 'Noti 注册需要以管理员身份运行 install-task.ps1。'
             continue
         }
         throw
@@ -112,13 +112,13 @@ if ($registered.Count -gt 0) {
 }
 
 # 品牌切换：旧任务名跑的是同一个服务，留着会让开机起两条（两个实例抢同一个端口）。
-if ($registered -contains 'NoticeHub') {
+if ($registered -contains 'Noti') {
     if (Get-ScheduledTask -TaskName 'QQ-Live-Digest' -ErrorAction SilentlyContinue) {
         try {
             schtasks /Delete /TN "QQ-Live-Digest" /F | Out-Null
             Write-Host 'Removed legacy scheduled task: QQ-Live-Digest'
         } catch {
-            Write-Warning ("旧任务 QQ-Live-Digest 删除失败，请手动删除，否则可能与 NoticeHub 同时启动：{0}" -f $_.Exception.Message)
+            Write-Warning ("旧任务 QQ-Live-Digest 删除失败，请手动删除，否则可能与 Noti 同时启动：{0}" -f $_.Exception.Message)
         }
     }
 }
@@ -129,7 +129,7 @@ if ($registered.Count -gt 0) {
     $envFile = Join-Path $root '.env'
     if (Test-Path -LiteralPath $envFile) {
         foreach ($line in Get-Content -LiteralPath $envFile -Encoding UTF8 -ErrorAction SilentlyContinue) {
-            if ($line -match '^\s*QQ_DIGEST_WEB_PORT\s*=\s*"?(\d+)"?\s*$') {
+            if ($line -match '^\s*(?:NOTI|NOTICEHUB|QQ_DIGEST)_WEB_PORT\s*=\s*"?(\d+)"?\s*$') {
                 $parsedPort = [int]$Matches[1]
                 if ($parsedPort -ge 1 -and $parsedPort -le 65535) { $webPort = $parsedPort }
             }

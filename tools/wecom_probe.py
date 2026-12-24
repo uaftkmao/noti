@@ -12,7 +12,7 @@
 
     http：打本机已经跑起来的服务 /wecom/ai/callback。
                     测的是真实的 HTTP 路由、免鉴权、服务端配置。要求服务端 .env 里
-                    已经填好 NOTICEHUB_WECOM_AI_TOKEN / NOTICEHUB_WECOM_AI_AES_KEY。
+                    已经填好 NOTI_WECOM_AI_TOKEN / NOTI_WECOM_AI_AES_KEY。
 
 用法：
 
@@ -281,15 +281,15 @@ class HttpCall:
 
 
 def _build_direct(token: str, aes_key: str, *, isolated: bool, env_file: Path):
-    from noticehub.config import Settings
-    from noticehub.chat.knowledge import LocalEmbedder
-    from noticehub.wecom.service import WeComService
+    from noti.config import Settings
+    from noti.chat.knowledge import LocalEmbedder
+    from noti.wecom.service import WeComService
 
     settings = Settings.from_env(env_file=env_file)
     settings.wecom_ai_enabled = True
     settings.wecom_ai_token = token
     settings.wecom_ai_aes_key = aes_key
-    data_dir = Path(tempfile.mkdtemp(prefix="noticehub-probe-")) if isolated else None
+    data_dir = Path(tempfile.mkdtemp(prefix="noti-probe-")) if isolated else None
     if data_dir is not None:
         # 隔离模式只隔离业务数据；嵌入模型是只读缓存，继续用主 data/models，
         # 否则每跑一次探针都要重下 90MB 模型。
@@ -320,8 +320,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--isolated", action="store_true", help="direct 模式用临时 data 目录，不碰真实库")
     args = parser.parse_args(argv)
 
-    from noticehub.config import Settings
-    from noticehub.wecom.crypto import WeComCrypto
+    from noti.config import Settings
+    from noti.wecom.crypto import WeComCrypto
 
     env_file = Path(args.env).expanduser() if args.env else PROJECT_ROOT / ".env"
     base_settings = Settings.from_env(env_file=env_file)
@@ -348,8 +348,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.http:
         if not token or not aes_key:
             print(
-                "HTTP 模式要求服务端 .env 已配置 NOTICEHUB_WECOM_AI_TOKEN / "
-                "NOTICEHUB_WECOM_AI_AES_KEY，并用 --token/--aes-key 传入同一对值。"
+                "HTTP 模式要求服务端 .env 已配置 NOTI_WECOM_AI_TOKEN / "
+                "NOTI_WECOM_AI_AES_KEY，并用 --token/--aes-key 传入同一对值。"
             )
             return 2
         base = args.base_url or f"http://127.0.0.1:{args.port or base_settings.web_port}"
@@ -359,8 +359,8 @@ def main(argv: list[str] | None = None) -> int:
     elif args.serve:
         import socket
 
-        from noticehub.store import Store
-        from noticehub.webapp import TaskWebServer
+        from noti.store import Store
+        from noti.webapp import TaskWebServer
 
         service, settings = _build_direct(token, aes_key, isolated=args.isolated, env_file=env_file)
         with socket.socket() as sock:

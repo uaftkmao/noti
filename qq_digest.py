@@ -1271,8 +1271,8 @@ def _codebuddy_candidates() -> list[str]:
 
 
 def detect_codebuddy_cli() -> str:
-    """找一个能用的 CodeBuddy CLI；环境变量 ``QQ_DIGEST_CODEBUDDY_CLI`` 优先且不回落。"""
-    override = os.environ.get("QQ_DIGEST_CODEBUDDY_CLI", "").strip()
+    """找一个能用的 CodeBuddy CLI；环境变量 ``NOTI_CODEBUDDY_CLI`` 优先且不回落。"""
+    override = os.environ.get("NOTI_CODEBUDDY_CLI", "").strip()
     if override:
         return override if os.path.isfile(override) else ""
     for candidate in _codebuddy_candidates():
@@ -1313,7 +1313,7 @@ def run_codebuddy(
     """把 prompt 交给 CodeBuddy CLI，返回它输出的 JSON。"""
     target = cli or detect_codebuddy_cli()
     if not target:
-        raise RuntimeError("没找到 CodeBuddy CLI，请检查安装路径或设置 QQ_DIGEST_CODEBUDDY_CLI")
+        raise RuntimeError("没找到 CodeBuddy CLI，请检查安装路径或设置 NOTI_CODEBUDDY_CLI")
     if not os.path.isfile(target):
         raise RuntimeError(f"CodeBuddy CLI 未找到：{target}")
     body = json.dumps({"prompt": prompt, "schema": schema or _CODEBUDDY_SCHEMA}, ensure_ascii=False)
@@ -1425,7 +1425,7 @@ def _refine_via_http(
     backoff: float,
     backend: str,
 ) -> list[dict[str, Any]]:
-    from noticehub.retry import LLMError, LLMRequestError, call_with_retries  # 延迟导入避免环
+    from noti.retry import LLMError, LLMRequestError, call_with_retries  # 延迟导入避免环
 
     target = endpoint or (_OLLAMA_ENDPOINT if backend == "ollama" else _DEFAULT_ENDPOINT)
     payload: dict[str, Any] = {
@@ -1470,7 +1470,7 @@ def refine_with_dashscope(
     backend: str = "",
 ) -> list[dict[str, Any]]:
     """用模型改写摘要/动作/类别/截止时间。失败一律抛 RuntimeError，由调用方决定是否回退。"""
-    selected = (backend or os.environ.get("QQ_DIGEST_LLM_BACKEND", "") or "auto").strip().lower()
+    selected = (backend or os.environ.get("NOTI_LLM_BACKEND", "") or "auto").strip().lower()
     batch = list(items)[:_LLM_ITEM_LIMIT]
     if not batch:
         return []

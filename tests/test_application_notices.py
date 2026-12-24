@@ -14,7 +14,7 @@ for _root in (_HERE.parent.parent,):
     if str(_root) not in sys.path:
         sys.path.insert(0, str(_root))
 
-from noticehub.application.notices import BODY_LIMIT, list_notices  # noqa: E402
+from noti.application.notices import BODY_LIMIT, list_notices  # noqa: E402
 
 
 class FakeStore:
@@ -223,7 +223,7 @@ class RealStoreTest(unittest.TestCase):
     def test_group_names_come_from_the_real_store(self) -> None:
         import tempfile
 
-        from noticehub.store import Store
+        from noti.store import Store
 
         with tempfile.TemporaryDirectory() as folder:
             store = Store(Path(folder) / "digest.sqlite3")

@@ -14,11 +14,11 @@ from qq_digest import Message, refine_with_dashscope  # noqa: E402
 
 
 ENDPOINT = os.getenv(
-    "QQ_DIGEST_LLM_ENDPOINT",
+    "NOTI_LLM_ENDPOINT",
     "http://127.0.0.1:11434/v1/chat/completions",
 )
-MODEL = os.getenv("QQ_DIGEST_LLM_MODEL", "qwen3.6:35b-a3b-q4_k_m-gpu20")
-TIMEOUT = max(10, int(os.getenv("QQ_DIGEST_LLM_TIMEOUT", "600")))
+MODEL = os.getenv("NOTI_LLM_MODEL", "qwen3.6:35b-a3b-q4_k_m-gpu20")
+TIMEOUT = max(10, int(os.getenv("NOTI_LLM_TIMEOUT", "600")))
 
 
 def main() -> None:

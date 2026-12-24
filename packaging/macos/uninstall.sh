@@ -15,9 +15,9 @@ if [[ -z "$ROOT" || "$ROOT" == "/" ]]; then
     printf 'Refusing to uninstall from an unsafe project path.\n' >&2
     exit 1
 fi
-PLIST="$HOME/Library/LaunchAgents/com.qqnoticehub.service.plist"
+PLIST="$HOME/Library/LaunchAgents/com.qqnoti.service.plist"
 if [[ -f "$PLIST" ]]; then
-    if launchctl list | grep -Fq 'com.qqnoticehub.service'; then
+    if launchctl list | grep -Fq 'com.qqnoti.service'; then
         launchctl unload "$PLIST"
     fi
     rm -f "$PLIST"

@@ -67,7 +67,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
-          gh release upload "${{ inputs.tag }}" packaging/QQ-Notice-Hub.zip --repo $env:GITHUB_REPOSITORY --clobber
+          gh release upload "${{ inputs.tag }}" packaging/Noti.zip --repo $env:GITHUB_REPOSITORY --clobber
 
       - name: Publish the release
         env:
