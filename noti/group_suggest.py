@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import ipaddress
 import json
 import threading
 import time
@@ -71,7 +72,7 @@ def _clear_caches() -> None:
 
 
 def _local_probe_allowed(settings: Any) -> bool:
-    """只有本地 Ollama 才值得探测 /api/tags；云端 OpenAI 兼容端点直接跳过。"""
+    """本机、私网或单标签 Ollama 端点才探测 /api/tags；云端 OpenAI 兼容端点直接跳过。"""
     backend = str(getattr(settings, "llm_backend", "auto") or "auto").lower()
     if backend == "ollama":
         return True
@@ -79,7 +80,15 @@ def _local_probe_allowed(settings: Any) -> bool:
         host = (urlsplit(str(getattr(settings, "dashscope_endpoint", "") or "")).hostname or "").lower()
     except ValueError:
         return False
-    return host in {"127.0.0.1", "localhost", "::1"}
+    if not host:
+        return False
+    if host == "localhost" or host.endswith(".localhost"):
+        return True
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return "." not in host
+    return address.is_loopback or address.is_private or address.is_link_local
 
 
 def _local_model(settings: Any) -> str:

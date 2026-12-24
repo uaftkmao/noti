@@ -115,6 +115,39 @@ class GroupSuggestTest(unittest.TestCase):
         self.assertEqual(calls, [("https://api.deepseek.com/chat/completions", False, "deepseek-flash")])
         self.assertEqual(result["counts"]["course"], 1)
 
+    def test_auto_backend_probes_single_label_host_and_uses_small_model(self):
+        calls = []
+
+        class Response:
+            def __init__(self, body): self.body = body
+            def __enter__(self): return self
+            def __exit__(self, *args): pass
+            def read(self): return json.dumps(self.body, ensure_ascii=False).encode()
+
+        def fake_urlopen(request, timeout=0):
+            if request.data is None:
+                calls.append(("tags", request.full_url, ""))
+                return Response({"models": [{"name": "qwen3.5:9b"}]})
+            body = json.loads(request.data.decode())
+            calls.append(("chat", request.full_url, body.get("model")))
+            prompt = json.loads(body["messages"][0]["content"].split("输入：", 1)[1])
+            return Response({"choices": [{"message": {"content": json.dumps({"groups": [
+                {"group_id": item["group_id"], "category": "other", "reason": "其他"} for item in prompt["groups"]
+            ]})}}]})
+
+        settings = Settings(
+            llm_enabled=True, llm_backend="auto", dashscope_model="35b",
+            dashscope_endpoint="http://llm/v1/chat/completions", llm_timeout=10,
+        )
+        with mock.patch("qq_digest.run_codebuddy", side_effect=RuntimeError("no cli")), \
+             mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            result = suggest(settings, GROUPS)
+        self.assertEqual(result["source"], "llm")
+        self.assertEqual(calls, [
+            ("tags", "http://llm/api/tags", ""),
+            ("chat", "http://llm/v1/chat/completions", "qwen3.5:9b"),
+        ])
+
     def test_llm_batches_run_in_parallel(self):
         barrier = threading.Barrier(2, timeout=2.0)
 
