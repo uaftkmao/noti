@@ -2076,7 +2076,7 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
             "not_installed": "引擎还没安装：点「安装引擎」。",
             "stopped": "引擎没在运行：点「启动引擎」。",
             "starting": "引擎正在启动。",
-            "waiting_qq": "引擎已就绪，等待 QQ 登录。",
+            "waiting_qq": "引擎已就绪，请打开 QQ 登录。",
             "online": "",
         }
         return {
