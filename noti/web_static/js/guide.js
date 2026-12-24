@@ -541,7 +541,7 @@ function runAutoSetup() {
       return setupApi('/api/engine/launch', {method: 'POST', body: '{}', headers: {'Content-Type': 'application/json'}, timeoutMs: 120000});
     })
     .then(function (launched) {
-      if (steps) steps.textContent = launched && launched.ok ? '引擎已启动。请打开你电脑上的 QQ 并登录。' : '引擎启动未完成：' + ((launched && launched.error) || '未知原因');
+      if (steps) steps.textContent = launched && launched.ok ? '引擎已启动。请打开 QQ 并登录。' : '引擎启动未完成：' + ((launched && launched.error) || '未知原因');
       checkSetup();
     })
     .catch(function (error) { holdSetupStatus(); if (steps) steps.textContent = '安装失败：' + ((error && error.message) || error); })
@@ -556,7 +556,7 @@ function run() {
   setupApi('/api/engine/launch', {method: 'POST', body: '{}', headers: {'Content-Type': 'application/json'}, timeoutMs: 120000})
     .then(function (x) {
       if (!x.ok) throw Error(x.error || '启动失败');
-      if (steps) steps.textContent = x.waiting_for_login ? '引擎已就绪，请打开你电脑上的 QQ 并登录。' : '引擎已启动。';
+      if (steps) steps.textContent = x.waiting_for_login ? '引擎已就绪，请打开 QQ 并登录。' : '引擎已启动。';
       checkSetup();
     })
     .catch(function (e) { holdSetupStatus(); if (steps) steps.textContent = '启动失败：' + e.message; })
