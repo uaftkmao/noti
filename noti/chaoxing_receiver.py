@@ -15,9 +15,10 @@ from typing import Callable
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode, urljoin, unquote, urlparse
+from urllib.parse import parse_qsl, urlencode, urljoin, unquote, urlparse
 from urllib.request import Request, urlopen
 
+from .group_names import clean_group_name, first_valid_name
 from .messages import CHAOXING_COOKIE_EXPIRED
 
 POLL_INTERVAL_SECONDS = 1800
@@ -76,6 +77,23 @@ def _resolve_endpoints() -> dict[str, str]:
     return resolved
 
 
+def _decode_body(body: bytes, charset: str = "") -> str:
+    """按响应声明 charset → UTF-8 严格 → GB18030 严格解码，最后才带替换符兜底。"""
+    encodings = [charset] if charset else []
+    encodings.extend(("utf-8", "gb18030"))
+    tried: set[str] = set()
+    for encoding in encodings:
+        key = encoding.lower()
+        if key in tried:
+            continue
+        tried.add(key)
+        try:
+            return body.decode(encoding)
+        except (LookupError, UnicodeDecodeError):
+            continue
+    return body.decode("utf-8", errors="replace")
+
+
 class ChaoxingError(RuntimeError):
     """Base error for expected client failures."""
 
@@ -115,6 +133,14 @@ class ChaoxingClient:
                 status = int(getattr(response, "status", response.getcode()))
                 geturl = getattr(response, "geturl", None)
                 final_url = str(geturl() if callable(geturl) else url)
+                headers = getattr(response, "headers", None)
+                get_charset = getattr(headers, "get_content_charset", None)
+                charset = ""
+                if callable(get_charset):
+                    try:
+                        charset = str(get_charset() or "")
+                    except Exception:  # noqa: BLE001 - 坏响应头不影响正文读取
+                        charset = ""
                 body = response.read()
         except HTTPError as exc:
             if exc.code in (401, 403):
@@ -122,7 +148,7 @@ class ChaoxingClient:
             raise ChaoxingHTTPError(f"Chaoxing HTTP {exc.code} for {url}") from exc
         except (URLError, TimeoutError, OSError) as exc:
             raise ChaoxingError(f"Chaoxing request failed for {url}: {exc}") from exc
-        return status, body, body.decode("utf-8", errors="replace"), final_url
+        return status, body, _decode_body(body, charset), final_url
 
     def _get(self, url: str, params: dict[str, Any] | None = None) -> tuple[int, bytes, str]:
         status, body, text, final_url = self._fetch(url, params)
@@ -145,16 +171,69 @@ class ChaoxingClient:
 
     @staticmethod
     def _courses_from_html(text: str) -> list[dict[str, str]]:
-        links = re.findall(r"/visit/stucoursemiddle\?courseid=(\d+)&clazzid=(\d+)&cpi=(\d+)", text)
-        names = re.findall(r'class="course-name[^\"]*"[^>]*?title="([^\"]*)"', text)
         result: list[dict[str, str]] = []
         seen: set[str] = set()
-        for index, (course_id, clazz_id, cpi) in enumerate(links):
-            if course_id in seen:
+        for match in re.finditer(r"<a\b[^>]*>.*?</a>", text or "", re.I | re.S):
+            block = match.group(0)
+            open_end = block.find(">")
+            opening = block[: open_end + 1] if open_end >= 0 else block
+            href_match = re.search(
+                r"""href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""", opening, re.I | re.S
+            )
+            if not href_match:
+                continue
+            href = html.unescape(next(group for group in href_match.groups() if group is not None))
+            if "stucoursemiddle" not in href.lower():
+                continue
+            params: dict[str, str] = {}
+            for key, value in parse_qsl(urlparse(href).query, keep_blank_values=True):
+                params.setdefault(key.lower(), value)
+            course_id = str(params.get("courseid") or "").strip()
+            if not course_id or course_id in seen:
                 continue
             seen.add(course_id)
-            name = html.unescape(names[len(result)]).strip() if len(result) < len(names) else course_id
-            result.append({"course_id": course_id, "course_name": name, "clazz_id": clazz_id, "cpi": cpi})
+            clazz_id = str(params.get("clazzid") or "").strip()
+            cpi = str(params.get("cpi") or "").strip()
+            raw_name = ""
+            for tag_match in re.finditer(r"<[^>]+>", block, re.S):
+                tag = tag_match.group(0)
+                if not re.search(
+                    r"""class\s*=\s*(?:"[^"]*course-name[^"]*"|'[^']*course-name[^']*')""",
+                    tag,
+                    re.I,
+                ):
+                    continue
+                title_match = re.search(
+                    r"""title\s*=\s*(?:"([^"]*)"|'([^']*)')""", tag, re.I | re.S
+                )
+                if title_match:
+                    raw_name = next(
+                        group for group in title_match.groups() if group is not None
+                    )
+                    break
+            if not raw_name:
+                title_match = re.search(
+                    r"""\btitle\s*=\s*(?:"([^"]*)"|'([^']*)')""", block, re.I | re.S
+                )
+                if title_match:
+                    raw_name = next(
+                        group for group in title_match.groups() if group is not None
+                    )
+            if not raw_name:
+                inner = block[open_end + 1 :] if open_end >= 0 else block
+                raw_name = re.sub(r"<[^>]+>", " ", inner)
+            cleaned = clean_group_name(
+                re.sub(r"<[^>]+>", " ", html.unescape(raw_name))
+            )
+            if cleaned.isdigit():
+                cleaned = ""
+            name = first_valid_name(cleaned, group_id=course_id)
+            result.append({
+                "course_id": course_id,
+                "course_name": name,
+                "clazz_id": clazz_id,
+                "cpi": cpi,
+            })
         return result
 
     def validate_login(self) -> None:

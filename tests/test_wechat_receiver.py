@@ -76,6 +76,18 @@ def build_contact_db(rows) -> bytes:
     return _sqlite_bytes(build)
 
 
+def build_contact_db_with_remark(rows) -> bytes:
+    def build(connection):
+        connection.execute(
+            "CREATE TABLE contact (id INTEGER, username TEXT, nick_name TEXT, remark TEXT)"
+        )
+        connection.executemany(
+            "INSERT INTO contact (username, nick_name, remark) VALUES (?, ?, ?)", rows
+        )
+
+    return _sqlite_bytes(build)
+
+
 def make_storage(tmpdir, message_dbs=None, contact_db=None) -> Path:
     """造一个假的 db_storage 目录树。"""
     storage = Path(tmpdir) / "db_storage"
@@ -202,6 +214,62 @@ class ContactNameTests(unittest.TestCase):
 
     def test_parse_contact_names_survives_plain_garbage(self):
         self.assertEqual(wr.parse_contact_names(b"not a sqlite db"), {})
+
+    def test_parse_contact_names_prefers_valid_nick_name_then_remark(self):
+        blob = build_contact_db_with_remark([
+            ("g1@chatroom", "真实群名", "备注名"),
+            ("g2@chatroom", "", "备注群"),
+            ("g3@chatroom", "123456", "数字ID群"),
+            ("g4@chatroom", "\ufffd坏", "  社团活动群 "),
+            ("g5@chatroom", "wxid_abc", ""),
+            ("g6@chatroom", "", "123456@chatroom"),
+        ])
+        names = wr.parse_contact_names(blob)
+        self.assertEqual(list(names.items()), [
+            ("g1@chatroom", "真实群名"),
+            ("g2@chatroom", "备注群"),
+            ("g3@chatroom", "数字ID群"),
+            ("g4@chatroom", "社团活动群"),
+        ])
+
+    def test_parse_contact_names_without_remark_column_still_works(self):
+        def build(connection):
+            connection.execute("CREATE TABLE contact (username TEXT, nick_name TEXT)")
+            connection.executemany(
+                "INSERT INTO contact (username, nick_name) VALUES (?, ?)",
+                [("g1@chatroom", "群一"), ("g2@chatroom", ""), ("g3@chatroom", "123456")],
+            )
+        self.assertEqual(wr.parse_contact_names(_sqlite_bytes(build)), {"g1@chatroom": "群一"})
+
+    def test_parse_contact_details_keeps_nameless_groups_in_rowid_order(self):
+        blob = build_contact_db_with_remark([
+            ("g2@chatroom", "123456@chatroom", ""),
+            ("g1@chatroom", "群一", "备注一"),
+            ("g3@chatroom", "", "备注群"),
+        ])
+        details = wr.parse_contact_details(blob)
+        self.assertEqual([entry["id"] for entry in details], ["g2@chatroom", "g1@chatroom", "g3@chatroom"])
+        self.assertEqual(details[0]["name"], "")
+        self.assertEqual(details[1]["name"], "群一")
+        self.assertEqual(details[2]["name"], "备注群")
+        self.assertEqual(details[2]["remark"], "备注群")
+
+    def test_group_names_preserves_contact_rowid_order(self):
+        contact = build_contact_db_with_remark([
+            ("gB@chatroom", "B群", ""),
+            ("gA@chatroom", "A群", ""),
+            ("gC@chatroom", "", "C备注群"),
+        ])
+        with tempfile.TemporaryDirectory() as tmp:
+            storage = make_storage(tmp, contact_db=contact)
+            with mock.patch.object(wr, "resolve_key", return_value=b"k" * 32):
+                with mock.patch.object(wr, "decrypt_database", return_value=contact):
+                    names = wr.group_names(storage, key=b"k" * 32)
+        self.assertEqual(
+            list(names.items()),
+            [("gB@chatroom", "B群"), ("gA@chatroom", "A群"), ("gC@chatroom", "C备注群")],
+        )
+        self.assertEqual([entry["id"] for entry in names.entries], ["gB@chatroom", "gA@chatroom", "gC@chatroom"])
 
     def test_group_names_returns_mapping_with_injected_key(self):
         contact = build_contact_db([("g1@chatroom", "群一")])

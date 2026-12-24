@@ -176,6 +176,49 @@ class DingTalkReaderTest(unittest.TestCase):
             server.server.reload_chaoxing()
             self.assertIsNone(server.server.dingtalk_reader_provider())
 
+    def test_groups_endpoint_preserves_order_cleans_titles_and_caches_dingtalk_names(self) -> None:
+        import urllib.request
+        from unittest import mock
+        from noti.webapp import TaskWebServer
+        with tempfile.TemporaryDirectory() as folder:
+            settings = Settings(
+                web_host="127.0.0.1",
+                web_port=0,
+                web_token="test-token",
+                data_dir=Path(folder),
+                dingtalk_group_whitelist=("d1",),
+            )
+            store = Store(Path(folder) / "web.sqlite3")
+            server = TaskWebServer(settings, store)
+            self.assertTrue(server.start())
+            try:
+                rows = [
+                    {"cid": "d3", "title": "123456", "members": 5},
+                    {"cid": "d1", "title": " 教务\u200b课程群 ", "members": 28},
+                    {"cid": "d2", "title": "d2", "members": "bad"},
+                ]
+                with mock.patch("noti.webapp.DingTalkLocalReader") as reader_type:
+                    reader_type.return_value.list_groups.return_value = rows
+                    request = urllib.request.Request(
+                        f"http://127.0.0.1:{server.server.server_address[1]}/api/dingtalk/groups",
+                        headers={"X-Token": "test-token"},
+                    )
+                    with urllib.request.urlopen(request, timeout=5) as response:
+                        body = json.loads(response.read().decode("utf-8"))
+                self.assertTrue(body["ok"])
+                self.assertEqual([row["cid"] for row in body["groups"]], ["d3", "d1", "d2"])
+                self.assertEqual([row["title"] for row in body["groups"]], ["", "教务课程群", ""])
+                by_id = {row["cid"]: row for row in body["groups"]}
+                self.assertEqual(by_id["d1"]["category"], "course")
+                self.assertTrue(by_id["d1"]["suggested"])
+                self.assertEqual(by_id["d3"]["category"], "other")
+                self.assertFalse(by_id["d3"]["suggested"])
+                self.assertEqual(by_id["d2"]["category"], "other")
+                self.assertEqual(by_id["d1"]["remark"], "")
+                self.assertEqual(store.group_names_for_source("dingtalk"), {"d1": "教务课程群"})
+            finally:
+                server.stop()
+
     def test_no_emit_does_not_log_info(self) -> None:
         logger = Mock()
         reader = DingTalkLocalReader(Settings(dingtalk_group_whitelist=("g1",)), lambda _record: False, logger=logger)

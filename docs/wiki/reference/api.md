@@ -238,8 +238,8 @@ curl.exe -s -X POST "http://127.0.0.1:8766/api/lab/events?token=<token>" -H "Con
 |---|---|---|---|---|
 | `GET` | `/api/engine/status` | 需要 | — | `{ok, phase, stage, installed, running, engine_up, online, user_id, nickname, qq_exe, qq_running, engine_dir, webui_port, version, error}` |
 | `GET` | `/api/engine/doctor` | 需要 | — | `{ok, steps[], broken, hint, error}` |
-| `GET` | `/api/engine/groups` | 需要 | — | `{ok, groups[{group_id, name, member_count, selected}]}` |
-| `GET` | `/api/groups/suggest` | 需要 | — | `{ok, source, groups[], counts, error}` |
+| `GET` | `/api/engine/groups` | 需要 | — | `{ok, groups[{group_id, name, remark, group_name, source_index, member_count, selected, pinned, last_active_at}]}`；保持 QQ 返回顺序 |
+| `GET` | `/api/groups/suggest` | 需要 | — | `{ok, source, groups[], counts, error}`；保持 QQ 返回顺序，每项带 `name/group_name/group_remark` 与 `category/suggested/reason/source` |
 | `GET` | `/api/qq/groups/status` | 需要 | — | `{ok, group_count, is_fetching, last_attempt_at, last_success_at, last_error, next_run_at}` |
 | `GET` | `/api/engine/install/status` | 需要 | — | `{ok, running, stage, done, total, note, result, downloaded_bytes, total_bytes, extracted, entries}` |
 | `POST` | `/api/engine/install` | 需要 | —（请求体不读内容） | `{ok, installed, version, engine_dir, error}` |
@@ -251,6 +251,8 @@ curl.exe -s -X POST "http://127.0.0.1:8766/api/lab/events?token=<token>" -H "Con
 行为要点：
 
 - `phase` 是这套接口的核心状态机：`not_installed` / `stopped` / `starting` / `waiting_qq` / `online` / `error`；`stage` 是同一取值的兼容字段。
+- **`/api/engine/groups` 的名字和顺序**：`name` 依次取来源备注、群名、缓存，最后兜底「未命名群聊（尾号 XXXX）」；`pinned` 只表示 `NOTI_QQ_PINNED_GROUPS` 里的手动置顶/保存订阅自动置顶，`last_active_at` 只作徽标与筛选，不参与排序。
+- **`/api/groups/suggest` 的智能分组**：确定性加权规则给课程/活动/二手/闲聊/其它打分，只有课程、活动高分且明显领先才标 `suggested`；LLM 可选，返回结果按输入顺序重排并校验缺项/重复/非法值。分组只做筛选和徽标，不重排列表。
 - **OneBot HTTP（默认 3000）要等 QQ 登录后才监听。** `waiting_qq` 期间调 `/api/engine/groups` 会失败，这是正常状态，不是故障。
 - **`/api/engine/install` 是同步的**：请求会一直等到装完才返回最终结果，期间进度写进任务快照，前端并行轮询 `/api/engine/install/status` 显示百分比。
 - 写接口会真的装软件、起进程、打开 QQ；`stop` 与 `restart` 只停命令行里带本安装目录的进程，不按进程名杀。
@@ -275,7 +277,7 @@ curl.exe -s -X POST "http://127.0.0.1:8766/api/engine/open-qq?token=<token>" -H 
 | 方法 | 路径 | 鉴权 | 参数 | 返回 |
 |---|---|---|---|---|
 | `GET` | `/api/dingtalk/status` | 需要 | — | `{ok, enabled, running, groups, state, scan_state, scan_stage, scan_started_at, scan_elapsed_seconds}` |
-| `GET` | `/api/dingtalk/groups` | 需要 | — | `{ok, groups[], suggest_source, suggest_error}`；失败时 `ok:false` + `category` |
+| `GET` | `/api/dingtalk/groups` | 需要 | — | `{ok, groups[], suggest_source, suggest_error}`；保持钉钉游标顺序，`title/remark` 已清洗并带 `category/suggested/reason/source`；失败时 `ok:false` + `category` |
 | `POST` | `/api/dingtalk/scan` | 需要 | — | `{ok, started, source, scan_state, scan_stage, scan_elapsed_seconds, category?, message?}` |
 
 行为要点：
@@ -295,7 +297,7 @@ curl.exe -s -X POST "http://127.0.0.1:8766/api/dingtalk/scan?token=<token>"
 | 方法 | 路径 | 鉴权 | 参数 | 返回 |
 |---|---|---|---|---|
 | `GET` | `/api/wechat/status` | 需要 | — | `{ok, enabled, running, available, groups, state, hint, manual_key, storage_dir, interval_seconds, last_read_at, last_read_seconds, last_error, error_category, error_hint, scan_state, scan_stage, scan_started_at, scan_elapsed_seconds}` |
-| `GET` | `/api/wechat/groups` | 需要 | — | `{ok, groups[{id, name, alias, selected}], suggest_source, suggest_error, error?, error_category?, error_hint?}` |
+| `GET` | `/api/wechat/groups` | 需要 | — | `{ok, groups[{id, name, alias, selected, remark}], suggest_source, suggest_error, error?, error_category?, error_hint?}`；保持微信数据库顺序，`name` 已清洗/兜底，并带 `category/suggested/reason/source` |
 | `GET` | `/api/wechat/connect/status` | 需要 | — | `{ok, job{state, stage, detail, error, hint, error_category, started_at, finished_at, key_saved}}`；`state` 为 `idle` / `running` / `succeeded` / `failed`，任务不存在时 `{ok: false, error, job: null}` |
 | `POST` | `/api/wechat/connect` | 需要 | 无（请求体忽略） | `{ok, started, already_running, job}`；已有任务在跑时 `started: false, already_running: true`，不会重复开扫；启动失败 `{ok: false, error, job?}` |
 | `POST` | `/api/wechat/scan` | 需要 | — | 同钉钉 `/scan` 的形状，`source: "wechat"` |
@@ -320,7 +322,7 @@ curl.exe -s "http://127.0.0.1:8766/api/wechat/connect/status?token=<token>"
 | 方法 | 路径 | 鉴权 | 参数 | 返回 |
 |---|---|---|---|---|
 | `GET` | `/api/chaoxing/status` | 需要 | — | `{ok, has_cookie, expired, last_sync_at, last_error, …}` |
-| `GET` | `/api/chaoxing/courses` | 需要 | — | `{ok, courses}`；没填凭据 400，登录失效 502 |
+| `GET` | `/api/chaoxing/courses` | 需要 | — | `{ok, courses[{course_id, course_name, …}]}`；保持课程页顺序，`course_name` 已清洗或兜底「未命名课程（尾号 XXXX）」；没填凭据 400，登录失效 502 |
 | `GET` | `/api/chaoxing/cookie/status` | 需要 | — | `{ok, has_cookie, result, last_checked_at, error}` |
 | `POST` | `/api/chaoxing/cookie/validate` | 需要 | — | `{ok, result, has_cookie, last_checked_at, error, cookie_sha256}` |
 | `POST` | `/api/chaoxing/auto_cookie` | 需要 | — | `{ok, saved, source, courses, attempts}` 或 `{ok:false, category, error, detail, next_step, attempts}` |
@@ -389,7 +391,7 @@ curl.exe -s "http://127.0.0.1:8766/api/app/qr.png?base=http%3A%2F%2F192.168.1.5%
 | `POST` | `/api/settings` | 需要 | 见下方「按组单独保存」 | `{ok, …}`；分组混在一起回 400 |
 | `POST` | `/api/settings/test-llm` | 需要 | —（用当前配置） | `{ok, model, reply, seconds}` 或 `{ok:false, error, model, endpoint}` |
 | `POST` | `/api/settings/test-push` | 需要 | —（用当前配置） | `{ok, results[]}` |
-| `POST` | `/api/subscriptions` | 需要 | `groups[]`、`aliases{}` | `{ok, groups, applied}`；写 `.env` 失败回 400 |
+| `POST` | `/api/subscriptions` | 需要 | `groups[]`、`aliases{}`，可选 `pinned[]` | `{ok, groups, pinned, applied}`；带 `groups` 且不带 `pinned` 时把勾选的群追加进已保存置顶，写 `.env` 失败回 400 |
 | `GET` | `/api/firewall/status` | 需要 | — | `{ok, port, state, message, at, checked}` |
 | `POST` | `/api/firewall/allow` | 需要 | `confirm: true`（必须） | `{ok, state: "pending", request_id, port}` |
 

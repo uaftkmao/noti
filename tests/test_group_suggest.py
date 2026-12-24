@@ -191,6 +191,160 @@ class GroupSuggestTest(unittest.TestCase):
         self.assertEqual([item["source"] for item in result["groups"]], ["llm", "llm"])
         self.assertEqual(result["groups"][0]["group_id"], "dt1")
 
+    def test_heuristic_keywords_threshold_and_admin_notice(self):
+        settings = Settings(llm_enabled=False)
+        groups = [
+            {"group_id": "act", "group_name": "活动通知群"},
+            {"group_id": "admin", "group_name": "行政通知群"},
+            {"group_id": "edu", "group_name": "教务通知群"},
+            {"group_id": "weak", "group_name": "学院通知群"},
+            {"group_id": "chat", "group_name": "闲聊群"},
+            {"group_id": "market", "group_name": "二手交易群"},
+            {"group_id": "tie", "group_name": "课程活动群"},
+        ]
+        result = suggest(settings, groups)
+        self.assertEqual(result["source"], "heuristic")
+        by_id = {item["group_id"]: item for item in result["groups"]}
+        self.assertEqual([item["group_id"] for item in result["groups"]],
+                         ["act", "admin", "edu", "weak", "chat", "market", "tie"])
+        self.assertEqual(by_id["act"]["category"], "activity")
+        self.assertTrue(by_id["act"]["suggested"])
+        self.assertIn("活动", by_id["act"]["reason"])
+        self.assertEqual(by_id["admin"]["category"], "other")
+        self.assertFalse(by_id["admin"]["suggested"])
+        self.assertEqual(by_id["edu"]["category"], "course")
+        self.assertTrue(by_id["edu"]["suggested"])
+        self.assertIn("课程", by_id["edu"]["reason"])
+        self.assertFalse(by_id["weak"]["suggested"])
+        self.assertEqual(by_id["weak"]["category"], "other")
+        self.assertEqual(by_id["chat"]["category"], "chat")
+        self.assertFalse(by_id["chat"]["suggested"])
+        self.assertEqual(by_id["market"]["category"], "market")
+        self.assertFalse(by_id["market"]["suggested"])
+        # 同分按固定类序取 course，但领先不足 2 分，不建议订阅。
+        self.assertEqual(by_id["tie"]["category"], "course")
+        self.assertFalse(by_id["tie"]["suggested"])
+
+    def test_heuristic_sample_bonus_is_bounded_and_supportive(self):
+        settings = Settings(llm_enabled=False)
+        result = suggest(
+            settings,
+            [
+                {"group_id": "g1", "group_name": "学习交流群"},
+                {"group_id": "g2", "group_name": "通知群"},
+            ],
+            sample={"g1": ["课程作业提醒", "考试安排"], "g2": ["课程作业"]},
+        )
+        by_id = {item["group_id"]: item for item in result["groups"]}
+        self.assertEqual(by_id["g1"]["category"], "course")
+        self.assertTrue(by_id["g1"]["suggested"])
+        self.assertIn("样本支持", by_id["g1"]["reason"])
+        # 样本单独最多 2 分，达不到 3 分门槛，不能只凭样本建议。
+        self.assertEqual(by_id["g2"]["category"], "other")
+        self.assertFalse(by_id["g2"]["suggested"])
+
+    def test_llm_results_are_reordered_to_input_order(self):
+        groups = [
+            {"group_id": "1", "group_name": "计算机课程群"},
+            {"group_id": "2", "group_name": "二手交易群"},
+        ]
+        raw = [
+            {"group_id": "2", "category": "market", "reason": "交易"},
+            {"group_id": "1", "category": "course", "reason": "课程"},
+        ]
+        with mock.patch("qq_digest.run_codebuddy", return_value={"groups": raw}):
+            result = suggest(self.settings, groups)
+        self.assertEqual(result["source"], "llm")
+        self.assertEqual([item["group_id"] for item in result["groups"]], ["1", "2"])
+        self.assertEqual([item["category"] for item in result["groups"]], ["course", "market"])
+        self.assertEqual(result["counts"]["course"], 1)
+
+    def test_llm_missing_or_duplicate_groups_fall_back_in_input_order(self):
+        groups = [
+            {"group_id": "1", "group_name": "计算机课程群"},
+            {"group_id": "2", "group_name": "二手交易群"},
+        ]
+        for raw in (
+            [{"group_id": "1", "category": "course", "reason": "课程"}],
+            [
+                {"group_id": "1", "category": "course", "reason": "课程"},
+                {"group_id": "1", "category": "activity", "reason": "活动"},
+            ],
+            [{"group_id": "9", "category": "course", "reason": "不存在"}],
+        ):
+            with self.subTest(raw=raw), mock.patch("qq_digest.run_codebuddy", return_value={"groups": raw}):
+                result = suggest(self.settings, groups)
+            self.assertEqual(result["source"], "heuristic")
+            self.assertEqual([item["group_id"] for item in result["groups"]], ["1", "2"])
+            self.assertEqual(result["groups"][0]["category"], "course")
+            self.assertEqual(result["groups"][1]["category"], "market")
+
+    def test_result_cache_invalidates_on_name_alias_remark_sample_and_deep_copies(self):
+        calls = []
+
+        def fake(prompt, schema, *, cli="", timeout=60):
+            calls.append(prompt)
+            payload = json.loads(prompt.split("输入：", 1)[1])
+            return {"groups": [
+                {"group_id": group["group_id"], "category": "course", "reason": "课程"}
+                for group in payload["groups"]
+            ]}
+
+        groups = [{"group_id": "1", "group_name": "课程群"}]
+        with mock.patch("qq_digest.run_codebuddy", side_effect=fake):
+            first = suggest(self.settings, groups)
+            second = suggest(self.settings, groups)
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(first, second)
+            second["groups"][0]["category"] = "chat"
+            third = suggest(self.settings, groups)
+            self.assertEqual(third["groups"][0]["category"], "course")
+            self.assertIsNot(third["groups"][0], second["groups"][0])
+            suggest(self.settings, [{"group_id": "1", "group_name": "课程群", "alias": "社团"}])
+            self.assertEqual(len(calls), 2)
+            suggest(self.settings, [{
+                "group_id": "1", "group_name": "课程群", "alias": "社团", "remark": "二手"
+            }])
+            self.assertEqual(len(calls), 3)
+            suggest(self.settings, groups, sample={"1": ["课程作业"]})
+            self.assertEqual(len(calls), 4)
+            suggest(self.settings, groups, sample={"1": ["课程作业", "考试安排"]})
+            self.assertEqual(len(calls), 5)
+
+    def test_external_sources_keep_order_and_use_alias_remark_for_classification(self):
+        settings = Settings(llm_enabled=False)
+        result = suggest_for_source(settings, "wechat", [
+            {"id": "123456@chatroom", "name": "123456@chatroom", "alias": "", "remark": ""},
+            {"id": "wxid_a", "name": "课程通知群", "alias": "社团活动", "remark": ""},
+            {"id": "wxid_b", "name": "通知群", "alias": "", "remark": "二手闲置"},
+        ])
+        self.assertEqual(result["source"], "heuristic")
+        self.assertEqual(
+            [item["group_id"] for item in result["groups"]],
+            ["123456@chatroom", "wxid_a", "wxid_b"],
+        )
+        self.assertEqual(
+            [item["category"] for item in result["groups"]],
+            ["other", "activity", "market"],
+        )
+        self.assertEqual(
+            [item["suggested"] for item in result["groups"]],
+            [False, True, False],
+        )
+        self.assertEqual(result["groups"][0]["name"], "未命名群聊（尾号 3456）")
+        self.assertNotIn("123456@chatroom", result["groups"][0]["name"])
+        self.assertEqual(result["groups"][1]["name"], "课程通知群")
+        self.assertEqual([item["source"] for item in result["groups"]], ["heuristic"] * 3)
+
+        ding = suggest_for_source(settings, "dingtalk", [
+            {"cid": "d2", "title": "123456", "remark": "社团招新"},
+            {"cid": "d1", "title": "教务通知群"},
+        ])
+        self.assertEqual([item["group_id"] for item in ding["groups"]], ["d2", "d1"])
+        self.assertEqual([item["category"] for item in ding["groups"]], ["activity", "course"])
+        self.assertEqual([item["suggested"] for item in ding["groups"]], [True, True])
+        self.assertEqual(ding["groups"][0]["name"], "社团招新")
+
     def test_http_requires_token(self):
         with tempfile.TemporaryDirectory() as tmp:
             store = Store(Path(tmp) / "x.sqlite3")

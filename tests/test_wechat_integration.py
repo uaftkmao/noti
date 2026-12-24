@@ -286,6 +286,69 @@ class WechatWebTest(unittest.TestCase):
         self.assertTrue(status["last_read_at"])
         self.assertEqual(status["state"], "已连接 1 个群")
 
+    def test_groups_preserve_contact_order_without_name_sorting(self) -> None:
+        names = {OTHER: "B群", "5555@chatroom": "A群", GROUP: "C群"}
+        with patch("noti.webapp.wechat_locate_storage", return_value=Path(self.tmp.name)), \
+                patch("noti.webapp.wechat_group_names", return_value=names):
+            body = self._get("/api/wechat/groups")
+        self.assertTrue(body["ok"])
+        self.assertEqual([row["id"] for row in body["groups"]], [OTHER, "5555@chatroom", GROUP])
+        self.assertEqual([row["name"] for row in body["groups"]], ["B群", "A群", "C群"])
+        self.assertTrue(all(row["remark"] == "" for row in body["groups"]))
+        self.assertEqual(
+            self.server.store.group_names_for_source("wechat"),
+            {OTHER: "B群", "5555@chatroom": "A群", GROUP: "C群"},
+        )
+
+    def test_groups_details_remark_and_fallback_never_expose_bare_id(self) -> None:
+        from noti.wechat_receiver import GroupNameMap
+
+        names = GroupNameMap([
+            {"id": "123456@chatroom", "name": "", "nick_name": "123456@chatroom", "remark": ""},
+            {"id": "654321@chatroom", "name": "", "nick_name": "123456@chatroom", "remark": "课程备注群"},
+            {"id": "111111@chatroom", "name": "真实社团群", "nick_name": "真实社团群", "remark": "社团备注"},
+        ])
+        with patch("noti.webapp.wechat_locate_storage", return_value=Path(self.tmp.name)), \
+                patch("noti.webapp.wechat_group_names", return_value=names):
+            body = self._get("/api/wechat/groups")
+        self.assertTrue(body["ok"])
+        self.assertEqual(
+            [row["id"] for row in body["groups"]],
+            ["123456@chatroom", "654321@chatroom", "111111@chatroom"],
+        )
+        first, second, third = body["groups"]
+        self.assertEqual(first["name"], "未命名群聊（尾号 3456）")
+        self.assertNotIn("123456@chatroom", first["name"])
+        self.assertEqual(first["remark"], "")
+        self.assertEqual(second["name"], "课程备注群")
+        self.assertEqual(second["remark"], "课程备注群")
+        self.assertEqual(third["name"], "真实社团群")
+        self.assertEqual(third["remark"], "社团备注")
+        # 只缓存有效真实名，不缓存兜底名。
+        self.assertEqual(
+            self.server.store.group_names_for_source("wechat"),
+            {"654321@chatroom": "课程备注群", "111111@chatroom": "真实社团群"},
+        )
+
+    def test_group_suggestions_see_alias_and_remark(self) -> None:
+        self.settings.llm_enabled = False
+        self.settings.wechat_group_aliases = {"9@chatroom": "社团活动"}
+        self.settings.wechat_group_whitelist = ("9@chatroom", "8@chatroom")
+        with patch("noti.webapp.wechat_locate_storage", return_value=Path(self.tmp.name)), \
+                patch(
+                    "noti.webapp.wechat_group_names",
+                    return_value={"9@chatroom": "通知群", "8@chatroom": "通知群"},
+                ):
+            body = self._get("/api/wechat/groups")
+        by_id = {row["id"]: row for row in body["groups"]}
+        self.assertEqual([row["id"] for row in body["groups"]], ["9@chatroom", "8@chatroom"])
+        self.assertEqual(by_id["9@chatroom"]["category"], "activity")
+        self.assertTrue(by_id["9@chatroom"]["suggested"])
+        self.assertEqual(by_id["9@chatroom"]["name"], "通知群")
+        self.assertEqual(by_id["9@chatroom"]["alias"], "社团活动")
+        self.assertEqual(by_id["8@chatroom"]["category"], "other")
+        self.assertFalse(by_id["8@chatroom"]["suggested"])
+
     def test_settings_get_and_post_roundtrip_wechat(self) -> None:
         prefs = self._get("/api/settings")
         self.assertTrue(prefs["wechat_enabled"])

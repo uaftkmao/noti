@@ -128,7 +128,10 @@ class ChaoxingTests(unittest.TestCase):
 
     @patch("noti.chaoxing_receiver.urlopen")
     def test_my_courses_parses_synthetic_payload(self, opener):
-        body = b'<div href="/visit/stucoursemiddle?courseid=1&clazzid=2&cpi=3"></div><span class="course-name overHidden2" title="Math"></span>'
+        body = (
+            b'<a href="/visit/stucoursemiddle?courseid=1&amp;clazzid=2&amp;cpi=3">'
+            b'<span class="course-name overHidden2" title="Math"></span></a>'
+        )
         class Response:
             status = 200
             def __enter__(self): return self
@@ -137,6 +140,68 @@ class ChaoxingTests(unittest.TestCase):
             def getcode(self): return 200
         opener.return_value = Response()
         self.assertEqual(ChaoxingClient("fid=2847").my_courses(), [{"course_id": "1", "course_name": "Math", "clazz_id": "2", "cpi": "3"}])
+
+    def test_courses_from_html_parses_linked_blocks_in_order_and_dedupes(self):
+        text = (
+            '<a class="x" href="/visit/stucoursemiddle?cpi=9&clazzid=22&courseid=101">'
+            '<span class="course-name overHidden2" title="课程 A"></span></a>'
+            "<a href='/visit/stucoursemiddle?courseid=102&clazzid=33&cpi=44'>"
+            '<span class="course-name overHidden2" title="">线性代数 &amp; 习题</span></a>'
+            '<a href="/visit/stucoursemiddle?courseid=101&clazzid=99&cpi=88">'
+            '<span class="course-name" title="重复课程"></span></a>'
+            '<a href="/visit/stucoursemiddle?courseid=103">'
+            '<div class="course-name">概率论 <b>基础</b></div></a>'
+            '<a href="/visit/stucoursemiddle?clazzid=1&cpi=2">'
+            '<span class="course-name" title="缺课程ID"></span></a>'
+            '<a href="/other?courseid=104"><span title="不是课程"></span></a>'
+        )
+        self.assertEqual(ChaoxingClient._courses_from_html(text), [
+            {"course_id": "101", "course_name": "课程 A", "clazz_id": "22", "cpi": "9"},
+            {"course_id": "102", "course_name": "线性代数 & 习题", "clazz_id": "33", "cpi": "44"},
+            {"course_id": "103", "course_name": "概率论 基础", "clazz_id": "", "cpi": ""},
+        ])
+
+    def test_courses_from_html_rejects_dirty_or_id_like_names(self):
+        text = (
+            '<a href="/visit/stucoursemiddle?courseid=201&clazzid=1&cpi=1">'
+            '<span class="course-name" title="201"></span></a>'
+            '<a href="/visit/stucoursemiddle?courseid=202&clazzid=1&cpi=1">'
+            '<span class="course-name" title="123456"></span></a>'
+            '<a href="/visit/stucoursemiddle?courseid=203&clazzid=1&cpi=1">'
+            '<span class="course-name" title="乱\ufffd码"></span></a>'
+            '<a href="/visit/stucoursemiddle?courseid=204&clazzid=1&cpi=1">'
+            '<span class="course-name" title=" &lt;b&gt;带标签&lt;/b&gt; "></span></a>'
+            '<a href="/visit/stucoursemiddle?courseid=205&clazzid=1&cpi=1">'
+            '<span class="course-name" title="">\u200b</span></a>'
+            '<a href="/visit/stucoursemiddle?courseid=206&clazzid=1&cpi=1">'
+            '<span class="course-name" title="物理"></span></a>'
+        )
+        rows = ChaoxingClient._courses_from_html(text)
+        self.assertEqual([row["course_id"] for row in rows], ["201", "202", "203", "204", "205", "206"])
+        self.assertEqual([row["course_name"] for row in rows], ["", "", "", "带标签", "", "物理"])
+
+    def test_decode_body_prefers_charset_then_utf8_then_gb18030(self):
+        from noti.chaoxing_receiver import _decode_body
+        self.assertEqual(_decode_body("课程通知".encode("gb18030")), "课程通知")
+        self.assertEqual(_decode_body("课程".encode("gbk"), "gbk"), "课程")
+        self.assertEqual(_decode_body("课程".encode("utf-8"), "utf-8"), "课程")
+
+    @patch("noti.chaoxing_receiver.urlopen")
+    def test_my_courses_decodes_gb18030_page_without_replacement_char(self, opener):
+        body = (
+            '<a href="/visit/stucoursemiddle?courseid=301&clazzid=2&cpi=3">'
+            '<span class="course-name" title="高数课程"></span></a>'
+        ).encode("gb18030")
+        class Response:
+            status = 200
+            def __enter__(self): return self
+            def __exit__(self, *args): return None
+            def read(self): return body
+            def getcode(self): return 200
+            def geturl(self): return "https://mooc2-ans.chaoxing.com/mooc2-ans/visit/courselistdata"
+        opener.return_value = Response()
+        rows = ChaoxingClient("fid=2847").my_courses()
+        self.assertEqual(rows, [{"course_id": "301", "course_name": "高数课程", "clazz_id": "2", "cpi": "3"}])
 
     def test_record_and_stable_id(self):
         a = to_record("c1", "数学", "n9", "标题", "正文", received_at="2026-01-01T00:00:00+08:00")
@@ -618,6 +683,57 @@ class ChaoxingTests(unittest.TestCase):
         self.assertEqual(rows[0]["title"], "作业一")
         self.assertTrue(rows[0]["deadline"].endswith("07-01 18:51"))
         self.assertEqual(stub.seen, "https://mooc1.chaoxing.com/mooc-ans/work/1")
+
+
+class ChaoxingCoursesEndpointTests(unittest.TestCase):
+    def test_courses_endpoint_cleans_names_keeps_order_and_caches_valid_names(self):
+        import json
+        import urllib.request
+        from noti.config import Settings
+        from noti.store import Store
+        from noti.webapp import TaskWebServer
+
+        courses = [
+            {"course_id": "1", "course_name": "高等数学 <b>上</b>", "clazz_id": "2", "cpi": "3"},
+            {"course_id": "2", "course_name": "2", "clazz_id": "2", "cpi": "3"},
+            {"course_id": "3", "course_name": "坏\ufffd名", "clazz_id": "2", "cpi": "3"},
+            {"course_id": "4", "course_name": "  物理\u200b实验  ", "clazz_id": "7", "cpi": "8"},
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(Path(tmp) / "test.sqlite3")
+            settings = Settings(
+                web_host="127.0.0.1",
+                web_port=0,
+                web_token="test-token",
+                data_dir=Path(tmp),
+                chaoxing_cookie="sid=1",
+            )
+            server = TaskWebServer(settings, store)
+            server.start()
+            try:
+                request = urllib.request.Request(
+                    f"http://127.0.0.1:{server.server.server_address[1]}/api/chaoxing/courses",
+                    headers={"X-Token": "test-token"},
+                )
+                with patch("noti.webapp.ChaoxingClient.my_courses", return_value=courses):
+                    with urllib.request.urlopen(request, timeout=5) as response:
+                        body = json.loads(response.read().decode("utf-8"))
+                cached = store.group_names_for_source("chaoxing")
+            finally:
+                server.stop()
+        self.assertTrue(body["ok"])
+        self.assertEqual([row["course_id"] for row in body["courses"]], ["1", "2", "3", "4"])
+        self.assertEqual(
+            [row["course_name"] for row in body["courses"]],
+            ["高等数学 上", "未命名课程（尾号 2）", "未命名课程（尾号 3）", "物理实验"],
+        )
+        blob = json.dumps(body, ensure_ascii=False)
+        self.assertNotIn("\ufffd", blob)
+        self.assertNotIn("<b>", blob)
+        self.assertEqual(
+            cached,
+            {"1": "高等数学 上", "4": "物理实验"},
+        )
 
 
 class ChaoxingBaseOverrideTests(unittest.TestCase):

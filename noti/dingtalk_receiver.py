@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .config import Settings
+from .group_names import first_valid_name
 from .timeutil import iso, now_local
 
 PAGE_SIZE = 4096
@@ -552,7 +553,12 @@ class DingTalkLocalReader:
             try:
                 # SELECT * 兼容精简表（老用例只有 4 列、没有 subType/visible_subdomains）：
                 # 个人会话判定按列名取值，缺列就当普通群，绝不硬 SELECT 不存在的列。
-                rows = connection.execute("SELECT * FROM tbconversation").fetchall()
+                try:
+                    rows = connection.execute(
+                        "SELECT * FROM tbconversation ORDER BY rowid"
+                    ).fetchall()
+                except sqlite3.OperationalError:
+                    rows = connection.execute("SELECT * FROM tbconversation").fetchall()
             finally:
                 connection.close()
             result = []
@@ -564,11 +570,21 @@ class DingTalkLocalReader:
                 if _is_personal_conversation(row):
                     continue
                 cid = row["cid"] if "cid" in keys else ""
-                title = row["title"] if "title" in keys else ""
-                members = row["memberCount"] if "memberCount" in keys else 0
-                # title 为空就照实返回空串，不编名字（展示层负责「未命名会话（cid）」）。
-                result.append({"cid": str(cid or ""), "title": str(title or ""), "members": int(members or 0)})
-            return [row for row in result if row["cid"]]
+                cid_text = str(cid or "").strip()
+                if not cid_text:
+                    continue
+                lowered = {str(key).lower(): key for key in keys}
+                title = first_valid_name(
+                    *(row[lowered[name]] for name in ("title", "alias", "remark", "origintitle") if name in lowered),
+                    group_id=cid_text,
+                )
+                members_raw = row[lowered["membercount"]] if "membercount" in lowered else 0
+                try:
+                    members = int(members_raw or 0)
+                except (TypeError, ValueError, OverflowError):
+                    members = 0
+                result.append({"cid": cid_text, "title": title, "members": members})
+            return result
         finally:
             path.unlink(missing_ok=True)
 

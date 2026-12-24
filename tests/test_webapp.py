@@ -1434,7 +1434,8 @@ class DashboardThemeTest(unittest.TestCase):
         self.assertIn("/api/groups/suggest", PAGE_SOURCE)
         self.assertIn("/api/engine/groups", PAGE_SOURCE)
         self.assertIn('id="group-search" class="group-search" type="search"', PAGE_SOURCE)
-        self.assertIn("其它 ", PAGE_SOURCE)
+        self.assertIn("other: '其它'", PAGE_SOURCE)
+        self.assertIn("groupFilterKey", PAGE_SOURCE)
         self.assertIn("全选建议", PAGE_SOURCE)
         self.assertIn("清空", PAGE_SOURCE)
         self.assertIn("suggestion.source === 'llm' ? 'AI 识别'", PAGE_SOURCE)
@@ -1467,16 +1468,23 @@ class DashboardThemeTest(unittest.TestCase):
         # 保存时读 cxLoaded 之前必须先声明：否则用户从未拉取过课程时读未声明变量会抛
         # ReferenceError，按钮停在「保存中…」、请求根本发不出去（用户报的「一直卡住」）
         self.assertIn("var cxLoaded=false,cxSelected=[];", PAGE_SOURCE)
-        # 保存群白名单：点「保存」那一刻现读 DOM 勾选（value 即 course_id），不用页面加载时的快照。
+        # 卡片上的保存只改启用开关；课程白名单由弹窗的「保存选择」提交（value 即 course_id）。
         save_start = PAGE_SOURCE.index("document.getElementById('cx-save').onclick")
         save_end = PAGE_SOURCE.index("var themeBox = document.createElement('section')", save_start)
         cx_save = PAGE_SOURCE[save_start:save_end]
-        self.assertIn("var boxes=document.querySelectorAll('#cx-courses input[type=checkbox]')", cx_save)
-        self.assertIn("if(x.checked&&x.value)groups.push(x.value)", cx_save)
+        self.assertIn("var payload={chaoxing_enabled:document.getElementById('cx-enabled').checked}", cx_save)
+        self.assertNotIn("#cx-courses", cx_save)
+        self.assertNotIn("chaoxing_group_whitelist", cx_save)
         self.assertIn("input.value=row.course_id||''", PAGE_SCRIPT)
-        self.assertIn("payload.chaoxing_group_whitelist=boxes.length?groups:cxSelected.slice();", cx_save)
-        self.assertNotIn("rows", cx_save)
-        self.assertIn("if(boxes.length)cxSelected=groups.slice();", cx_save)
+        sel_start = PAGE_SOURCE.index("function saveCxSelection()")
+        sel_end = PAGE_SOURCE.index("function initIndependentGroupPickers()", sel_start)
+        cx_select = PAGE_SOURCE[sel_start:sel_end]
+        self.assertIn("box.querySelectorAll('input[type=\"checkbox\"][value]')", cx_select)
+        self.assertIn("if (!input.checked) return;", cx_select)
+        self.assertIn("chaoxing_group_whitelist: selected", cx_select)
+        self.assertIn("cxSavedSelected = saved.slice(); cxSelected = saved.slice();", cx_select)
+        self.assertNotIn("chaoxing_enabled", cx_select)
+        self.assertIn('id="cx-selection-save"', PAGE_HTML)
         # 自动获取仍走浏览器读取、不上传手动凭证；失败分类帮助和尝试列表仍在。
         auto_start = PAGE_SOURCE.index("document.getElementById('cx-auto-cred').onclick")
         auto_cookie_handler = PAGE_SOURCE[auto_start:PAGE_SOURCE.index("document.getElementById('cx-load-courses').onclick", auto_start)]
@@ -1531,7 +1539,13 @@ class DashboardThemeTest(unittest.TestCase):
         self.assertIn("data-suggested=\"true\"", PAGE_SOURCE)
         self.assertIn("建议订阅", PAGE_SOURCE)
         self.assertIn("dataset.gselPickAll='1'", PAGE_SOURCE)
-        self.assertIn("'全部群聊（'+rows.length+' 个）'", PAGE_SOURCE)
+        # 不再按推荐/全部折叠重排：默认按源序单一列表，已保存订阅进「我的置顶」区。
+        self.assertIn("gselZoneNode(zone, title)", PAGE_SOURCE)
+        self.assertIn("我的置顶（已订阅 0）", PAGE_SOURCE)
+        self.assertIn("全部群聊（源序）", PAGE_SOURCE)
+        self.assertIn("全部课程（源序）", PAGE_SOURCE)
+        self.assertIn("dataset.gselZoneRows", PAGE_SOURCE)
+        self.assertIn("data-gsel-filter", PAGE_SOURCE)
 
     def test_task_mutation_waits_for_server_and_syncs_calendar_before_success(self) -> None:
         start = PAGE_SOURCE.index("function runTaskMutation")
@@ -6359,8 +6373,10 @@ class TaskApiTest(unittest.TestCase):
             data = self._get("/api/engine/groups", token="secret")
         self.assertTrue(data["ok"])
         self.assertEqual(data["groups"], [{"group_id": "123", "name": "学院通知群",
-                                           "member_count": 40, "selected": False,
-                                           "pinned": False, "last_active_at": ""}])
+                                           "remark": "", "group_name": "学院通知群",
+                                           "source_index": 0, "member_count": 40,
+                                           "selected": False, "pinned": False,
+                                           "last_active_at": ""}])
 
     def test_engine_groups_exposes_pinned_and_recent_activity(self) -> None:
         from noti.receiver import note_group_activity
@@ -6401,12 +6417,12 @@ class TaskApiTest(unittest.TestCase):
         self.assertIn("KEEP=yes", text)
         # 只是改置顶，不碰当前订阅（即使页面上还有没保存的勾选）。
         self.assertEqual(self.settings.group_whitelist, ("g1", "g2"))
-        # 再保存订阅但不带 pinned：置顶设置保留，不顺带清掉。
+        # 再保存订阅但不带 pinned：本次勾选的订阅群自动追加进置顶，已有手动置顶保留。
         second = self._post("/api/subscriptions", {"groups": ["g2"]})
         self.assertTrue(second["ok"], second)
-        self.assertEqual(second["pinned"], ["9", "3"])
-        self.assertEqual(self.settings.qq_pinned_groups, ("9", "3"))
-        self.assertIn("NOTI_QQ_PINNED_GROUPS=9,3", env_path.read_text(encoding="utf-8"))
+        self.assertEqual(second["pinned"], ["9", "3", "g2"])
+        self.assertEqual(self.settings.qq_pinned_groups, ("9", "3", "g2"))
+        self.assertIn("NOTI_QQ_PINNED_GROUPS=9,3,g2", env_path.read_text(encoding="utf-8"))
 
     def test_subscriptions_rejects_bad_pinned_without_touching_env(self) -> None:
         env_path = Path(self.tmp.name) / "subs-bad.env"

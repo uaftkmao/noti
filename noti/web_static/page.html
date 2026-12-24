@@ -820,6 +820,18 @@ input[type=checkbox]:disabled{opacity:.42;cursor:not-allowed}
 .gsel-empty ol{margin:var(--space-2) 0;padding-left:var(--space-5);color:var(--faint);font-size:var(--fs-2);line-height:1.7}
 .gsel-empty .btn{margin-top:var(--space-1)}
 .gsel-nomatch{color:var(--faint);font-size:var(--fs-2);padding:var(--space-2) var(--space-3)}
+.gsel-filters{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1);margin:0 0 var(--space-2)}
+.group-filter-chip{display:inline-flex;align-items:center;min-height:28px;padding:0 var(--space-3);border:1px solid var(--line-strong);border-radius:var(--r-full);background:var(--paper);color:var(--ink);font:inherit;font-size:var(--fs-3);line-height:1.2;cursor:pointer;white-space:nowrap}
+.group-filter-chip:hover{border-color:var(--teal);color:var(--teal)}
+.group-filter-chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--paper);font-weight:600}
+.group-filter-chip:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.gsel-controls{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin:0 0 var(--space-2)}
+.gsel-controls .gsel-search{flex:1 1 180px;min-width:0;margin:0}
+.gsel-controls .btn{flex:none}
+.gsel .group-row,.gsel .wx-group-row,.gsel .dt-group-row{min-width:0}
+.gsel .group-name,.gsel .wx-alias{min-width:0}
+.gsel .saved-badge{display:inline-flex;align-items:center;padding:1px 7px;border-radius:var(--r-full);background:var(--paper-sink);color:var(--dim);font-size:var(--fs-2);line-height:1.5}
+.gsel-list .group-empty,#groups .group-empty{margin:0;padding:var(--space-2) var(--space-3);color:var(--faint);font-size:var(--fs-2)}
 @media(max-width:640px){
   .gsel-sec-head{align-items:flex-start}
   .gsel-fold{flex:1 1 100%}
@@ -1359,6 +1371,27 @@ body.group-picker-open{overflow:hidden}
 .group-toolbar .group-search{flex:1 1 200px;min-width:0}
 .group-toolbar .group-tools{margin:0}
 .group-picker-card #groups{flex:1 1 auto;min-height:0;overflow:auto;align-content:start}
+.group-picker-card #wx-groups,.group-picker-card #dt-groups,.group-picker-card #cx-courses{flex:1 1 auto;min-height:0;overflow:auto;align-content:start}
+.group-picker-card #wx-groups,.group-picker-card #dt-groups{display:block}
+.group-picker-card #cx-courses{display:block}
+.group-picker-card #wx-picker-result,.group-picker-card #dt-picker-result,.group-picker-card #cx-picker-result{margin:0}
+#qq-pin-hint{margin:0 0 var(--space-2);color:var(--dim);font-size:var(--fs-2);line-height:1.55}
+.gsel-zone{display:flex;flex-direction:column;gap:2px;min-width:0}
+.gsel-zone[hidden]{display:none}
+.gsel-zone-title{margin:var(--space-2) 0 2px;font-family:inherit;font-size:var(--fs-2);font-weight:600;line-height:1.4;letter-spacing:.04em;color:var(--dim);white-space:normal;overflow-wrap:anywhere}
+.gsel-zone:first-child .gsel-zone-title{margin-top:0}
+.gsel-zone-rows{display:flex;flex-direction:column;gap:2px;min-width:0}
+.cx-course-row{min-width:0}
+.cx-course-row .course-name{flex:1 1 auto;min-width:0;white-space:normal;overflow-wrap:anywhere}
+.cx-course-row input[type="checkbox"]{flex:none}
+@media (max-width:480px){
+  .group-picker-dialog{padding:10px}
+  .group-picker-card{max-height:calc(100vh - 20px);padding:var(--space-3)}
+  .group-picker-head{flex-wrap:wrap}
+  .group-picker-footer{gap:var(--space-2)}
+  .group-picker-footer p{flex:1 1 100%}
+  .gsel-controls .gsel-search{flex:1 1 100%}
+}
 .group-picker-footer{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-3);flex:none;margin-top:var(--space-3);padding-top:var(--space-3);border-top:1px solid var(--line)}
 .group-picker-footer .btn{flex:none}
 .group-picker-footer #result{margin:0}
@@ -1367,6 +1400,7 @@ body.group-picker-open{overflow:hidden}
 .group-pin{flex:none;min-height:26px;padding:2px var(--space-2);border:1px solid var(--line);border-radius:var(--r-full);background:var(--paper);color:var(--dim);font-size:var(--fs-2);line-height:1.4;cursor:pointer}
 .group-pin:hover{color:var(--ink);border-color:var(--line-strong)}
 .group-pin[aria-pressed="true"]{border-color:var(--teal);background:var(--teal-soft);color:var(--teal-strong,var(--teal));font-weight:600}
+.group-pin:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
 .group-pin:disabled{opacity:.55;cursor:default}
 .pin-badge,.active-badge{display:inline-flex;align-items:center;padding:1px 7px;border-radius:var(--r-full);font-size:var(--fs-2);line-height:1.5}
 .pin-badge{background:var(--teal-soft);color:var(--teal-strong,var(--teal))}
@@ -1760,14 +1794,69 @@ html[data-theme=dark] .settings-subnav button.is-active:hover{background:var(--i
     <p id="group-pull-status" class="group-pull-status" role="status" aria-live="polite">尚未拉取群列表。</p>
     <a id="groups-connect-link" class="group-empty-link" href="#connect" hidden>前往 QQ 接入</a>
     <div id="group-source" class="group-source" hidden></div>
+    <p id="qq-pin-hint" class="setting-note">小诺读不到 QQ 客户端置顶；保存后勾选的订阅群会自动进「我的置顶」，也可手动取消或置顶；其余按 QQ 返回顺序。</p>
     <div id="groupbox-controls" class="group-picker-controls" hidden>
       <div class="group-toolbar">
         <label class="sr-only" for="group-search">搜索群组</label>
         <input id="group-search" class="group-search" type="search" placeholder="搜索群名或群号" autocomplete="off">
         <div class="group-tools"><button id="select-suggested" class="btn" type="button">全选建议</button><button id="clear-groups" class="btn" type="button">清空</button><button id="retry-groups" class="btn" type="button">重试</button></div>
       </div>
+      <div id="qq-group-filters" class="gsel-filters" role="group" aria-label="筛选 QQ 群"></div>
       <div id="groups" class="group-list"></div>
       <div class="group-picker-footer"><button id="save" class="btn primary" type="button">保存订阅</button><p id="result" role="status" aria-live="polite"></p></div>
+    </div>
+  </section>
+</div>
+<div id="wx-picker-dialog" class="group-picker-dialog" role="dialog" aria-modal="true" aria-labelledby="wx-picker-title" hidden>
+  <section id="wx-picker-card" class="group-picker-card" aria-labelledby="wx-picker-title">
+    <div class="group-picker-head">
+      <div class="panel-heading"><h2 id="wx-picker-title">选择微信订阅群</h2></div>
+      <button id="wx-picker-close" class="btn" type="button" aria-label="关闭微信选群窗口">关闭</button>
+    </div>
+    <p id="wx-picker-message" class="setting-note" role="status" aria-live="polite">点「拉取我的群」读取微信群。</p>
+    <div class="group-picker-controls">
+      <div class="group-toolbar">
+        <button id="wx-load-groups" class="btn primary" type="button">拉取我的群</button>
+        <button id="wx-cancel-groups" class="btn" type="button" hidden>取消拉取</button>
+        <div id="wx-suggest-source" class="group-source" hidden></div>
+      </div>
+      <div id="wx-groups" class="group-picker-list"></div>
+      <div class="group-picker-footer"><button id="wx-selection-save" class="btn primary" type="button">保存选择</button><button id="wx-picker-cancel" class="btn" type="button">取消</button><p id="wx-picker-result" role="status" aria-live="polite"></p></div>
+    </div>
+  </section>
+</div>
+<div id="dt-picker-dialog" class="group-picker-dialog" role="dialog" aria-modal="true" aria-labelledby="dt-picker-title" hidden>
+  <section id="dt-picker-card" class="group-picker-card" aria-labelledby="dt-picker-title">
+    <div class="group-picker-head">
+      <div class="panel-heading"><h2 id="dt-picker-title">选择钉钉订阅群</h2></div>
+      <button id="dt-picker-close" class="btn" type="button" aria-label="关闭钉钉选群窗口">关闭</button>
+    </div>
+    <p id="dt-picker-message" class="setting-note" role="status" aria-live="polite">点「拉取我的群」读取钉钉群。</p>
+    <div class="group-picker-controls">
+      <div class="group-toolbar">
+        <button id="dt-load-groups" class="btn primary" type="button">拉取我的群</button>
+        <button id="dt-cancel-groups" class="btn" type="button" hidden>取消拉取</button>
+        <div id="dt-suggest-source" class="group-source" hidden></div>
+      </div>
+      <div id="dt-groups" class="group-picker-list"></div>
+      <div class="group-picker-footer"><button id="dt-selection-save" class="btn primary" type="button">保存选择</button><button id="dt-picker-cancel" class="btn" type="button">取消</button><p id="dt-picker-result" role="status" aria-live="polite"></p></div>
+    </div>
+  </section>
+</div>
+<div id="cx-picker-dialog" class="group-picker-dialog" role="dialog" aria-modal="true" aria-labelledby="cx-picker-title" hidden>
+  <section id="cx-picker-card" class="group-picker-card" aria-labelledby="cx-picker-title">
+    <div class="group-picker-head">
+      <div class="panel-heading"><h2 id="cx-picker-title">选择学习通课程</h2></div>
+      <button id="cx-picker-close" class="btn" type="button" aria-label="关闭课程选择窗口">关闭</button>
+    </div>
+    <p id="cx-picker-message" class="setting-note" role="status" aria-live="polite">点「拉取我的课程」读取课程。</p>
+    <div class="group-picker-controls">
+      <div class="group-toolbar">
+        <button id="cx-load-courses" class="btn primary" type="button">拉取我的课程</button>
+        <button id="cx-select-all" class="btn" type="button">全选课程</button>
+      </div>
+      <div id="cx-courses" class="group-picker-list gsel-list"></div>
+      <div class="group-picker-footer"><button id="cx-selection-save" class="btn primary" type="button">保存选择</button><button id="cx-picker-cancel" class="btn" type="button">取消</button><p id="cx-picker-result" role="status" aria-live="polite"></p></div>
     </div>
   </section>
 </div>

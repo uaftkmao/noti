@@ -114,6 +114,55 @@ class ParseGroupsPersonalFilterTest(unittest.TestCase):
             "51600222713", "49216448318", "48672941284",
         ])
 
+    def test_preserves_table_row_order(self):
+        rows = [
+            {"cid": "z_group", "title": "Z群", "memberCount": 3, "type": 2, "subType": 0, "visible_subdomains": ""},
+            {"cid": "a_group", "title": "A群", "memberCount": 3, "type": 2, "subType": 0, "visible_subdomains": ""},
+            {"cid": "m_group", "title": "M群", "memberCount": 3, "type": 2, "subType": 0, "visible_subdomains": ""},
+        ]
+        self.assertEqual(_cids(rows), ["z_group", "a_group", "m_group"])
+
+    def test_title_is_cleaned_and_never_uses_cid_or_dirty_text(self):
+        rows = [
+            {"cid": "g_dirty", "title": " 项目\u200b群\x00 ", "memberCount": 3, "type": 2, "subType": 0, "visible_subdomains": ""},
+            {"cid": "g_id", "title": "g_id", "memberCount": 3, "type": 2, "subType": 0, "visible_subdomains": ""},
+            {"cid": "g_digits", "title": "123456", "memberCount": 3, "type": 2, "subType": 0, "visible_subdomains": ""},
+            {"cid": "g_garbage", "title": "\ufffd坏", "memberCount": 3, "type": 2, "subType": 0, "visible_subdomains": ""},
+        ]
+        result = DingTalkLocalReader.parse_groups(_db_bytes(rows))
+        self.assertEqual(
+            [(row["cid"], row["title"]) for row in result],
+            [("g_dirty", "项目群"), ("g_id", ""), ("g_digits", ""), ("g_garbage", "")],
+        )
+
+    def test_alias_remark_origin_title_columns_used_when_title_invalid(self):
+        columns = ("cid", "title", "alias", "remark", "originTitle", "memberCount", "type")
+        defs = (
+            "cid TEXT, title TEXT, alias TEXT, remark TEXT, originTitle TEXT, "
+            "memberCount INTEGER, type INTEGER"
+        )
+        rows = [
+            {"cid": "g1", "title": "", "alias": "别名群", "remark": "备注群", "originTitle": "原群", "memberCount": 3, "type": 2},
+            {"cid": "g2", "title": "123456", "alias": "", "remark": "备注群", "originTitle": "", "memberCount": 3, "type": 2},
+            {"cid": "g3", "title": "主名", "alias": "别名群", "remark": "备注群", "originTitle": "原群", "memberCount": 3, "type": 2},
+            {"cid": "g4", "title": "", "alias": "", "remark": "", "originTitle": "原群", "memberCount": 3, "type": 2},
+            {"cid": "g5", "title": "坏\ufffd", "alias": "", "remark": "备注群", "originTitle": "", "memberCount": 3, "type": 2},
+        ]
+        result = DingTalkLocalReader.parse_groups(_db_bytes(rows, columns=columns, defs=defs))
+        self.assertEqual(
+            [(row["cid"], row["title"]) for row in result],
+            [("g1", "别名群"), ("g2", "备注群"), ("g3", "主名"), ("g4", "原群"), ("g5", "备注群")],
+        )
+        for row in result:
+            self.assertEqual(set(row), {"cid", "title", "members"})
+
+    def test_members_dirty_value_becomes_zero(self):
+        columns = ("cid", "title", "memberCount", "type")
+        defs = "cid TEXT, title TEXT, memberCount TEXT, type TEXT"
+        rows = [{"cid": "g1", "title": "群一", "memberCount": "abc", "type": "2"}]
+        result = DingTalkLocalReader.parse_groups(_db_bytes(rows, columns=columns, defs=defs))
+        self.assertEqual(result, [{"cid": "g1", "title": "群一", "members": 0}])
+
 
 if __name__ == "__main__":
     unittest.main()

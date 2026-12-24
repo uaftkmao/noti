@@ -6,6 +6,19 @@ from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
 
+def merge_pinned_groups(
+    existing: Sequence[Any] | None, groups: Sequence[Any]
+) -> list[str]:
+    """保留已有置顶顺序，再把本次订阅的群按顺序追加进去（去重）。"""
+    merged: list[str] = []
+    for source in (existing or (), groups or ()):
+        for item in source:
+            value = str(item).strip()
+            if value and value not in merged:
+                merged.append(value)
+    return merged
+
+
 def save_subscriptions(
     settings: Any,
     groups: Sequence[Any],

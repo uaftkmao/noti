@@ -14,6 +14,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator, Mapping, Sequence
 
+from noti.group_names import clean_group_name, is_id_like_name
 from noti.timeutil import iso, now_local, parse_iso
 
 LOGGER = logging.getLogger("noti.store")
@@ -177,9 +178,11 @@ CREATE TABLE IF NOT EXISTS inbox_marks (
 CREATE INDEX IF NOT EXISTS idx_inbox_verdict ON inbox_marks(verdict, classified_at);
 
 CREATE TABLE IF NOT EXISTS group_names (
-    group_id TEXT PRIMARY KEY,
+    source TEXT NOT NULL DEFAULT 'qq',
+    group_id TEXT NOT NULL,
     name TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (source, group_id)
 );
 
 CREATE TABLE IF NOT EXISTS dingtalk_sync (
@@ -443,6 +446,7 @@ class Store:
             )
         with self._connect() as connection:
             connection.executescript(SCHEMA)
+            self._migrate_group_names(connection)
             self._add_columns(connection, "messages", MESSAGE_COLUMN_MIGRATIONS)
             self._add_columns(connection, "tasks", TASK_COLUMN_MIGRATIONS)
             self._add_columns(connection, "inbox_marks", INBOX_COLUMN_MIGRATIONS)
@@ -452,6 +456,38 @@ class Store:
                     "INSERT OR REPLACE INTO meta (key, value) VALUES ('recovered_from', ?)",
                     (recovered,),
                 )
+
+    @staticmethod
+    def _migrate_group_names(connection: sqlite3.Connection) -> None:
+        """旧库 group_names 只有 (group_id) 主键：迁成 (source, group_id)，旧行归到 qq。"""
+        columns = {
+            str(row["name"]) for row in connection.execute("PRAGMA table_info(group_names)")
+        }
+        if not columns or "source" in columns:
+            return
+        connection.execute("SAVEPOINT migrate_group_names")
+        try:
+            connection.execute("ALTER TABLE group_names RENAME TO group_names_legacy")
+            connection.execute(
+                "CREATE TABLE group_names ("
+                " source TEXT NOT NULL DEFAULT 'qq',"
+                " group_id TEXT NOT NULL,"
+                " name TEXT NOT NULL,"
+                " updated_at TEXT NOT NULL,"
+                " PRIMARY KEY (source, group_id)"
+                ")"
+            )
+            connection.execute(
+                "INSERT OR IGNORE INTO group_names (source, group_id, name, updated_at)"
+                " SELECT 'qq', group_id, name, updated_at FROM group_names_legacy"
+                " WHERE group_id IS NOT NULL AND group_id <> ''"
+            )
+            connection.execute("DROP TABLE group_names_legacy")
+            connection.execute("RELEASE SAVEPOINT migrate_group_names")
+        except Exception:
+            connection.execute("ROLLBACK TO SAVEPOINT migrate_group_names")
+            connection.execute("RELEASE SAVEPOINT migrate_group_names")
+            raise
 
     @staticmethod
     def _add_columns(
@@ -1751,24 +1787,58 @@ class Store:
                 " WHERE group_name <> '' AND group_name <> group_id"
                 " GROUP BY group_id HAVING ts = MAX(ts)"
             ).fetchall()
-            names = {
-                str(row["group_id"] or ""): str(row["group_name"] or "")
-                for row in rows
-                if str(row["group_id"] or "")
-            }
+            names: dict[str, str] = {}
+            for row in rows:
+                key = str(row["group_id"] or "")
+                name = clean_group_name(row["group_name"])
+                if key and name and not is_id_like_name(name, group_id=key):
+                    names[key] = name
             for row in connection.execute("SELECT group_id, name FROM group_names").fetchall():
                 key = str(row["group_id"] or "")
-                name = str(row["name"] or "")
-                if key and name:
+                name = clean_group_name(row["name"])
+                if key and name and not is_id_like_name(name, group_id=key):
                     names[key] = name
         return names
 
-    def remember_group_names(self, names: Mapping[str, Any] | None) -> int:
+    def group_names_for_source(self, source: str = "qq") -> dict[str, str]:
+        """返回某一来源的 ``{group_id: name}``（合并带名字的消息与该来源的群名缓存）。"""
+        key = str(source or "qq").strip().lower() or "qq"
+        if key == "qqbot":
+            key = "qq"
+        message_sources = ("qqbot", "qq") if key == "qq" else (key,)
+        placeholders = ", ".join("?" for _ in message_sources)
+        names: dict[str, str] = {}
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT group_id, group_name FROM messages"
+                " WHERE source IN (%s) AND group_name <> '' AND group_name <> group_id"
+                " GROUP BY group_id HAVING ts = MAX(ts) ORDER BY group_id" % placeholders,
+                message_sources,
+            ).fetchall()
+            for row in rows:
+                gid = str(row["group_id"] or "")
+                name = clean_group_name(row["group_name"])
+                if gid and name and not is_id_like_name(name, group_id=gid):
+                    names[gid] = name
+            for row in connection.execute(
+                "SELECT group_id, name FROM group_names WHERE source = ? ORDER BY rowid",
+                (key,),
+            ).fetchall():
+                gid = str(row["group_id"] or "")
+                name = clean_group_name(row["name"])
+                if gid and name and not is_id_like_name(name, group_id=gid):
+                    names[gid] = name
+        return names
+
+    def remember_group_names(
+        self, names: Mapping[str, Any] | None, source: str = "qq"
+    ) -> int:
+        source_name = str(source or "qq").strip().lower() or "qq"
         cleaned: dict[str, str] = {}
         for key, value in dict(names or {}).items():
             group_id = str(key or "").strip()
-            label = str(value or "").strip()
-            if not group_id or not label or group_id == label:
+            label = clean_group_name(value)
+            if not group_id or not label or is_id_like_name(label, group_id=group_id):
                 continue
             cleaned[group_id] = label
         if not cleaned:
@@ -1776,10 +1846,11 @@ class Store:
         stamp = iso(now_local())
         with self._connect() as connection:
             connection.executemany(
-                "INSERT INTO group_names (group_id, name, updated_at) VALUES (?, ?, ?)"
-                " ON CONFLICT(group_id) DO UPDATE SET"
+                "INSERT INTO group_names (source, group_id, name, updated_at)"
+                " VALUES (?, ?, ?, ?)"
+                " ON CONFLICT(source, group_id) DO UPDATE SET"
                 " name = excluded.name, updated_at = excluded.updated_at",
-                [(key, label, stamp) for key, label in cleaned.items()],
+                [(source_name, key, label, stamp) for key, label in cleaned.items()],
             )
         return len(cleaned)
 

@@ -609,6 +609,1001 @@ function captureSettingDetails(settingsTab) {
   });
   return states;
 }
+// —— 独立群/课程选择弹窗（微信 / 钉钉 / 学习通）：四张卡只留入口，弹窗放在 page.html 顶层 ——
+// 可见名清洗与兜底：与 guide.js 各自保留一份，避免脚本加载顺序影响。
+function cleanDisplayName(value) {
+  if (value === null || value === undefined) return '';
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  var text = String(value);
+  if (typeof text.normalize === 'function') { try { text = text.normalize('NFC'); } catch (error) {} }
+  text = text.replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g, '').replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+  if (!text || text.indexOf('\uFFFD') >= 0) return '';
+  return text;
+}
+function isIdLikeName(name, id) {
+  var text = cleanDisplayName(name);
+  if (!text) return true;
+  var rawId = cleanDisplayName(id).toLowerCase();
+  var lower = text.toLowerCase();
+  if (rawId && lower === rawId) return true;
+  if (/@chatroom$/i.test(text)) return true;
+  if (/^\d{4,}$/.test(text)) return true;
+  if (/^wxid_/i.test(text)) return true;
+  if (/^[0-9a-f]{16,}$/i.test(text)) return true;
+  if (/^(null|undefined|none|nan)$/i.test(lower)) return true;
+  if (!/[\u4e00-\u9fffA-Za-z0-9]/.test(text)) return true;
+  return false;
+}
+function displayName() {
+  var args = Array.prototype.slice.call(arguments);
+  var fallback = typeof args[args.length - 1] === 'string' ? args.pop() : '未命名群聊';
+  var rawId = args.length ? args.pop() : '';
+  var id = rawId === null || rawId === undefined ? '' : String(rawId).trim();
+  if (!id) return '';
+  for (var i = 0; i < args.length; i += 1) {
+    var candidate = cleanDisplayName(args[i]);
+    if (candidate && !isIdLikeName(candidate, id)) return candidate;
+  }
+  var base = id.replace(/@chatroom$/i, '');
+  var tail = base.length > 4 ? base.slice(-4) : base;
+  return fallback + '（尾号 ' + tail + '）';
+}
+function pickGroupReadableName(id, candidates) {
+  for (var i = 0; i < candidates.length; i += 1) {
+    var candidate = cleanDisplayName(candidates[i]);
+    if (candidate && !isIdLikeName(candidate, id)) return candidate;
+  }
+  return '';
+}
+var GSEL_CATEGORY_LABELS = {course: '课程通知', activity: '活动通知', market: '二手', chat: '闲聊', other: '其它'};
+var GROUP_PICKER_DIALOGS = {
+  wechat: {dialog: 'wx-picker-dialog', box: 'wx-groups', opener: 'wx-open-groups', close: 'wx-picker-close', cancel: 'wx-picker-cancel', save: 'wx-selection-save', result: 'wx-picker-result', message: 'wx-picker-message'},
+  dingtalk: {dialog: 'dt-picker-dialog', box: 'dt-groups', opener: 'dt-open-groups', close: 'dt-picker-close', cancel: 'dt-picker-cancel', save: 'dt-selection-save', result: 'dt-picker-result', message: 'dt-picker-message'},
+  cx: {dialog: 'cx-picker-dialog', box: 'cx-courses', opener: 'cx-open-courses', close: 'cx-picker-close', cancel: 'cx-picker-cancel', save: 'cx-selection-save', result: 'cx-picker-result', message: 'cx-picker-message'}
+};
+var wxSelected = [], wxAliases = {}, wxSavedSelected = [], wxSavedAliases = {}, wxLoaded = false, wxLastPayload = null, wxNames = Object.create(null);
+var dtSelected = [], dtSavedSelected = [], dtLoaded = false, dtLastPayload = null, dtNames = Object.create(null);
+var cxLoaded=false,cxSelected=[];
+var cxSavedSelected = [], cxLastRows = null, cxNames = Object.create(null);
+var pickerDirty = {wechat: false, dingtalk: false, cx: false};
+var settingsRefreshHandlers = {wechat: null, dingtalk: null, chaoxing: null};
+function normalizeIdList(list) {
+  var out = [], seen = {};
+  if (!Array.isArray(list)) return out;
+  list.forEach(function (value) {
+    var id = String(value === null || value === undefined ? '' : value).trim();
+    if (id && !seen[id]) { seen[id] = true; out.push(id); }
+  });
+  return out;
+}
+function copyAliasMap(map) {
+  var out = {};
+  if (map && typeof map === 'object') {
+    Object.keys(map).forEach(function (key) {
+      var id = String(key || '').trim();
+      var value = String(map[key] === null || map[key] === undefined ? '' : map[key]).trim();
+      if (id && value) out[id] = value;
+    });
+  }
+  return out;
+}
+function groupBoxId(kind) { return kind === 'wechat' ? 'wx-groups' : 'dt-groups'; }
+function groupIdOf(row) {
+  var value = row && row.id !== undefined && row.id !== null ? row.id : (row ? row.cid : '');
+  return String(value === null || value === undefined ? '' : value).trim();
+}
+function groupSelectedIds(kind) { return (kind === 'wechat' ? wxSelected : dtSelected) || []; }
+function groupPickedCount(box) {
+  var seen = {}, count = 0;
+  if (!box || !box.querySelectorAll) return 0;
+  Array.prototype.forEach.call(box.querySelectorAll('input[type="checkbox"][value]'), function (input) {
+    var id = String(input.value || '');
+    if (!input.checked || !id || seen[id]) return;
+    seen[id] = true; count += 1;
+  });
+  return count;
+}
+function currentGroupCount(kind) {
+  var box = document.getElementById(kind === 'wechat' ? 'wx-groups' : 'dt-groups');
+  return box ? box.querySelectorAll('input[type="checkbox"]:checked').length : 0;
+}
+function patchGroupCount(kind, count) {
+  var node = document.getElementById(kind === 'wechat' ? 'wx-status' : 'dt-status');
+  if (!node) return;
+  node.textContent = node.textContent.replace(/已选 \d+ 个群/, '已选 ' + count + ' 个群');
+}
+function groupSyncTwins(box, id, checked) {
+  Array.prototype.forEach.call(box.querySelectorAll('input[type="checkbox"][value]'), function (input) {
+    if (String(input.value || '') === id) input.checked = checked;
+  });
+}
+function groupSyncAlias(box, id, value) {
+  Array.prototype.forEach.call(box.querySelectorAll('.wx-alias'), function (input) {
+    if (input.getAttribute('data-group') === id && input.value !== value) input.value = value;
+  });
+}
+function groupUpdateCount(box) {
+  var node = box ? box.querySelector('[data-gsel-count]') : null;
+  if (node) node.textContent = '已选 ' + groupPickedCount(box) + ' 个';
+}
+function renderSuggestionSource(id, source, error) {
+  var box = document.getElementById(id);
+  if (!box) return;
+  box.textContent = ''; box.hidden = false;
+  box.dataset.source = source === 'llm' || source === 'heuristic' ? source : 'unknown';
+  var strong = document.createElement('strong');
+  strong.textContent = source === 'llm' ? 'AI 识别' : source === 'heuristic' ? '按关键词识别' : '来源未提供';
+  box.appendChild(strong);
+  if (error) { var note = document.createElement('span'); note.textContent = ' ' + error; box.appendChild(note); }
+}
+function appendRecommendation(meta, row) {
+  var category = document.createElement('span');
+  category.className = 'category-badge';
+  category.textContent = groupCategoryName(row.category);
+  meta.appendChild(category);
+  if (row.suggested) { var badge = document.createElement('span'); badge.className = 'suggest-badge'; badge.textContent = '建议订阅'; meta.appendChild(badge); }
+  if (row.reason) { var reason = document.createElement('span'); reason.className = 'suggest-reason'; reason.textContent = row.reason; meta.appendChild(reason); }
+}
+function rememberGroupName(kind, id, name) {
+  var clean = cleanDisplayName(name);
+  if (!id || !clean) return;
+  var map = kind === 'wechat' ? wxNames : kind === 'dingtalk' ? dtNames : cxNames;
+  map[id] = clean;
+}
+function baseGroupDisplayName(kind, row) {
+  var id = groupIdOf(row);
+  if (kind === 'wechat') return displayName(row.remark, row.name, id, '未命名群聊');
+  return displayName(row.name, row.title, row.remark, id, '未命名群聊');
+}
+function groupRowDisplayName(kind, row) {
+  var id = groupIdOf(row);
+  if (!id) return '';
+  if (kind === 'wechat') {
+    var own = Object.prototype.hasOwnProperty.call(wxAliases, id);
+    var alias = own ? wxAliases[id] : row.alias;
+    return displayName(alias, row.remark, row.name, id, '未命名群聊');
+  }
+  return baseGroupDisplayName(kind, row);
+}
+function groupRowNode(kind, row, checked) {
+  var id = groupIdOf(row);
+  var shown = groupRowDisplayName(kind, row);
+  var base = kind === 'wechat' ? baseGroupDisplayName(kind, row) : shown;
+  if (kind === 'wechat' && base && base.indexOf('（尾号 ') < 0) rememberGroupName('wechat', id, base);
+  if (kind === 'dingtalk') rememberGroupName('dingtalk', id, base);
+  var aliasValue = kind === 'wechat' ? (Object.prototype.hasOwnProperty.call(wxAliases, id) ? wxAliases[id] : String(row.alias || '')) : '';
+  var wrap = document.createElement('div');
+  wrap.className = 'preference ' + (kind === 'wechat' ? 'wx-group-row' : 'dt-group-row');
+  wrap.dataset.groupId = id;
+  wrap.dataset.suggested = row.suggested ? 'true' : 'false';
+  wrap.dataset.category = String(row.category || 'other');
+  wrap.dataset.baseName = base;
+  wrap.dataset.rawSearch = [row.alias, row.remark, row.name, row.title, id].filter(Boolean).join(' ').toLocaleLowerCase();
+  wrap.dataset.search = [shown, aliasValue, wrap.dataset.rawSearch, id].filter(Boolean).join(' ').toLocaleLowerCase();
+  var label = document.createElement('label');
+  label.className = 'preference';
+  var input = document.createElement('input');
+  input.type = 'checkbox'; input.value = id; input.checked = !!checked;
+  input.setAttribute('aria-label', '订阅 ' + shown + '，群号 ' + id);
+  var meta = document.createElement('span');
+  meta.className = 'group-meta';
+  var name = document.createElement('span');
+  name.className = 'group-name';
+  name.textContent = shown;
+  meta.appendChild(name);
+  appendRecommendation(meta,row);
+  label.appendChild(input); label.appendChild(meta);
+  wrap.appendChild(label);
+  if (kind === 'wechat') {
+    var alias = document.createElement('input');
+    alias.type = 'text'; alias.className = 'wx-alias';
+    alias.placeholder = '别名（可选）';
+    alias.setAttribute('data-group', id);
+    alias.setAttribute('aria-label', shown + ' 的别名');
+    alias.value = aliasValue;
+    wrap.appendChild(alias);
+  }
+  return wrap;
+}
+function updateWxRowDisplay(box, id, aliasValue) {
+  Array.prototype.forEach.call(box.querySelectorAll('.wx-group-row'), function (row) {
+    if (row.dataset.groupId !== id) return;
+    var base = row.dataset.baseName || displayName('', id, '未命名群聊');
+    var shown = displayName(aliasValue, base, id, '未命名群聊');
+    var nameEl = row.querySelector('.group-name');
+    if (nameEl) nameEl.textContent = shown;
+    var input = row.querySelector('input[type="checkbox"][value]');
+    if (input) input.setAttribute('aria-label', '订阅 ' + shown + '，群号 ' + id);
+    var aliasInput = row.querySelector('.wx-alias');
+    if (aliasInput) aliasInput.setAttribute('aria-label', shown + ' 的别名');
+    row.dataset.search = [shown, aliasValue || '', row.dataset.rawSearch || '', id].filter(Boolean).join(' ').toLocaleLowerCase();
+  });
+}
+function updateGroupEntrySummary(kind, count) {
+  var id = kind === 'wechat' ? 'wx-group-entry-summary' : kind === 'dingtalk' ? 'dt-group-entry-summary' : 'cx-group-entry-summary';
+  var node = document.getElementById(id);
+  if (!node) return;
+  var has = typeof count === 'number' && isFinite(count) && count > 0;
+  if (kind === 'cx') node.textContent = has ? ('已订阅 ' + count + ' 门课程') : '还没选择要订阅的课程';
+  else node.textContent = has ? ('已订阅 ' + count + ' 个群') : '还没选择要订阅的群';
+}
+function groupEmptyNode(kind, payload) {
+  var wrap = document.createElement('div');
+  wrap.className = 'gsel-empty';
+  var reason=String(payload.error_hint||payload.error||'').trim();
+  var note = document.createElement('p');
+  note.className = 'setting-note';
+  note.textContent=reason?('没有解析到群：'+reason+'（确认已登录，再点「再试一次」）'):'没有解析到群。按下面三步自查，再点「再试一次」。';
+  wrap.appendChild(note);
+  var steps = document.createElement('ol');
+  [
+    '确认' + (kind === 'wechat' ? '微信' : '钉钉') + '已在这台电脑上登录，和小诺用的是同一个 Windows 账号。',
+    kind === 'wechat' ? '确认「微信数据目录」填写正确（微信 → 设置 → 文件管理 里的位置）。' : '确认钉钉正常打开过一次，未停留在登录页。',
+    '刚登录或刚升级时索引尚未建立完成，请等待 1 分钟后重试。'
+  ].forEach(function (text) { var li = document.createElement('li'); li.textContent = text; steps.appendChild(li); });
+  wrap.appendChild(steps);
+  var retry = document.createElement('button');
+  retry.type = 'button'; retry.className = 'btn primary'; retry.dataset.gselRetry = '1'; retry.textContent = '再试一次';
+  wrap.appendChild(retry);
+  return wrap;
+}
+function groupRetry(kind) {
+  var button = document.getElementById(kind === 'wechat' ? 'wx-load-groups' : 'dt-load-groups');
+  if (button && !button.disabled) button.click();
+}
+function applyGselFilter(box) {
+  if (!box) return 0;
+  var search = box.querySelector('.gsel-search');
+  var query = search ? String(search.value || '').trim().toLocaleLowerCase() : '';
+  var filter = String(box.dataset.gselFilter || 'all');
+  var rows = box.querySelectorAll('.wx-group-row, .dt-group-row');
+  var shown = 0;
+  Array.prototype.forEach.call(rows, function (row) {
+    var hitFilter = filter === 'all'
+      || (filter === 'suggested' && row.dataset.suggested === 'true')
+      || (filter !== 'all' && filter !== 'suggested' && row.dataset.category === filter);
+    var hitQuery = !query || String(row.dataset.search || '').indexOf(query) >= 0;
+    var visible = hitFilter && hitQuery;
+    row.hidden = !visible;
+    if (visible) shown += 1;
+  });
+  Array.prototype.forEach.call(box.querySelectorAll('[data-gsel-filter]'), function (chip) {
+    var active = chip.getAttribute('data-gsel-filter') === filter;
+    chip.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+  refreshGselZones(box);
+  var none = box.querySelector('[data-gsel-nomatch]');
+  if (none) none.hidden = shown > 0 || !rows.length;
+  return shown;
+}
+function groupFilterAll(box, query) {
+  if (box && box.querySelector('.gsel-search')) {
+    box.querySelector('.gsel-search').value = String(query || '');
+  }
+  return applyGselFilter(box);
+}
+// 已保存订阅快照（不是未保存草稿）：用于把订阅群/课程排进「我的置顶」区。
+function savedGroupSelectedIds(kind) { return (kind === 'wechat' ? wxSavedSelected : dtSavedSelected).slice(); }
+function gselZoneNode(zone, title) {
+  var section = document.createElement('section');
+  section.className = 'gsel-zone';
+  section.dataset.gselZone = zone;
+  var heading = document.createElement('h3');
+  heading.className = 'gsel-zone-title';
+  heading.textContent = title;
+  section.appendChild(heading);
+  var rows = document.createElement('div');
+  rows.className = 'gsel-zone-rows';
+  rows.dataset.gselZoneRows = zone;
+  section.appendChild(rows);
+  return section;
+}
+function gselZoneDefaultTitle(kind, zone) {
+  if (zone === 'pinned') return '我的置顶（已订阅 0）';
+  return kind === 'cx' ? '全部课程（源序）' : '全部群聊（源序）';
+}
+function ensureGselZones(box, kind) {
+  if (!box) return null;
+  var list = box.querySelector('[data-gsel-list="all"]');
+  if (list) return list;
+  list = document.createElement('div');
+  list.className = 'gsel-list';
+  list.dataset.gselList = 'all';
+  var pinned = gselZoneNode('pinned', gselZoneDefaultTitle(kind, 'pinned'));
+  pinned.hidden = true;
+  list.appendChild(pinned);
+  list.appendChild(gselZoneNode('all', gselZoneDefaultTitle(kind, 'all')));
+  box.appendChild(list);
+  return list;
+}
+function updateGselPinnedTitle(box, kind) {
+  if (!box) return;
+  var zone = box.querySelector('[data-gsel-zone="pinned"]');
+  if (!zone) return;
+  var rows = zone.querySelectorAll('.wx-group-row,.dt-group-row,.cx-course-row');
+  var title = zone.querySelector('.gsel-zone-title');
+  if (!title) return;
+  if (kind === 'cx') title.textContent = '我的置顶（已订阅 ' + rows.length + ' 门课程）';
+  else title.textContent = '我的置顶（已订阅 ' + rows.length + '）';
+}
+function refreshGselZones(box) {
+  if (!box) return;
+  Array.prototype.forEach.call(box.querySelectorAll('[data-gsel-zone]'), function (zone) {
+    var rows = zone.querySelectorAll('.wx-group-row,.dt-group-row,.cx-course-row');
+    var visible = 0;
+    Array.prototype.forEach.call(rows, function (row) { if (!row.hidden) visible += 1; });
+    zone.hidden = rows.length === 0 || visible === 0;
+  });
+}
+function syncSavedGroupRows(kind) {
+  var box = document.getElementById(kind === 'wechat' ? 'wx-groups' : 'dt-groups');
+  if (!box) return;
+  Array.prototype.forEach.call(box.querySelectorAll('[data-saved-group]'), function (node) { node.remove(); });
+  var present = Object.create(null);
+  Array.prototype.forEach.call(box.querySelectorAll('input[type="checkbox"][value]'), function (input) { present[String(input.value || '')] = true; });
+  var list = ensureGselZones(box, kind);
+  var target = list ? list.querySelector('[data-gsel-zone-rows="pinned"]') : null;
+  savedGroupSelectedIds(kind).forEach(function (raw) {
+    var id = String(raw === null || raw === undefined ? '' : raw).trim();
+    if (!id || present[id]) return;
+    present[id] = true;
+    appendSavedGroupRow(kind, box, id, target);
+  });
+  updateGselPinnedTitle(box, kind);
+  applyGselFilter(box);
+}
+function appendSavedGroupRow(kind, box, id, target) {
+  id = String(id === null || id === undefined ? '' : id).trim();
+  if (!id) return;
+  var names = kind === 'wechat' ? wxNames : dtNames;
+  var aliasVal = kind === 'wechat' && Object.prototype.hasOwnProperty.call(wxAliases, id) ? String(wxAliases[id] || '') : '';
+  var cached = names[id] || '';
+  var base = pickGroupReadableName(id, [cached]) || displayName('', id, '未命名群聊');
+  var shown = displayName(aliasVal, base, id, '未命名群聊');
+  var wrap = document.createElement('div');
+  wrap.className = 'preference ' + (kind === 'wechat' ? 'wx-group-row' : 'dt-group-row');
+  wrap.setAttribute('data-saved-group', '1');
+  wrap.dataset.groupId = id;
+  wrap.dataset.suggested = 'false';
+  wrap.dataset.category = 'saved';
+  wrap.dataset.baseName = base;
+  wrap.dataset.rawSearch = id.toLocaleLowerCase();
+  wrap.dataset.search = [shown, aliasVal, id].filter(Boolean).join(' ').toLocaleLowerCase();
+  var label = document.createElement('label');
+  label.className = 'preference';
+  var input = document.createElement('input');
+  input.type = 'checkbox'; input.value = id; input.checked = true;
+  input.setAttribute('aria-label', '订阅 ' + shown + '，群号 ' + id);
+  var meta = document.createElement('span');
+  meta.className = 'group-meta';
+  var name = document.createElement('span');
+  name.className = 'group-name';
+  name.textContent = shown;
+  meta.appendChild(name);
+  var badge = document.createElement('span');
+  badge.className = 'saved-badge';
+  badge.textContent = '已保存';
+  meta.appendChild(badge);
+  label.appendChild(input); label.appendChild(meta);
+  wrap.appendChild(label);
+  if (kind === 'wechat') {
+    var alias = document.createElement('input');
+    alias.type = 'text'; alias.className = 'wx-alias';
+    alias.placeholder = '别名（可选）';
+    alias.setAttribute('data-group', id);
+    alias.setAttribute('aria-label', shown + ' 的别名');
+    alias.value = aliasVal;
+    wrap.appendChild(alias);
+  }
+  var remove = document.createElement('button');
+  remove.type = 'button'; remove.className = 'btn'; remove.textContent = '移除';
+  remove.setAttribute('aria-label', '移除已选群 ' + shown);
+  remove.onclick = function (event) {
+    if (event && event.preventDefault) event.preventDefault();
+    groupSyncTwins(box, id, false);
+    removeGroupSelection(kind, id, wrap, input);
+  };
+  wrap.appendChild(remove);
+  input.onchange = function () {
+    pickerDirty[kind] = true;
+    groupSyncTwins(box, id, input.checked);
+    var list = (kind === 'wechat' ? wxSelected : dtSelected).slice();
+    var index = list.indexOf(id);
+    if (input.checked) { if (index < 0) list.push(id); }
+    else if (index >= 0) list.splice(index, 1);
+    if (kind === 'wechat') wxSelected = list; else dtSelected = list;
+    groupUpdateCount(box);
+    patchGroupCount(kind, groupPickedCount(box));
+  };
+  var zoneRows = box.querySelector('[data-gsel-zone-rows="pinned"]');
+  var target = target || zoneRows || box.querySelector('[data-gsel-list="all"]') || box;
+  target.appendChild(wrap);
+}
+function removeGroupSelection(kind, id, wrap, input) {
+  id = String(id);
+  if (input) input.checked = false;
+  var list = groupSelectedIds(kind), next = [];
+  for (var i = 0; i < list.length; i += 1) if (String(list[i]) !== id) next.push(String(list[i]));
+  if (kind === 'wechat') wxSelected = next; else dtSelected = next;
+  if (wrap && wrap.getAttribute('data-saved-group')) wrap.remove();
+  var box = document.getElementById(kind === 'wechat' ? 'wx-groups' : 'dt-groups');
+  groupUpdateCount(box);
+  patchGroupCount(kind, currentGroupCount(kind));
+  updateGselPinnedTitle(box, kind);
+  refreshGselZones(box);
+  if (box) applyGselFilter(box);
+}
+function renderGselFilterChips(box, rows) {
+  var wrap = document.createElement('div');
+  wrap.className = 'gsel-filters';
+  wrap.setAttribute('role', 'group');
+  wrap.setAttribute('aria-label', '筛选群');
+  var present = Object.create(null);
+  rows.forEach(function (row) { present[String(row.category || 'other')] = true; });
+  var keys = ['all', 'suggested'];
+  ['course', 'activity', 'market', 'chat', 'other'].forEach(function (category) { if (present[category]) keys.push(category); });
+  var current = String(box.dataset.gselFilter || 'all');
+  if (keys.indexOf(current) < 0) { current = 'all'; box.dataset.gselFilter = 'all'; }
+  keys.forEach(function (key) {
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'group-filter-chip gsel-filter-chip';
+    button.dataset.gselFilter = key;
+    button.setAttribute('aria-pressed', key === current ? 'true' : 'false');
+    button.textContent = key === 'all' ? '全部' : key === 'suggested' ? '建议订阅' : (GSEL_CATEGORY_LABELS[key] || key);
+    wrap.appendChild(button);
+  });
+  return wrap;
+}
+function bindGroupPicker(kind, box) {
+  box.onclick = function (event) {
+    var target = event.target;
+    if (!target || !target.closest) return;
+    var chip = target.closest('.group-filter-chip[data-gsel-filter]');
+    if (chip) {
+      box.dataset.gselFilter = chip.getAttribute('data-gsel-filter') || 'all';
+      applyGselFilter(box);
+      return;
+    }
+    if (target.closest('[data-gsel-pick-all]')) {
+      pickerDirty[kind] = true;
+      Array.prototype.forEach.call(box.querySelectorAll('.wx-group-row[data-suggested="true"] input[type="checkbox"],.dt-group-row[data-suggested="true"] input[type="checkbox"]'), function (input) {
+        var row = input.closest('.wx-group-row,.dt-group-row');
+        if (row && row.hidden) return;
+        input.checked = true;
+        groupSyncTwins(box, String(input.value || ''), true);
+      });
+      groupUpdateCount(box);
+      patchGroupCount(kind, groupPickedCount(box));
+      return;
+    }
+    if (target.closest('[data-gsel-retry]')) { groupRetry(kind); return; }
+    if (target.closest('[data-gsel-resuggest]')) {
+      var button = target.closest('[data-gsel-resuggest]');
+      button.disabled = true; button.textContent = '正在重新识别…';
+      groupRetry(kind);
+    }
+  };
+  box.onchange = function (event) {
+    var input = event.target;
+    if (!input || input.type !== 'checkbox') return;
+    pickerDirty[kind] = true;
+    groupSyncTwins(box, String(input.value || ''), input.checked);
+    groupUpdateCount(box);
+    patchGroupCount(kind, groupPickedCount(box));
+  };
+  box.oninput = function (event) {
+    var node = event.target;
+    if (!node || !node.classList) return;
+    if (node.classList.contains('wx-alias')) {
+      var id = node.getAttribute('data-group');
+      pickerDirty.wechat = true;
+      groupSyncAlias(box, id, node.value);
+      wxAliases[id] = node.value;
+      updateWxRowDisplay(box, id, node.value);
+      return;
+    }
+    if (node.classList.contains('gsel-search')) applyGselFilter(box);
+  };
+}
+function renderGroupPicker(kind, payload) {
+  var boxId = groupBoxId(kind);
+  var box = document.getElementById(boxId);
+  if (!box) return;
+  var previousSearch = box.querySelector('.gsel-search');
+  var previousQuery = previousSearch ? String(previousSearch.value || '') : '';
+  var rows = Array.isArray(payload.groups) ? payload.groups.filter(function (row) { return row && groupIdOf(row); }) : [];
+  var harvest = harvestGroupEdits(kind,box,groupSelectedIds(kind),kind==='wechat'?wxAliases:null);
+  if (kind === 'wechat') { wxSelected = harvest.selected; wxAliases = harvest.aliases; } else { dtSelected = harvest.selected; }
+  renderSuggestionSource(kind === 'wechat' ? 'wx-suggest-source' : 'dt-suggest-source', payload.suggest_source, payload.suggest_error);
+  box.textContent = '';
+  box.classList.remove('setting-note');
+  // 顺序只认已保存订阅快照：已保存订阅的群（我的置顶）按源序在前，其余群按源序在后；
+  // 分类/建议只作徽标和筛选条件，未保存的草稿勾选不改变顺序。
+  var savedMap = Object.create(null);
+  savedGroupSelectedIds(kind).forEach(function (id) { savedMap[id] = true; });
+  var pinnedRows = rows.filter(function (row) {
+    var id = groupIdOf(row);
+    return !!savedMap[id] || row.pinned === true;
+  });
+  var restRows = rows.filter(function (row) {
+    var id = groupIdOf(row);
+    return !savedMap[id] && row.pinned !== true;
+  });
+  if (!rows.length) {
+    box.appendChild(groupEmptyNode(kind, payload));
+    bindGroupPicker(kind, box);
+    syncSavedGroupRows(kind);
+    return;
+  }
+  rows.forEach(function (row) {
+    var id = groupIdOf(row);
+    var readable = kind === 'wechat'
+      ? pickGroupReadableName(id, [row.remark, row.name])
+      : pickGroupReadableName(id, [row.name, row.title, row.remark]);
+    if (readable) rememberGroupName(kind === 'wechat' ? 'wechat' : 'dingtalk', id, readable);
+  });
+  var selected = groupSelectedIds(kind);
+  var aiDown = payload.suggest_source !== 'llm';
+  var root = document.createElement('div');
+  root.className = 'gsel';
+  var top = document.createElement('p');
+  top.className = 'gsel-top';
+  var totalSpan = document.createElement('span');
+  totalSpan.textContent = '共 ' + rows.length + ' 个群';
+  var suggestedSpan = document.createElement('span');
+  var suggestedCount = rows.filter(function (row) { return row.suggested; }).length;
+  suggestedSpan.textContent = (aiDown ? '关键词建议 ' : 'AI 建议订阅 ') + suggestedCount + ' 个';
+  var pickedSpan = document.createElement('span');
+  pickedSpan.setAttribute('data-gsel-count', '1');
+  pickedSpan.textContent = '已选 0 个';
+  top.appendChild(totalSpan); top.appendChild(suggestedSpan); top.appendChild(pickedSpan);
+  root.appendChild(top);
+  if (aiDown) {
+    var notice = document.createElement('p');
+    notice.className = 'gsel-notice';
+    notice.appendChild(document.createTextNode('AI 识别不可用，本批建议按群名关键词归类，仅供参考。'));
+    var resuggest = document.createElement('button');
+    resuggest.type = 'button'; resuggest.className = 'btn'; resuggest.dataset.gselResuggest = '1'; resuggest.textContent = '重新识别';
+    notice.appendChild(resuggest);
+    root.appendChild(notice);
+  }
+  root.appendChild(renderGselFilterChips(box, rows));
+  var controls = document.createElement('div');
+  controls.className = 'gsel-controls';
+  var search = document.createElement('input');
+  search.type = 'search'; search.className = 'gsel-search';
+  search.placeholder = '搜群名或群号…';
+  search.setAttribute('aria-label', '按群名搜索全部群');
+  search.value = previousQuery;
+  var pickAll = document.createElement('button');
+  pickAll.type = 'button'; pickAll.className = 'btn'; pickAll.dataset.gselPickAll='1'; pickAll.textContent = '全选建议';
+  controls.appendChild(search); controls.appendChild(pickAll);
+  root.appendChild(controls);
+  var allList = document.createElement('div');
+  allList.className = 'gsel-list';
+  allList.dataset.gselList = 'all';
+  var pinnedZone = gselZoneNode('pinned', gselZoneDefaultTitle(kind, 'pinned'));
+  pinnedZone.hidden = true;
+  var pinnedRowsBox = pinnedZone.querySelector('[data-gsel-zone-rows="pinned"]');
+  pinnedRows.forEach(function (row) { pinnedRowsBox.appendChild(groupRowNode(kind, row, selected.indexOf(groupIdOf(row)) >= 0)); });
+  var restZone = gselZoneNode('all', gselZoneDefaultTitle(kind, 'all'));
+  var restRowsBox = restZone.querySelector('[data-gsel-zone-rows="all"]');
+  restRows.forEach(function (row) { restRowsBox.appendChild(groupRowNode(kind, row, selected.indexOf(groupIdOf(row)) >= 0)); });
+  allList.appendChild(pinnedZone);
+  allList.appendChild(restZone);
+  root.appendChild(allList);
+  var nomatch = document.createElement('p');
+  nomatch.className = 'gsel-nomatch'; nomatch.dataset.gselNomatch = '1'; nomatch.hidden = true;
+  nomatch.textContent = '没有符合的群。换一个关键词或筛选试试。';
+  root.appendChild(nomatch);
+  box.appendChild(root);
+  bindGroupPicker(kind, box);
+  syncSavedGroupRows(kind);
+  groupUpdateCount(box);
+  applyGselFilter(box);
+}
+function groupPickerDialogEl(kind) { var cfg = GROUP_PICKER_DIALOGS[kind]; return cfg ? document.getElementById(cfg.dialog) : null; }
+function pickerDialogOpen(kind) { var dialog = groupPickerDialogEl(kind); return !!(dialog && !dialog.hidden); }
+function anyGroupPickerOpen() {
+  var ids = ['group-picker-dialog', 'wx-picker-dialog', 'dt-picker-dialog', 'cx-picker-dialog'];
+  for (var i = 0; i < ids.length; i += 1) { var el = document.getElementById(ids[i]); if (el && !el.hidden) return true; }
+  return false;
+}
+function showGroupPickerDialog(kind) {
+  var dialog = groupPickerDialogEl(kind);
+  if (!dialog) return;
+  dialog.hidden = false;
+  document.body.classList.add('group-picker-open');
+  var close = document.getElementById(GROUP_PICKER_DIALOGS[kind].close);
+  if (close && typeof close.focus === 'function') close.focus({preventScroll: true});
+}
+function hideGroupPickerDialog(kind) {
+  var dialog = groupPickerDialogEl(kind);
+  if (!dialog || dialog.hidden) return;
+  dialog.hidden = true;
+  if (!anyGroupPickerOpen()) document.body.classList.remove('group-picker-open');
+  var opener = document.getElementById(GROUP_PICKER_DIALOGS[kind].opener);
+  if (opener && typeof opener.focus === 'function') opener.focus({preventScroll: true});
+}
+function openWxPicker() {
+  wxSelected = wxSavedSelected.slice();
+  wxAliases = copyAliasMap(wxSavedAliases);
+  pickerDirty.wechat = false;
+  var message = document.getElementById('wx-picker-message');
+  var result = document.getElementById('wx-picker-result');
+  if (message) message.textContent = '点「拉取我的群」读取微信群。';
+  if (result) result.textContent = '';
+  var box = document.getElementById('wx-groups');
+  if (box) { box.textContent = ''; box.dataset.gselFilter = 'all'; box.classList.remove('setting-note'); }
+  if (wxLoaded && wxLastPayload) {
+    renderGroupPicker('wechat', wxLastPayload);
+  } else {
+    var source = document.getElementById('wx-suggest-source');
+    if (source) { source.textContent = ''; source.hidden = true; }
+    if (box) {
+      var hint = document.createElement('p');
+      hint.className = 'setting-note';
+      hint.textContent = '还没拉取微信群。点上面的「拉取我的群」读取。';
+      box.appendChild(hint);
+    }
+    syncSavedGroupRows('wechat');
+  }
+  showGroupPickerDialog('wechat');
+}
+function closeWxPicker() {
+  hideGroupPickerDialog('wechat');
+  wxSelected = wxSavedSelected.slice();
+  wxAliases = copyAliasMap(wxSavedAliases);
+  pickerDirty.wechat = false;
+  var result = document.getElementById('wx-picker-result');
+  if (result) result.textContent = '';
+}
+function openDtPicker() {
+  dtSelected = dtSavedSelected.slice();
+  pickerDirty.dingtalk = false;
+  var message = document.getElementById('dt-picker-message');
+  var result = document.getElementById('dt-picker-result');
+  if (message) message.textContent = '点「拉取我的群」读取钉钉群。';
+  if (result) result.textContent = '';
+  var box = document.getElementById('dt-groups');
+  if (box) { box.textContent = ''; box.dataset.gselFilter = 'all'; box.classList.remove('setting-note'); }
+  if (dtLoaded && dtLastPayload) {
+    renderGroupPicker('dingtalk', dtLastPayload);
+  } else {
+    var source = document.getElementById('dt-suggest-source');
+    if (source) { source.textContent = ''; source.hidden = true; }
+    if (box) {
+      var hint = document.createElement('p');
+      hint.className = 'setting-note';
+      hint.textContent = '还没拉取钉钉群。点上面的「拉取我的群」读取。';
+      box.appendChild(hint);
+    }
+    syncSavedGroupRows('dingtalk');
+  }
+  showGroupPickerDialog('dingtalk');
+}
+function closeDtPicker() {
+  hideGroupPickerDialog('dingtalk');
+  dtSelected = dtSavedSelected.slice();
+  pickerDirty.dingtalk = false;
+  var result = document.getElementById('dt-picker-result');
+  if (result) result.textContent = '';
+}
+function loadCxCourses() {
+  var button = document.getElementById('cx-load-courses');
+  var box = document.getElementById('cx-courses');
+  var message = document.getElementById('cx-picker-message');
+  if (!box) return;
+  if (button) button.disabled = true;
+  if (message) message.textContent = '正在读取课程…';
+  if (box) box.textContent = '';
+  if (box) { var loading = document.createElement('p'); loading.className = 'setting-note'; loading.textContent = '正在拉取…'; box.appendChild(loading); }
+  api('/api/chaoxing/courses').then(function (v) {
+    if (!v || !v.ok) throw new Error((v && v.error) || '课程读取失败');
+    var courses = Array.isArray(v.courses) ? v.courses : [];
+    renderCxCourses(courses);
+    if (message) message.textContent = '共 ' + courses.length + ' 门课程；勾选要订阅的课程后点「保存选择」。';
+  }).catch(function (error) {
+    var text = '拉取失败：' + ((error && error.message) || error);
+    if (message) message.textContent = text;
+    if (box) { box.textContent = ''; var note = document.createElement('p'); note.className = 'setting-note'; note.textContent = text; box.appendChild(note); }
+  }).then(function () { if (button) button.disabled = false; });
+}
+function cxCourseRowNode(row, id, shown, checked, savedOnly) {
+  var label = document.createElement('label');
+  label.className = 'preference cx-course-row';
+  if (savedOnly) label.setAttribute('data-saved-course', '1');
+  label.dataset.courseId = id;
+  label.dataset.search = [shown, row && row.course_name, row && row.name, id].filter(Boolean).join(' ').toLocaleLowerCase();
+  var input = document.createElement('input');
+  input.type = 'checkbox';
+  input.value=row.course_id||'';
+  if (!input.value) input.value=id;
+  input.checked = !!checked;
+  input.setAttribute('aria-label', '订阅课程 ' + shown);
+  input.onchange = function () { pickerDirty.cx = true; };
+  var span = document.createElement('span');
+  span.className = 'course-name';
+  span.textContent = shown;
+  label.appendChild(input); label.appendChild(span);
+  return label;
+}
+function ensureCxZones() {
+  var box = document.getElementById('cx-courses');
+  if (!box) return null;
+  if (box.querySelector('[data-gsel-zone="pinned"]')) return box;
+  box.textContent = '';
+  var pinned = gselZoneNode('pinned', gselZoneDefaultTitle('cx', 'pinned'));
+  pinned.hidden = true;
+  box.appendChild(pinned);
+  var allZone = gselZoneNode('all', gselZoneDefaultTitle('cx', 'all'));
+  allZone.hidden = true;
+  box.appendChild(allZone);
+  return box;
+}
+function renderCxCourses(rows) {
+  var box = document.getElementById('cx-courses');
+  if (!box) return;
+  var existing = box.querySelectorAll('input[type="checkbox"][value]');
+  if (existing.length) {
+    var picked = [];
+    Array.prototype.forEach.call(existing, function (input) { if (input.checked && input.value) picked.push(String(input.value)); });
+    cxSelected = normalizeIdList(picked);
+  }
+  box.textContent = '';
+  box.classList.remove('setting-note');
+  var list = Array.isArray(rows) ? rows : [];
+  cxLoaded = true;
+  cxLastRows = list.slice();
+  var items = [];
+  var seen = Object.create(null);
+  list.forEach(function (row) {
+    if (!row) return;
+    var id = String(row.course_id === null || row.course_id === undefined ? '' : row.course_id).trim();
+    if (!id || seen[id]) return;
+    seen[id] = true;
+    var cacheName = cxNames[id] || '';
+    var readable = pickGroupReadableName(id, [row.course_name, cacheName, row.name]);
+    if (readable) rememberGroupName('cx', id, readable);
+    items.push({row: row, id: id, shown: readable || displayName('', id, '未命名课程')});
+  });
+  // 排序只认已保存订阅快照：已订阅课程（我的置顶）按源序在前，其余课程保持源序；
+  // 未保存的草稿勾选不改变顺序。
+  var savedMap = Object.create(null);
+  cxSavedSelected.forEach(function (id) { savedMap[id] = true; });
+  var pinnedZone = gselZoneNode('pinned', gselZoneDefaultTitle('cx', 'pinned'));
+  pinnedZone.hidden = true;
+  var pinnedRows = pinnedZone.querySelector('[data-gsel-zone-rows="pinned"]');
+  var restZone = gselZoneNode('all', gselZoneDefaultTitle('cx', 'all'));
+  var restRows = restZone.querySelector('[data-gsel-zone-rows="all"]');
+  items.forEach(function (item) {
+    var node = cxCourseRowNode(item.row, item.id, item.shown, cxSelected.indexOf(item.id) >= 0, false);
+    if (savedMap[item.id]) pinnedRows.appendChild(node); else restRows.appendChild(node);
+  });
+  box.appendChild(pinnedZone);
+  box.appendChild(restZone);
+  syncSavedCourseRows();
+  if (!list.length) {
+    var empty = document.createElement('p');
+    empty.className = 'setting-note';
+    empty.textContent = '没有解析到课程。';
+    box.appendChild(empty);
+  }
+}
+function syncSavedCourseRows() {
+  var box = document.getElementById('cx-courses');
+  if (!box) return;
+  ensureCxZones();
+  Array.prototype.forEach.call(box.querySelectorAll('[data-saved-course]'), function (node) { node.remove(); });
+  var present = Object.create(null);
+  Array.prototype.forEach.call(box.querySelectorAll('input[type="checkbox"][value]'), function (input) { present[String(input.value || '')] = true; });
+  var target = box.querySelector('[data-gsel-zone-rows="pinned"]') || box;
+  cxSavedSelected.forEach(function (raw) {
+    var id = String(raw === null || raw === undefined ? '' : raw).trim();
+    if (!id || present[id]) return;
+    present[id] = true;
+    var shown = pickGroupReadableName(id, [cxNames[id]]) || displayName('', id, '未命名课程');
+    target.appendChild(cxCourseRowNode({course_id: id, course_name: cxNames[id] || ''}, id, shown, true, true));
+  });
+  updateGselPinnedTitle(box, 'cx');
+  refreshGselZones(box);
+}
+function openCxPicker() {
+  cxSelected = cxSavedSelected.slice();
+  pickerDirty.cx = false;
+  var message = document.getElementById('cx-picker-message');
+  var result = document.getElementById('cx-picker-result');
+  if (result) result.textContent = '';
+  var box = document.getElementById('cx-courses');
+  if (box) { box.textContent = ''; box.classList.remove('setting-note'); }
+  if (cxLoaded && Array.isArray(cxLastRows)) {
+    if (message) message.textContent = '勾选要订阅的课程后点「保存选择」。';
+    renderCxCourses(cxLastRows);
+  } else {
+    if (message) message.textContent = '还没拉取课程。点「拉取我的课程」读取。';
+    syncSavedCourseRows();
+  }
+  showGroupPickerDialog('cx');
+}
+function closeCxPicker() {
+  hideGroupPickerDialog('cx');
+  cxSelected = cxSavedSelected.slice();
+  pickerDirty.cx = false;
+  var result = document.getElementById('cx-picker-result');
+  if (result) result.textContent = '';
+}
+function applyGroupPickerSettingsSnapshot(kind, v) {
+  v = v || {};
+  if (kind === 'wechat') {
+    wxSavedSelected = normalizeIdList(v.wechat_group_whitelist);
+    wxSavedAliases = copyAliasMap(v.wechat_group_aliases);
+    updateGroupEntrySummary('wechat', wxSavedSelected.length);
+    if (!pickerDialogOpen('wechat') || !pickerDirty.wechat) {
+      wxSelected = wxSavedSelected.slice();
+      wxAliases = copyAliasMap(wxSavedAliases);
+      if (pickerDialogOpen('wechat')) {
+        var wbox = document.getElementById('wx-groups');
+        if (wbox) { wbox.textContent = ''; wbox.dataset.gselFilter = 'all'; wbox.classList.remove('setting-note'); }
+        if (wxLoaded && wxLastPayload) renderGroupPicker('wechat', wxLastPayload);
+        else syncSavedGroupRows('wechat');
+      }
+    }
+  } else if (kind === 'dingtalk') {
+    dtSavedSelected = normalizeIdList(v.dingtalk_group_whitelist);
+    updateGroupEntrySummary('dingtalk', dtSavedSelected.length);
+    if (!pickerDialogOpen('dingtalk') || !pickerDirty.dingtalk) {
+      dtSelected = dtSavedSelected.slice();
+      if (pickerDialogOpen('dingtalk')) {
+        var dbox = document.getElementById('dt-groups');
+        if (dbox) { dbox.textContent = ''; dbox.dataset.gselFilter = 'all'; dbox.classList.remove('setting-note'); }
+        if (dtLoaded && dtLastPayload) renderGroupPicker('dingtalk', dtLastPayload);
+        else syncSavedGroupRows('dingtalk');
+      }
+    }
+  } else {
+    cxSavedSelected = normalizeIdList(v.chaoxing_group_whitelist);
+    updateGroupEntrySummary('cx', cxSavedSelected.length);
+    if (!pickerDialogOpen('cx') || !pickerDirty.cx) {
+      cxSelected = cxSavedSelected.slice();
+      if (pickerDialogOpen('cx')) {
+        var cbox = document.getElementById('cx-courses');
+        if (cbox) { cbox.textContent = ''; cbox.classList.remove('setting-note'); }
+        if (cxLoaded && Array.isArray(cxLastRows)) renderCxCourses(cxLastRows);
+        else syncSavedCourseRows();
+      }
+    }
+  }
+}
+function saveWxSelection() {
+  var box = document.getElementById('wx-groups');
+  var save = document.getElementById('wx-selection-save');
+  var result = document.getElementById('wx-picker-result');
+  if (!box) return;
+  var boxes = box.querySelectorAll('input[type="checkbox"][value]');
+  var selected = [], seen = {};
+  Array.prototype.forEach.call(boxes, function (input) {
+    if (!input.checked) return;
+    var id = String(input.value || '').trim();
+    if (id && !seen[id]) { seen[id] = true; selected.push(id); }
+  });
+  if (!boxes.length) selected = wxSelected.slice();
+  var aliases = copyAliasMap(wxAliases);
+  Array.prototype.forEach.call(box.querySelectorAll('.wx-alias'), function (input) {
+    var id = String(input.getAttribute('data-group') || '').trim();
+    if (!id) return;
+    var value = String(input.value || '').trim();
+    if (value) aliases[id] = value; else delete aliases[id];
+  });
+  if (save) save.disabled = true;
+  if (result) result.textContent = '正在保存…';
+  api('/api/settings', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({wechat_group_whitelist: selected, wechat_group_aliases: aliases})}).then(function (v) {
+    if (!v || !v.ok) throw new Error((v && v.error) || '保存失败');
+    var saved = Array.isArray(v.wechat_group_whitelist) ? normalizeIdList(v.wechat_group_whitelist) : selected;
+    var savedAliases = v.wechat_group_aliases && typeof v.wechat_group_aliases === 'object' ? copyAliasMap(v.wechat_group_aliases) : aliases;
+    wxSavedSelected = saved.slice(); wxSelected = saved.slice();
+    wxSavedAliases = copyAliasMap(savedAliases); wxAliases = copyAliasMap(savedAliases);
+    pickerDirty.wechat = false;
+    updateGroupEntrySummary('wechat', saved.length);
+    var cardResult = document.getElementById('wx-result');
+    if (cardResult) cardResult.textContent = '订阅群已保存。';
+    closeWxPicker();
+    if (settingsRefreshHandlers.wechat) settingsRefreshHandlers.wechat();
+  }).catch(function (error) {
+    if (result) result.textContent = '保存失败：' + ((error && error.message) || error);
+  }).then(function () { if (save) save.disabled = false; });
+}
+function saveDtSelection() {
+  var box = document.getElementById('dt-groups');
+  var save = document.getElementById('dt-selection-save');
+  var result = document.getElementById('dt-picker-result');
+  if (!box) return;
+  var boxes = box.querySelectorAll('input[type="checkbox"][value]');
+  var selected = [], seen = {};
+  Array.prototype.forEach.call(boxes, function (input) {
+    if (!input.checked) return;
+    var id = String(input.value || '').trim();
+    if (id && !seen[id]) { seen[id] = true; selected.push(id); }
+  });
+  if (!boxes.length) selected = dtSelected.slice();
+  if (save) save.disabled = true;
+  if (result) result.textContent = '正在保存…';
+  api('/api/settings', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({dingtalk_group_whitelist: selected})}).then(function (v) {
+    if (!v || !v.ok) throw new Error((v && v.error) || '保存失败');
+    var saved = Array.isArray(v.dingtalk_group_whitelist) ? normalizeIdList(v.dingtalk_group_whitelist) : selected;
+    dtSavedSelected = saved.slice(); dtSelected = saved.slice();
+    pickerDirty.dingtalk = false;
+    updateGroupEntrySummary('dingtalk', saved.length);
+    var cardResult = document.getElementById('dt-result');
+    if (cardResult) cardResult.textContent = '订阅群已保存。';
+    closeDtPicker();
+    if (settingsRefreshHandlers.dingtalk) settingsRefreshHandlers.dingtalk();
+  }).catch(function (error) {
+    if (result) result.textContent = '保存失败：' + ((error && error.message) || error);
+  }).then(function () { if (save) save.disabled = false; });
+}
+function saveCxSelection() {
+  var box = document.getElementById('cx-courses');
+  var save = document.getElementById('cx-selection-save');
+  var result = document.getElementById('cx-picker-result');
+  if (!box) return;
+  var boxes = box.querySelectorAll('input[type="checkbox"][value]');
+  var selected = [], seen = {};
+  Array.prototype.forEach.call(boxes, function (input) {
+    if (!input.checked) return;
+    var id = String(input.value || '').trim();
+    if (id && !seen[id]) { seen[id] = true; selected.push(id); }
+  });
+  if (!boxes.length) selected = cxSelected.slice();
+  if (save) save.disabled = true;
+  if (result) result.textContent = '正在保存…';
+  api('/api/settings', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({chaoxing_group_whitelist: selected})}).then(function (v) {
+    if (!v || !v.ok) throw new Error((v && v.error) || '服务端未保存设置');
+    var saved = Array.isArray(v.chaoxing_group_whitelist) ? normalizeIdList(v.chaoxing_group_whitelist) : selected;
+    cxSavedSelected = saved.slice(); cxSelected = saved.slice();
+    pickerDirty.cx = false;
+    updateGroupEntrySummary('cx', saved.length);
+    var cardResult = document.getElementById('cx-result');
+    if (cardResult) cardResult.textContent = '订阅课程已保存。';
+    closeCxPicker();
+    if (settingsRefreshHandlers.chaoxing) settingsRefreshHandlers.chaoxing();
+  }).catch(function (error) {
+    if (result) result.textContent = '保存失败：' + ((error && error.message) || error);
+  }).then(function () { if (save) save.disabled = false; });
+}
+function initIndependentGroupPickers() {
+  ['wechat', 'dingtalk', 'cx'].forEach(function (kind) {
+    var dialog = groupPickerDialogEl(kind);
+    if (!dialog) return;
+    var close = function () { if (kind === 'wechat') closeWxPicker(); else if (kind === 'dingtalk') closeDtPicker(); else closeCxPicker(); };
+    var closeButton = document.getElementById(GROUP_PICKER_DIALOGS[kind].close);
+    if (closeButton) closeButton.onclick = close;
+    var cancelButton = document.getElementById(GROUP_PICKER_DIALOGS[kind].cancel);
+    if (cancelButton) cancelButton.onclick = close;
+    dialog.onclick = function (event) { if (event.target === dialog) close(); };
+  });
+  var wxSave = document.getElementById('wx-selection-save');
+  if (wxSave) wxSave.onclick = saveWxSelection;
+  var dtSave = document.getElementById('dt-selection-save');
+  if (dtSave) dtSave.onclick = saveDtSelection;
+  var cxSave = document.getElementById('cx-selection-save');
+  if (cxSave) cxSave.onclick = saveCxSelection;
+  var cxAll = document.getElementById('cx-select-all');
+  if (cxAll) cxAll.onclick = function () {
+    var box = document.getElementById('cx-courses');
+    if (!box) return;
+    pickerDirty.cx = true;
+    Array.prototype.forEach.call(box.querySelectorAll('input[type="checkbox"][value]'), function (input) { input.checked = true; });
+  };
+  document.addEventListener('keydown', function (event) {
+    if (event.key !== 'Escape') return;
+    ['wechat', 'dingtalk', 'cx'].forEach(function (kind) {
+      if (!pickerDialogOpen(kind)) return;
+      event.preventDefault();
+      if (kind === 'wechat') closeWxPicker(); else if (kind === 'dingtalk') closeDtPicker(); else closeCxPicker();
+    });
+  });
+}
 var settingsRenderSeq = 0;
 function loadSettings(restoreScroll) {
 
@@ -646,8 +1641,6 @@ function loadSettings(restoreScroll) {
    updateCard.innerHTML = '<div class="section-head"><h2 class="section-title">版本更新</h2><span id="update-current" class="count-pill">读取中…</span></div><p id="update-checked" class="setting-note" role="status" aria-live="polite"></p><fieldset class="login-choice"><legend>更新通道</legend><label><input type="radio" name="update-channel" value="stable"> 正式版（稳定）</label><label><input type="radio" name="update-channel" value="beta"> 测试版（尝鲜）</label></fieldset><label class="preference"><input id="patch-auto" type="checkbox"><span><strong>自动下载更新包</strong><small>新版本和同版本修复包都会在后台下好，不会自己重启；关掉仍可手动检查</small></span></label><p id="patch-auto-result" class="setting-note" role="status" aria-live="polite"></p><p id="update-channel-result" class="setting-note" role="status" aria-live="polite"></p><div class="update-actions"><button id="update-check" class="btn" type="button">检查更新</button><button id="update-apply" class="btn primary" type="button" hidden>下载更新包</button><button id="update-abandon" class="btn" type="button" hidden>放弃本次下载</button><button id="update-rollback" class="btn" type="button" hidden>回到上一版</button></div><p id="update-rollback-result" class="setting-note" role="status" aria-live="polite"></p><div id="update-latest" class="update-latest" hidden><p id="update-latest-title" class="update-latest-title"></p><div id="update-notes" class="update-notes"></div><p id="update-size" class="setting-note"></p><p id="update-pending-note" class="setting-note" hidden>更新包已就绪。点右下角托盘图标 →『重启并更新』，约 10–30 秒后会自动换好并重开。</p><p class="setting-note">更新包下载好后不会自己装；点托盘『重启并更新』才换新版，数据不会丢。</p><a id="update-link" class="setting-note" target="_blank" rel="noopener noreferrer" hidden>查看完整更新说明 ↗</a></div><p id="update-status" class="update-status" role="status" aria-live="polite"></p>';
   root.appendChild(updateCard);
   setupUpdateCard();
-  function renderSuggestionSource(id, source, error) { var box=document.getElementById(id);box.textContent='';box.hidden=false;box.dataset.source=source==='llm'||source==='heuristic'?source:'unknown';var strong=document.createElement('strong');strong.textContent=source==='llm'?'AI 识别':source==='heuristic'?'按关键词识别':'来源未提供';box.appendChild(strong);if(error){var note=document.createElement('span');note.textContent=' '+error;box.appendChild(note);} }
-  function appendRecommendation(meta, row) { var category=document.createElement('span');category.className='category-badge';category.textContent=groupCategoryName(row.category);meta.appendChild(category);if(row.suggested){var badge=document.createElement('span');badge.className='suggest-badge';badge.textContent='建议订阅';meta.appendChild(badge);}if(row.reason){var reason=document.createElement('span');reason.className='suggest-reason';reason.textContent=row.reason;meta.appendChild(reason);} }
    var backupCard=el('section','surface hosting-settings');
    backupCard.id='backup-card';
    backupCard.dataset.settingAnchor='backup';
@@ -664,8 +1657,9 @@ function loadSettings(restoreScroll) {
      }).catch(function(error){result.textContent='备份失败：'+error.message;}).then(function(){button.disabled=false;});
    };
   var cxBox = el('section', 'surface hosting-settings');cxBox.id='chaoxing-settings-card';cxBox.dataset.settingAnchor='chaoxing';
-   cxBox.innerHTML='<h2 class="section-title">学习通</h2><p class="setting-note">只读课程通知，登录凭证只存在本机。</p><label class="preference"><input id="cx-enabled" type="checkbox"><span><strong>启用学习通</strong><small>只同步勾选的课程。</small></span></label><div id="cx-cred-methods"><section id="cx-auto-option" class="cx-auto-block"><div class="cx-cred-actions"><a class="btn primary" href="https://i.chaoxing.com/" target="_blank" rel="noopener noreferrer">打开学习通登录页</a><button id="cx-auto-cred" class="btn" type="button">自动获取登录凭证</button></div><p id="cx-auto-result" class="setting-note" role="status" aria-live="polite">还没获取登录凭证。</p><ul id="cx-auto-attempts" class="setting-note" aria-label="浏览器检查结果"></ul></section><details id="cx-manual-option"><summary>自动获取失败？手动粘贴登录凭证</summary><label class="field" for="cx-manual-cred"><span>学习通登录凭证</span><textarea id="cx-manual-cred" rows="5" autocomplete="off" spellcheck="false" placeholder="粘贴登录凭证内容"></textarea></label><button id="cx-manual-cred-save" class="btn" type="button">保存并校验</button><p id="cx-manual-cred-result" class="setting-note" role="status" aria-live="polite"></p></details></div><div class="field"><span>我的课程</span><button id="cx-load-courses" class="btn" type="button">拉取我的课程</button></div><div id="cx-courses" class="setting-note">还没拉取课程。</div><button id="cx-save" class="btn primary" type="button">保存学习通设置</button><p id="cx-status" class="setting-note" role="status" aria-live="polite">正在读取状态…</p><button id="cx-validate" class="btn" type="button">校验登录凭证</button><p id="cx-cred-state" class="setting-note" role="status" aria-live="polite"></p><p id="cx-result" class="setting-note" role="status"></p>';
+   cxBox.innerHTML='<h2 class="section-title">学习通</h2><p class="setting-note">只读课程通知，登录凭证只存在本机。</p><label class="preference"><input id="cx-enabled" type="checkbox"><span><strong>启用学习通</strong><small>只同步勾选的课程。</small></span></label><div id="cx-cred-methods"><section id="cx-auto-option" class="cx-auto-block"><div class="cx-cred-actions"><a class="btn primary" href="https://i.chaoxing.com/" target="_blank" rel="noopener noreferrer">打开学习通登录页</a><button id="cx-auto-cred" class="btn" type="button">自动获取登录凭证</button></div><p id="cx-auto-result" class="setting-note" role="status" aria-live="polite">还没获取登录凭证。</p><ul id="cx-auto-attempts" class="setting-note" aria-label="浏览器检查结果"></ul></section><details id="cx-manual-option"><summary>自动获取失败？手动粘贴登录凭证</summary><label class="field" for="cx-manual-cred"><span>学习通登录凭证</span><textarea id="cx-manual-cred" rows="5" autocomplete="off" spellcheck="false" placeholder="粘贴登录凭证内容"></textarea></label><button id="cx-manual-cred-save" class="btn" type="button">保存并校验</button><p id="cx-manual-cred-result" class="setting-note" role="status" aria-live="polite"></p></details></div><div class="group-entry"><div class="group-entry-text"><strong>订阅课程</strong><span id="cx-group-entry-summary" role="status" aria-live="polite">还没选择要订阅的课程</span></div><button id="cx-open-courses" class="btn" type="button" aria-haspopup="dialog" aria-controls="cx-picker-dialog">选择订阅课程</button></div><button id="cx-save" class="btn primary" type="button">保存学习通设置</button><p id="cx-status" class="setting-note" role="status" aria-live="polite">正在读取状态…</p><button id="cx-validate" class="btn" type="button">校验登录凭证</button><p id="cx-cred-state" class="setting-note" role="status" aria-live="polite"></p><p id="cx-result" class="setting-note" role="status"></p>';
    root.appendChild(cxBox);
+   var cxOpenButton=document.getElementById('cx-open-courses');if(cxOpenButton)cxOpenButton.onclick=openCxPicker;
    // 手动 Cookie 区（卡片此刻才存在）：粘贴 cURL 自动提取 + 保存按钮接线。
    var manualCookieInput=document.getElementById('cx-manual-cred');
    if(manualCookieInput)manualCookieInput.addEventListener('paste',handleCurlPaste);
@@ -682,296 +1676,22 @@ function loadSettings(restoreScroll) {
     .catch(function(error){result.textContent=String(error&&error.message||error);})
     .then(function(){manualCookieButton.disabled=false;});
 };
-    /* —— 群选择区（微信/钉钉共用） ——
-       拉取成功后不能把上百个群一屏铺开：顶部先给「共 N 个群」，推荐区按类别分组可折叠，
-       「全部群聊」默认收起、展开可搜——用户才看得出这是不是全部，也才找得到某个群。 */
-    var GROUP_CATS=['course','activity','market','chat','other'];
-    function groupBoxId(kind){return kind==='wechat'?'wx-groups':'dt-groups';}
-    function groupIdOf(row){var value=row.id!==undefined&&row.id!==null?row.id:row.cid;return String(value===null||value===undefined?'':value);}
-    function groupTitleOf(row){
-      var raw=row.name!==undefined&&row.name!==null?row.name:row.title;
-      var name=String(raw===null||raw===undefined?'':raw).trim();
-      if(name)return name;
-      var id=groupIdOf(row);
-      // 钉钉有的会话没有标题：只显示裸群号等于没信息，给「未命名会话（616…）」仍能认出来。
-      return '未命名会话（'+(id.length>6?id.slice(0,6)+'…':id)+'）';
-    }
-    function groupRowLabel(kind,row){
-      var id=groupIdOf(row),title=groupTitleOf(row);
-      var text=title===id?id:title+' ('+id+')';
-      if(kind==='dingtalk')text+=' · '+String(row.members||0)+' 人';
-      return text;
-    }
-    function groupSelectedIds(kind){return (kind==='wechat'?wxSelected:dtSelected)||[];}
-    function groupPickedCount(box){
-      var seen={},count=0;
-      if(!box||!box.querySelectorAll)return 0;
-      Array.prototype.forEach.call(box.querySelectorAll('input[type="checkbox"][value]'),function(input){
-        var id=String(input.value||'');
-        if(!input.checked||!id||seen[id])return;
-        seen[id]=true;count+=1;
-      });
-      return count;
-    }
-    function groupSyncTwins(box,id,checked){
-      Array.prototype.forEach.call(box.querySelectorAll('input[type="checkbox"][value]'),function(input){
-        if(String(input.value||'')===id)input.checked=checked;
-      });
-    }
-    function groupSyncAlias(box,id,value){
-      Array.prototype.forEach.call(box.querySelectorAll('.wx-alias'),function(input){
-        if(input.getAttribute('data-group')===id&&input.value!==value)input.value=value;
-      });
-    }
-    function groupUpdateCount(box){
-      var node=box?box.querySelector('[data-gsel-count]'):null;
-      if(node)node.textContent='已选 '+groupPickedCount(box)+' 个';
-    }
-    function groupRowNode(kind,row,checked){
-      var id=groupIdOf(row);
-      var wrap=document.createElement('div');
-      wrap.className='preference '+(kind==='wechat'?'wx-group-row':'dt-group-row');
-      wrap.dataset.suggested=row.suggested?'true':'false';
-      wrap.dataset.search=(groupTitleOf(row)+' '+id).toLocaleLowerCase();
-      var label=document.createElement('label');
-      label.className='preference';
-      var input=document.createElement('input');
-      input.type='checkbox';input.value=id;input.checked=!!checked;
-      var meta=document.createElement('span');
-      meta.className='group-meta';
-      var name=document.createElement('span');
-      name.className='group-name';
-      name.textContent=groupRowLabel(kind,row);
-      meta.appendChild(name);
-      appendRecommendation(meta,row);
-      label.appendChild(input);label.appendChild(meta);
-      wrap.appendChild(label);
-      if(kind==='wechat'){
-        var alias=document.createElement('input');
-        alias.type='text';alias.className='wx-alias';
-        alias.placeholder='别名（可选）';
-        alias.setAttribute('data-group',id);
-        alias.setAttribute('aria-label','群 '+id+' 的别名');
-        alias.value=Object.prototype.hasOwnProperty.call(wxAliases,id)?wxAliases[id]:String(row.alias||'');
-        wrap.appendChild(alias);
-      }
-      return wrap;
-    }
-    function groupCategoryBlock(kind,label,rows,selected){
-      var block=document.createElement('div');
-      block.className='gsel-cat';
-      var heading=document.createElement('h3');
-      heading.textContent=label+'（'+rows.length+'）';
-      block.appendChild(heading);
-      var list=document.createElement('div');
-      list.className='gsel-list';
-      rows.forEach(function(row){list.appendChild(groupRowNode(kind,row,selected.indexOf(groupIdOf(row))>=0));});
-      block.appendChild(list);
-      return block;
-    }
-    function groupFoldButton(boxId,key,label,open){
-      var button=document.createElement('button');
-      button.type='button';
-      button.className='gsel-fold';
-      button.dataset.gselFold=key;
-      button.setAttribute('aria-expanded',open?'true':'false');
-      button.setAttribute('aria-controls',boxId+'-'+key);
-      button.appendChild(document.createTextNode(label));
-      var chev=document.createElement('span');
-      chev.className='gsel-chev';
-      chev.setAttribute('aria-hidden','true');
-      button.appendChild(chev);
-      return button;
-    }
-    function groupEmptyNode(kind,payload){
-      var wrap=document.createElement('div');
-      wrap.className='gsel-empty';
-      var reason=String(payload.error_hint||payload.error||'').trim();
-      var note=document.createElement('p');
-      note.className='setting-note';
-      note.textContent=reason?('没有解析到群：'+reason+'（确认已登录，再点「再试一次」）'):'没有解析到群。按下面三步自查，再点「再试一次」。';
-      wrap.appendChild(note);
-      var steps=document.createElement('ol');
-      [
-        '确认'+(kind==='wechat'?'微信':'钉钉')+'已在这台电脑上登录，和小诺用的是同一个 Windows 账号。',
-        kind==='wechat'?'确认「微信数据目录」填写正确（微信 → 设置 → 文件管理 里的位置）。':'确认钉钉正常打开过一次，未停留在登录页。',
-        '刚登录或刚升级时索引尚未建立完成，请等待 1 分钟后重试。'
-      ].forEach(function(text){var li=document.createElement('li');li.textContent=text;steps.appendChild(li);});
-      wrap.appendChild(steps);
-      var retry=document.createElement('button');
-      retry.type='button';retry.className='btn primary';retry.dataset.gselRetry='1';retry.textContent='再试一次';
-      wrap.appendChild(retry);
-      return wrap;
-    }
-    function groupRetry(kind){var button=document.getElementById(kind==='wechat'?'wx-load-groups':'dt-load-groups');if(button&&!button.disabled)button.click();}
-    function groupFilterAll(box,query){
-      var list=box.querySelector('[data-gsel-list="all"]');
-      if(!list)return;
-      var text=String(query||'').trim().toLocaleLowerCase();
-      var shown=0;
-      Array.prototype.forEach.call(list.querySelectorAll('.wx-group-row,.dt-group-row'),function(row){
-        var hit=!text||String(row.dataset.search||'').indexOf(text)>=0;
-        row.hidden=!hit;
-        if(hit)shown+=1;
-      });
-      var none=box.querySelector('[data-gsel-nomatch]');
-      if(none)none.hidden=shown>0;
-    }
-    function bindGroupPicker(kind,box){
-      box.onclick=function(event){
-        var target=event.target;
-        if(!target||!target.closest)return;
-        var fold=target.closest('[data-gsel-fold]');
-        if(fold){
-          var key=fold.getAttribute('data-gsel-fold');
-          var body=box.querySelector('[data-gsel-body="'+key+'"]');
-          var open=fold.getAttribute('aria-expanded')==='true';
-          fold.setAttribute('aria-expanded',open?'false':'true');
-          if(body)body.hidden=open;
-          return;
-        }
-        if(target.closest('[data-gsel-pick-all]')){
-          Array.prototype.forEach.call(box.querySelectorAll('.wx-group-row[data-suggested="true"] input[type="checkbox"],.dt-group-row[data-suggested="true"] input[type="checkbox"]'),function(input){
-            input.checked=true;
-            groupSyncTwins(box,String(input.value||''),true);
-          });
-          groupUpdateCount(box);
-          patchGroupCount(kind,groupPickedCount(box));
-          return;
-        }
-        if(target.closest('[data-gsel-retry]')){groupRetry(kind);return;}
-        if(target.closest('[data-gsel-resuggest]')){
-          // 建议是随群列表一起返回的（后端没有单独的「重新识别」接口），只能重跑一次拉取。
-          var button=target.closest('[data-gsel-resuggest]');
-          button.disabled=true;button.textContent='正在重新识别…';
-          groupRetry(kind);
-        }
-      };
-      box.onchange=function(event){
-        var input=event.target;
-        if(!input||input.type!=='checkbox')return;
-        groupSyncTwins(box,String(input.value||''),input.checked);
-        groupUpdateCount(box);
-        patchGroupCount(kind,groupPickedCount(box));
-      };
-      box.oninput=function(event){
-        var node=event.target;
-        if(!node||!node.classList)return;
-        if(node.classList.contains('wx-alias')){groupSyncAlias(box,node.getAttribute('data-group'),node.value);return;}
-        if(node.classList.contains('gsel-search'))groupFilterAll(box,node.value);
-      };
-    }
-    function renderGroupPicker(kind,payload){
-      var boxId=groupBoxId(kind);
-      var box=document.getElementById(boxId);
-      if(!box)return;
-      var rows=Array.isArray(payload.groups)?payload.groups:[];
-      var harvest=harvestGroupEdits(kind,box,groupSelectedIds(kind),kind==='wechat'?wxAliases:null);
-      if(kind==='wechat'){wxSelected=harvest.selected;wxAliases=harvest.aliases;}else{dtSelected=harvest.selected;}
-      renderSuggestionSource(kind==='wechat'?'wx-suggest-source':'dt-suggest-source',payload.suggest_source,payload.suggest_error);
-      box.textContent='';
-      // 占位文案的 .setting-note（灰、小字）不能遗传给整块列表，否则群名全变成小灰字。
-      box.classList.remove('setting-note');
-      if(!rows.length){box.appendChild(groupEmptyNode(kind,payload));syncSavedGroupRows(kind);return;}
-      var selected=groupSelectedIds(kind);
-      var aiDown=payload.suggest_source!=='llm';
-      var root=document.createElement('div');
-      root.className='gsel';
-      var top=document.createElement('p');
-      top.className='gsel-top';
-      var totalSpan=document.createElement('span');
-      totalSpan.textContent='共 '+rows.length+' 个群';
-      var suggestedSpan=document.createElement('span');
-      var suggestedCount=rows.filter(function(row){return row.suggested;}).length;
-      suggestedSpan.textContent=(aiDown?'关键词建议 ':'AI 建议订阅 ')+suggestedCount+' 个';
-      var pickedSpan=document.createElement('span');
-      pickedSpan.setAttribute('data-gsel-count','1');
-      pickedSpan.textContent='已选 0 个';
-      top.appendChild(totalSpan);top.appendChild(suggestedSpan);top.appendChild(pickedSpan);
-      root.appendChild(top);
-      if(aiDown){
-        var notice=document.createElement('p');
-        notice.className='gsel-notice';
-        notice.appendChild(document.createTextNode('AI 识别不可用，本批建议按群名关键词归类，仅供参考。'));
-        var resuggest=document.createElement('button');
-        resuggest.type='button';resuggest.className='btn';resuggest.dataset.gselResuggest='1';resuggest.textContent='重新识别';
-        notice.appendChild(resuggest);
-        root.appendChild(notice);
-      }
-      var recRows=rows.filter(function(row){return row.suggested;});
-      var recSection=document.createElement('section');
-      recSection.className='gsel-sec';
-      var recHead=document.createElement('div');
-      recHead.className='gsel-sec-head';
-      recHead.appendChild(groupFoldButton(boxId,'rec',(aiDown?'关键词建议':'建议订阅')+'（'+recRows.length+' 个）',true));
-      var pickAll=document.createElement('button');
-      pickAll.type='button';pickAll.className='btn';pickAll.dataset.gselPickAll='1';pickAll.textContent='全选建议';
-      recHead.appendChild(pickAll);
-      recSection.appendChild(recHead);
-      var recBody=document.createElement('div');
-      recBody.className='gsel-sec-body';
-      recBody.dataset.gselBody='rec';
-      recBody.id=boxId+'-rec';
-      GROUP_CATS.forEach(function(category){
-        var members=recRows.filter(function(row){return String(row.category||'other')===category;});
-        if(!members.length)return;
-        recBody.appendChild(groupCategoryBlock(kind,groupCategoryName(category),members,selected));
-      });
-      if(!recRows.length){
-        var none=document.createElement('p');
-        none.className='setting-note';
-        none.textContent='这批没有可推荐的群，可在下方「全部群聊」中勾选。';
-        recBody.appendChild(none);
-      }
-      recSection.appendChild(recBody);
-      root.appendChild(recSection);
-      var allSection=document.createElement('section');
-      allSection.className='gsel-sec';
-      var allHead=document.createElement('div');
-      allHead.className='gsel-sec-head';
-      allHead.appendChild(groupFoldButton(boxId,'all','全部群聊（'+rows.length+' 个）',false));
-      allSection.appendChild(allHead);
-      var allBody=document.createElement('div');
-      allBody.className='gsel-sec-body';
-      allBody.dataset.gselBody='all';
-      allBody.id=boxId+'-all';
-      allBody.hidden=true;
-      var search=document.createElement('input');
-      search.type='search';search.className='gsel-search';
-      search.placeholder='搜群名或群号…';
-      search.setAttribute('aria-label','按群名搜索全部群');
-      allBody.appendChild(search);
-      var allList=document.createElement('div');
-      allList.className='gsel-list';
-      allList.dataset.gselList='all';
-      rows.forEach(function(row){allList.appendChild(groupRowNode(kind,row,selected.indexOf(groupIdOf(row))>=0));});
-      allBody.appendChild(allList);
-      var nomatch=document.createElement('p');
-      nomatch.className='gsel-nomatch';nomatch.dataset.gselNomatch='1';nomatch.hidden=true;
-      nomatch.textContent='没有匹配的群。可以换一个关键词。';
-      allBody.appendChild(nomatch);
-      allSection.appendChild(allBody);
-      root.appendChild(allSection);
-      box.appendChild(root);
-      bindGroupPicker(kind,box);
-      syncSavedGroupRows(kind);
-      groupUpdateCount(box);
-    }
    var dtBox=el('section','surface hosting-settings dingtalk-settings');dtBox.id='dingtalk-settings-card';dtBox.dataset.settingAnchor='dingtalk';
-    dtBox.innerHTML='<h2 class="section-title">钉钉</h2><p class="setting-note">只读本机钉钉，只同步勾选的群。</p><label class="preference"><input id="dt-enabled" type="checkbox"><span><strong>启用钉钉</strong><small>需先登录电脑版钉钉。</small></span></label><p id="dt-status" class="setting-note" role="status" aria-live="polite">正在检测…</p><div class="field"><span>我的群</span><button id="dt-load-groups" class="btn" type="button">拉取我的群</button><button id="dt-cancel-groups" class="btn" type="button" hidden>取消拉取</button></div><div id="dt-suggest-source" class="group-source" hidden></div><div id="dt-groups" class="setting-note">还没拉取钉钉群。</div><button id="dt-save" class="btn primary" type="button">保存钉钉设置</button><p id="dt-result" class="setting-note" role="status" aria-live="polite"></p><p id="dt-scan" class="setting-note" role="status" aria-live="polite"></p><div class="rail-actions"><button id="dt-reconnect" class="btn" type="button" hidden>重连监听</button><button id="dt-scan-now" class="btn" type="button">立即扫描一次</button></div>';
+    dtBox.innerHTML='<h2 class="section-title">钉钉</h2><p class="setting-note">只读本机钉钉，只同步勾选的群。</p><label class="preference"><input id="dt-enabled" type="checkbox"><span><strong>启用钉钉</strong><small>需先登录电脑版钉钉。</small></span></label><p id="dt-status" class="setting-note" role="status" aria-live="polite">正在检测…</p><div class="group-entry"><div class="group-entry-text"><strong>订阅群</strong><span id="dt-group-entry-summary" role="status" aria-live="polite">还没选择要订阅的群</span></div><button id="dt-open-groups" class="btn" type="button" aria-haspopup="dialog" aria-controls="dt-picker-dialog">选择订阅群</button></div><button id="dt-save" class="btn primary" type="button">保存钉钉设置</button><p id="dt-result" class="setting-note" role="status" aria-live="polite"></p><p id="dt-scan" class="setting-note" role="status" aria-live="polite"></p><div class="rail-actions"><button id="dt-reconnect" class="btn" type="button" hidden>重连监听</button><button id="dt-scan-now" class="btn" type="button">立即扫描一次</button></div>';
     root.appendChild(dtBox);
-    var dtSelected=[];var dtLoaded=false;
-    function renderDingtalkGroups(payload){dtLoaded=true;renderGroupPicker('dingtalk',payload);}
-    api('/api/settings').then(function(v){document.getElementById('dt-enabled').checked=!!v.dingtalk_enabled;dtSelected=v.dingtalk_group_whitelist||[];syncSavedGroupRows('dingtalk');});
+    var dtOpenButton=document.getElementById('dt-open-groups');if(dtOpenButton)dtOpenButton.onclick=openDtPicker;
+    function renderDingtalkGroups(payload){dtLoaded=true;dtLastPayload=payload;renderGroupPicker('dingtalk',payload);}
+    api('/api/settings').then(function(v){document.getElementById('dt-enabled').checked=!!v.dingtalk_enabled;applyGroupPickerSettingsSnapshot('dingtalk',v);});
     // 扫描启动失败的真原因不能被 1.5 秒一次的轮询冲掉：拦 30 秒（同 guide.js 的 holdSetupStatus 写法）。
     var wxScanHoldUntil=0;
     function updateScanStatus(source){if(source==='wechat'&&Date.now()<wxScanHoldUntil)return;api('/api/'+source+'/status').then(function(v){var target=document.getElementById(source==='dingtalk'?'dt-scan':'wx-scan');if(!target)return;if(v.scan_state==='running')target.textContent='⟳ '+(v.scan_stage||'正在扫描…')+' 已用 '+Number(v.scan_elapsed_seconds||0).toFixed(1)+' 秒';else if(v.scan_state==='error'){var scanMsg=v.error_hint||v.last_error||v.scan_stage||'未知错误';if(v.detail)scanMsg+='（'+v.detail+'）';target.textContent='扫描失败：'+scanMsg;}else if(v.last_read_at)target.textContent='最近读取：'+v.last_read_at+(v.last_read_seconds?'，用时 '+Number(v.last_read_seconds).toFixed(1)+' 秒':'');else target.textContent=v.scan_state==='disabled'?'扫描未启用':'等待扫描';}).catch(function(e){var target=document.getElementById(source==='dingtalk'?'dt-scan':'wx-scan');if(target)target.textContent='状态读取失败：'+e.message;});}
  function refreshDingtalkStatus(){api('/api/dingtalk/status').then(function(v){var node=document.getElementById('dt-status');node.textContent=v.state||'状态未知';node.dataset.state=v.running?'ok':(v.enabled?'warn':'');var reconnect=document.getElementById('dt-reconnect');if(reconnect)reconnect.hidden=!(v.enabled&&!v.running&&Number(v.groups||0)>0);updateScanStatus('dingtalk');}).catch(function(e){document.getElementById('dt-status').textContent='状态读取失败：'+e.message;});}
+    settingsRefreshHandlers.dingtalk=refreshDingtalkStatus;
     refreshDingtalkStatus();
     setupGroupPull({path:'/api/dingtalk/groups',boxId:'dt-groups',buttonId:'dt-load-groups',cancelButtonId:'dt-cancel-groups',idleButtonText:'拉取我的群',busyButtonText:'正在拉取…',busyCopy:'正在读取钉钉群…',longWaitCopy:function(){return '首次读取可能较久，正在扫描数据库…';},render:renderDingtalkGroups});
      document.getElementById('dt-scan-now').onclick=function(){var button=this;button.disabled=true;api('/api/dingtalk/scan',{method:'POST',body:'{}'}).then(function(v){if(v.started===false){var box=document.getElementById('dt-scan');if(v.already_running){box.textContent=v.message||'扫描正在进行中，等这一轮跑完会自动刷新。';updateScanStatus('dingtalk');}else if(v.ok){box.textContent='未开始扫描：'+(v.error||'先勾选并保存群，或先启用钉钉');}else{box.textContent='扫描启动失败：'+(v.error||'未知原因');}return;}if(!v.ok)throw new Error(v.error||'扫描失败');updateScanStatus('dingtalk');}).catch(function(e){document.getElementById('dt-scan').textContent='扫描启动失败：'+e.message;}).then(function(){button.disabled=false;});}; dingtalkScanTimer = setInterval(function(){updateScanStatus('dingtalk');},1500);
-// 「重连监听」与「保存钉钉设置」走同一条链路：重新提交当前配置，后端就会重连监听。
-function saveDingtalkSettings(){var button=document.getElementById('dt-save');if(button)button.disabled=true;var boxes=document.querySelectorAll('#dt-groups input[type=checkbox]');var groups=[];var seenGroups={};Array.prototype.forEach.call(boxes,function(x){if(x.checked&&!seenGroups[x.value]){seenGroups[x.value]=true;groups.push(x.value);}});api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dingtalk_enabled:document.getElementById('dt-enabled').checked,dingtalk_group_whitelist:boxes.length?groups:dtSelected.slice()})}).then(function(v){if(!v.ok)throw new Error(v.error||'保存失败');if(boxes.length)dtSelected=groups.slice();document.getElementById('dt-result').textContent='已保存，正在重新连接监听…';refreshDingtalkStatus();}).catch(function(e){dtLoaded=false;document.getElementById('dt-result').textContent='保存失败：'+e.message;}).then(function(){if(button)button.disabled=false;});}
+// 「重连监听」与「保存钉钉设置」走同一条链路：只提交已保存的配置，不拿弹窗里未保存的勾选覆盖白名单。
+function saveDingtalkSettings(){var button=document.getElementById('dt-save');var result=document.getElementById('dt-result');if(button)button.disabled=true;api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dingtalk_enabled:document.getElementById('dt-enabled').checked,dingtalk_group_whitelist:dtSelected.slice()})}).then(function(v){if(!v||!v.ok)throw new Error((v&&v.error)||'保存失败');if(result)result.textContent='已保存，正在重新连接监听…';refreshDingtalkStatus();}).catch(function(e){if(result)result.textContent='保存失败：'+((e&&e.message)||e);}).then(function(){if(button)button.disabled=false;});}
 document.getElementById('dt-save').onclick=saveDingtalkSettings;
 document.getElementById('dt-reconnect').onclick=saveDingtalkSettings;
     var wxBox=el('section','surface hosting-settings wechat-settings');wxBox.id='wechat-settings-card';wxBox.dataset.settingAnchor='wechat';
@@ -984,9 +1704,7 @@ document.getElementById('dt-reconnect').onclick=saveDingtalkSettings;
       +'<p id="wx-scan" class="setting-note" role="status" aria-live="polite"></p>'
       +'<button id="wx-scan-retry" class="btn" type="button" hidden>重试扫描</button>'
       +'<button id="wx-scan-now" class="btn" type="button">立即扫描一次</button>'
-      +'<div class="field"><span>我的群</span><button id="wx-load-groups" class="btn" type="button">拉取我的群</button><button id="wx-cancel-groups" class="btn" type="button" hidden>取消拉取</button></div>'
-      +'<div id="wx-suggest-source" class="group-source" hidden></div>'
-      +'<div id="wx-groups" class="setting-note">还没拉取微信群。</div>'
+      +'<div class="group-entry"><div class="group-entry-text"><strong>订阅群</strong><span id="wx-group-entry-summary" role="status" aria-live="polite">还没选择要订阅的群</span></div><button id="wx-open-groups" class="btn" type="button" aria-haspopup="dialog" aria-controls="wx-picker-dialog">选择订阅群</button></div>'
       +'<label class="field"><span>扫描间隔（秒）</span><input id="wx-interval" type="number" min="30" step="30" inputmode="numeric"></label>'
       +'<button id="wx-save" class="btn primary" type="button">保存微信设置</button>'
       +'<p id="wx-result" class="setting-note" role="status" aria-live="polite"></p>'
@@ -1002,84 +1720,10 @@ document.getElementById('dt-reconnect').onclick=saveDingtalkSettings;
       +'<p class="setting-note">留空自动查找；改过存储位置时，填微信「设置 → 文件管理」里的目录。<strong>保存即生效。</strong></p>'
       +'<p id="wx-dir-status" class="setting-note" role="status" aria-live="polite"></p>';
     root.appendChild(wxBox);
-    var wxSelected=[];var wxLoaded=false;var wxAliases={};
-    // C：已保存白名单里的群即使没拉到列表也要有行可操作——渲染成「id + 移除」，
-    // 移除只改本地选中集合，等用户点「保存微信设置/保存钉钉设置」才生效，不偷偷自动保存。
-    function groupSelectionIds(kind){return (kind==='wechat'?wxSelected:dtSelected)||[];}
-    function currentGroupCount(kind){
-      var box=document.getElementById(kind==='wechat'?'wx-groups':'dt-groups');
-      return box?box.querySelectorAll('input[type="checkbox"]:checked').length:0;
-    }
-    function patchGroupCount(kind,count){
-      var node=document.getElementById(kind==='wechat'?'wx-status':'dt-status');
-      if(!node)return;
-      node.textContent=node.textContent.replace(/已选 \d+ 个群/,'已选 '+count+' 个群');
-    }
-    function removeGroupSelection(kind,id,wrap,input){
-      id=String(id);
-      if(input)input.checked=false;
-      var list=groupSelectionIds(kind),next=[];
-      for(var i=0;i<list.length;i+=1)if(String(list[i])!==id)next.push(String(list[i]));
-      if(kind==='wechat')wxSelected=next;else dtSelected=next;
-      // 拉取来的行保留（取消勾选即可再选回）；已保存白名单那行删掉，别留个空勾选框。
-      if(wrap&&wrap.getAttribute('data-saved-group'))wrap.remove();
-      patchGroupCount(kind,currentGroupCount(kind));
-    }
-    function appendSavedGroupRow(kind, box, id){
-      var wrap=document.createElement('div');
-      wrap.className='preference '+(kind==='wechat'?'wx-group-row':'dt-group-row');
-      wrap.setAttribute('data-saved-group','1');
-      var label=document.createElement('label');
-      label.className='preference';
-      var input=document.createElement('input');
-      input.type='checkbox';input.value=id;input.checked=true;
-      input.setAttribute('aria-label','已选群 '+id);
-      var meta=document.createElement('span');
-      meta.className='group-meta';
-      var name=document.createElement('span');
-      name.className='group-name';
-      name.textContent=id;   // 没拉到群名就显示 id 本身，不编「未命名」
-      meta.appendChild(name);
-      label.appendChild(input);
-      label.appendChild(meta);
-      wrap.appendChild(label);
-      var remove=document.createElement('button');
-      remove.type='button';
-      remove.className='btn';
-      remove.textContent='移除';
-      remove.setAttribute('aria-label','移除已选群 '+id);
-      // 取消勾选也同步到本地选中集合，别让「保存」再把它提交回去。
-      input.onchange=function(){
-        var list=groupSelectionIds(kind),next=[],found=false;
-        for(var k=0;k<list.length;k+=1){
-          if(String(list[k])===id){found=true;if(input.checked)next.push(id);}
-          else next.push(String(list[k]));
-        }
-        if(input.checked&&!found)next.push(id);
-        if(kind==='wechat')wxSelected=next;else dtSelected=next;
-        patchGroupCount(kind,currentGroupCount(kind));
-      };
-      remove.onclick=function(){removeGroupSelection(kind,id,wrap,input);};
-      wrap.appendChild(remove);
-      var target=box.querySelector('[data-gsel-list="all"]')||box;
-      target.appendChild(wrap);
-    }
-    function syncSavedGroupRows(kind){
-      var boxId=kind==='wechat'?'wx-groups':'dt-groups';
-      var box=document.getElementById(boxId);
-      if(!box)return;
-      var stale=box.querySelectorAll('[data-saved-group]');
-      for(var i=0;i<stale.length;i+=1)stale[i].remove();
-      var ids=groupSelectionIds(kind);
-      for(var j=0;j<ids.length;j+=1){
-        var id=String(ids[j]||'').trim();
-        if(!id)continue;
-        if(box.querySelector('input[value="'+id+'"]'))continue;   // 拉取行已覆盖，不重复
-        appendSavedGroupRow(kind,box,id);
-      }
-    }
-    function renderWechatGroups(payload){wxLoaded=true;renderGroupPicker('wechat',payload);}
+    var wxOpenButton=document.getElementById('wx-open-groups');if(wxOpenButton)wxOpenButton.onclick=openWxPicker;
+    function renderWechatGroups(payload){wxLoaded=true;wxLastPayload=payload;renderGroupPicker('wechat',payload);}
     function refreshWechatStatus(){api('/api/wechat/status').then(function(v){updateScanStatus('wechat');var node=document.getElementById('wx-status');var parts=[v.state||'状态未知'];var groups=Number(v.groups||0);if(!v.running&&groups>0)parts.push('已选 '+groups+' 个群');if(v.last_read_at)parts.push('上次读取 '+v.last_read_at+'（'+v.last_read_seconds+'s）');if(v.manual_key)parts.push('已配置密钥');if(v.storage_dir)parts.push('数据目录：'+v.storage_dir);var failed=v.scan_state==='error';var hasError=!!(failed||v.last_error);if(v.error_hint&&hasError)parts.push(v.error_hint);node.textContent=parts.join(' · ');node.dataset.state=hasError||v.available===false?'error':(v.running?'ok':'');if(v.last_error)node.title='原始报错：'+v.last_error;else node.removeAttribute('title');var hintEl=document.getElementById('wx-storage-hint');if(hintEl){var hint=String(v.hint||'').trim();hintEl.hidden=!hint;hintEl.textContent=hint;}var retry=document.getElementById('wx-scan-retry');if(retry)retry.hidden=!(failed||(v.error_hint&&hasError));refreshWechatKeyStatus(!!v.manual_key);}).catch(function(e){document.getElementById('wx-status').textContent='状态读取失败：'+e.message;});}
+    settingsRefreshHandlers.wechat=refreshWechatStatus;
     // —— 微信 4.1.x 手动密钥引导：只做「校验 + 提交」，不假装成功、不回显内容 ——
     var wxKeySavedInSession = false;
 function refreshWechatKeyStatus(manual) {
@@ -1135,7 +1779,7 @@ function saveWechatKey() {
     }
   }).then(function () { if (button) button.disabled = false; });
 }
-    api('/api/settings').then(function(v){document.getElementById('wx-enabled').checked=!!v.wechat_enabled;wxSelected=v.wechat_group_whitelist||[];wxAliases=v.wechat_group_aliases||{};var keep=settingsUnsaved||{};var intervalInput=document.getElementById('wx-interval');if(!keep['wx-interval'])intervalInput.value=v.wechat_scan_interval_seconds||300;var dirInput=document.getElementById('wx-dir-input');if(dirInput&&!keep['wx-dir-input'])dirInput.value=typeof v.wechat_dir==='string'?v.wechat_dir:'';syncSavedGroupRows('wechat');});
+    api('/api/settings').then(function(v){document.getElementById('wx-enabled').checked=!!v.wechat_enabled;applyGroupPickerSettingsSnapshot('wechat',v);var keep=settingsUnsaved||{};var intervalInput=document.getElementById('wx-interval');if(!keep['wx-interval'])intervalInput.value=v.wechat_scan_interval_seconds||300;var dirInput=document.getElementById('wx-dir-input');if(dirInput&&!keep['wx-dir-input'])dirInput.value=typeof v.wechat_dir==='string'?v.wechat_dir:'';});
     // 微信数据目录：后端 POST /api/settings 的 wechat_dir，空=清空回到自动查找，保存后立即生效。
     function saveWechatDir(){
       var input=document.getElementById('wx-dir-input');
@@ -1184,9 +1828,8 @@ function saveWechatKey() {
     document.getElementById('wx-connect').onclick=connectWechat;
     document.getElementById('wx-key-save').onclick=saveWechatKey;
     document.getElementById('wx-key').addEventListener('keydown',function(event){if(event.key==='Enter'){event.preventDefault();saveWechatKey();}});
-document.getElementById('wx-save').onclick=function(){var boxes=document.querySelectorAll('#wx-groups input[type=checkbox]');var groups=[];var seenGroups={};Array.prototype.forEach.call(boxes,function(x){if(x.checked&&!seenGroups[x.value]){seenGroups[x.value]=true;groups.push(x.value);}});var aliases={};Object.keys(wxAliases).forEach(function(k){aliases[k]=wxAliases[k];});Array.prototype.forEach.call(document.querySelectorAll('#wx-groups .wx-alias'),function(x){var gid=x.getAttribute('data-group');var val=x.value.trim();if(val)aliases[gid]=val;else delete aliases[gid];});var interval=parseInt(document.getElementById('wx-interval').value,10);var intervalClamped=false;if(!interval){interval=300;}if(interval<30){interval=30;intervalClamped=true;}var body={wechat_enabled:document.getElementById('wx-enabled').checked,wechat_scan_interval_seconds:interval,wechat_group_aliases:aliases};body.wechat_group_whitelist=boxes.length?groups:wxSelected.slice();api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(v){if(!v.ok)throw new Error(v.error||'保存失败');if(boxes.length)wxSelected=groups.slice();wxAliases=aliases;document.getElementById('wx-result').textContent=intervalClamped?'已保存。扫描间隔最少 30 秒，已按 30 秒保存。':'已保存。';refreshWechatStatus();}).catch(function(e){wxLoaded=false;document.getElementById('wx-result').textContent='保存失败：'+e.message;});};    var cxLoaded=false,cxSelected=[];
-    function renderCxCourses(rows){var box=document.getElementById('cx-courses');var boxes=box?box.querySelectorAll('input[type=checkbox][value]'):[];if(boxes&&boxes.length){var picked=[];Array.prototype.forEach.call(boxes,function(x){if(x.checked)picked.push(x.value);});cxSelected=picked;}cxLoaded=true;box.textContent='';(rows||[]).forEach(function(row){var label=document.createElement('label');label.className='preference';var input=document.createElement('input');input.type='checkbox';input.value=row.course_id||'';input.checked=cxSelected.indexOf(row.course_id)>=0;var span=document.createElement('span');span.textContent=row.course_name+' ('+row.course_id+')';label.appendChild(input);label.appendChild(span);box.appendChild(label);});if(!rows||!rows.length)box.textContent='没有解析到课程。';}
-    function renderChaoxingStatus(v){var status=document.getElementById('cx-status');if(!status)return;status.textContent='上次同步时间：'+(v.last_sync_at||'暂无')+' · 登录凭证状态：'+(v.expired?'已过期，需重新粘贴':(v.has_cookie?'有效':'还没设置'));} api('/api/settings').then(function(v){document.getElementById('cx-enabled').checked=!!v.chaoxing_enabled;cxSelected=v.chaoxing_group_whitelist||[];document.getElementById('cx-result').textContent=v.chaoxing_cookie&&v.chaoxing_cookie.has_cookie?'已配置（不显示内容）':'还没设置登录凭证';renderChaoxingStatus(v.chaoxing_status||v);});
+document.getElementById('wx-save').onclick=function(){var button=this;var interval=parseInt(document.getElementById('wx-interval').value,10);var intervalClamped=false;if(!interval){interval=300;}if(interval<30){interval=30;intervalClamped=true;}var body={wechat_enabled:document.getElementById('wx-enabled').checked,wechat_scan_interval_seconds:interval};if(button)button.disabled=true;var result=document.getElementById('wx-result');if(result)result.textContent='正在保存…';api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(v){if(!v||!v.ok)throw new Error((v&&v.error)||'保存失败');if(result)result.textContent=intervalClamped?'已保存。扫描间隔最少 30 秒，已按 30 秒保存。':'已保存。';refreshWechatStatus();}).catch(function(e){if(result)result.textContent='保存失败：'+((e&&e.message)||e);}).then(function(){if(button)button.disabled=false;});};    // 学习通：已保存快照与弹窗状态由上面的公共选择器管理。
+    function renderChaoxingStatus(v){var status=document.getElementById('cx-status');if(!status)return;status.textContent='上次同步时间：'+(v.last_sync_at||'暂无')+' · 登录凭证状态：'+(v.expired?'已过期，需重新粘贴':(v.has_cookie?'有效':'还没设置'));} settingsRefreshHandlers.chaoxing=function(){api('/api/chaoxing/status').then(renderChaoxingStatus).catch(function(){});}; api('/api/settings').then(function(v){document.getElementById('cx-enabled').checked=!!v.chaoxing_enabled;applyGroupPickerSettingsSnapshot('cx',v);document.getElementById('cx-result').textContent=v.chaoxing_cookie&&v.chaoxing_cookie.has_cookie?'已配置（不显示内容）':'还没设置登录凭证';renderChaoxingStatus(v.chaoxing_status||v);});
     saveEnabledToggle('cx-enabled','cx-result','chaoxing_enabled');
     function cxFailureNote(category,source,nextStep){if(category==='decrypt_failed')return chaoxingCategoryHelp(category,source)+' 下一步：'+cxManualNextStep();return chaoxingCategoryHelp(category,source)+(nextStep?' 下一步：'+nextStep:'');}
     function chaoxingCategoryHelp(category,source){var browser=cxBrowserName(source);if(category==='browser_locked')return browser+' 的登录凭证库和副本都读不到（可能被独占）。请先完全退出它（含托盘和后台进程），再用另一浏览器或手机重新打开小诺设置页后重试。';if(category==='no_chaoxing_cookie')return browser+' 的登录凭证库里没有 chaoxing.com 的登录记录。请先用这个浏览器登录学习通，再重试。';if(category==='decrypt_failed')return '已找到学习通登录凭证，但新版浏览器（Edge / Chrome 127+）把它加密了（App-Bound 加密保护 v20），第三方程序无法自动读取，这不是你的配置问题。请改用「复制为 cURL」方式手动粘一次。';return '没有找到 '+browser+' 可读的登录凭证库。请先安装或启动一次浏览器、登录学习通，再重试。';}
@@ -1200,9 +1843,8 @@ document.getElementById('wx-save').onclick=function(){var boxes=document.querySe
       p.style.borderColor = t || '';
     }
     function updateCxGuide(category){if(!category){setCxStep('login','done','已检测到登录态');setCxStep('exit','done','登录凭证库副本可读取');setCxStep('retry','done','自动获取成功');return;}if(category==='browser_locked'){setCxStep('login','done','已找到浏览器配置');setCxStep('exit','error','数据库副本也无法读取');setCxStep('retry','pending','换浏览器或手机打开本页后再重试');return;}if(category==='no_chaoxing_cookie'){setCxStep('login','error','未找到登录态');setCxStep('exit','pending','先登录学习通');setCxStep('retry','pending','登录后回本页重试');return;}if(category==='decrypt_failed'){setCxStep('login','done','已找到登录态');setCxStep('exit','error','浏览器已加密（v20），自动读不了');setCxStep('retry','pending','改用手动粘贴登录凭证（见「高级」）');return;}setCxStep('login','pending','先安装浏览器并登录');setCxStep('exit','pending','登录后回本页重试');setCxStep('retry','pending','完成前两步后重试');}
-    document.getElementById('cx-auto-cred').onclick=function(){var button=this;button.disabled=true;var note=document.getElementById('cx-auto-result');var done=function(){button.disabled=false;};try{setCxStep('login','active','请确认已登录');setCxStep('exit','active','正在复制登录凭证库副本');setCxStep('retry','active','正在逐个检查浏览器');note.textContent='正在依次检查 Edge、Chrome 和其他 Chromium 浏览器…';api('/api/chaoxing/auto_cookie',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',timeoutMs:120000}).then(function(v){renderCxAttempts(v.attempts||[]);if(!v.ok){updateCxGuide(v.category||'browser_unavailable');note.textContent=cxFailureNote(v.category,v.source,v.next_step);return;}updateCxGuide('');note.textContent='已从 '+cxBrowserName(v.source)+' 自动获取并验证登录凭证，发现 '+(v.courses||0)+' 门课程。';document.getElementById('cx-result').textContent='已配置（不显示内容）';document.getElementById('cx-enabled').checked=true;api('/api/settings').then(function(s){cxSelected=s.chaoxing_group_whitelist||cxSelected;});}).catch(function(e){updateCxGuide('browser_unavailable');note.textContent='自动读取失败：'+e.message+'。请先用托盘右键「读取学习通登录凭证」；仍失败时可展开「手动粘贴登录凭证」，也可以再试一次。';}).then(done,done);}catch(e){note.textContent='自动读取没能开始，可以再试一次。';done();}};
-    document.getElementById('cx-load-courses').onclick=function(){var box=document.getElementById('cx-courses');box.textContent='正在拉取…';api('/api/chaoxing/courses').then(function(v){if(!v.ok)throw new Error(v.error||'课程读取失败');renderCxCourses(v.courses);}).catch(function(e){box.textContent='拉取失败：'+e.message;});};
-    document.getElementById('cx-save').onclick=function(){var button=this;var boxes=document.querySelectorAll('#cx-courses input[type=checkbox]');var groups=[];Array.prototype.forEach.call(boxes,function(x){if(x.checked&&x.value)groups.push(x.value);});button.disabled=true;button.textContent='保存中…';document.getElementById('cx-result').textContent='正在保存…';var payload={chaoxing_enabled:document.getElementById('cx-enabled').checked};payload.chaoxing_group_whitelist=boxes.length?groups:cxSelected.slice();Promise.race([api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}),new Promise(function(_,reject){setTimeout(function(){reject(new Error('保存超时：请求没有响应，请刷新页面或改用托盘导入'));},20000);})]).then(function(v){if(!v.ok)throw new Error(v.error||'服务端未保存设置');if(boxes.length)cxSelected=groups.slice();document.getElementById('cx-result').textContent='已保存。';api('/api/chaoxing/status').then(renderChaoxingStatus);}).catch(function(e){cxLoaded=false;document.getElementById('cx-result').textContent=e.message.indexOf('保存超时：')===0?e.message:'保存失败：'+e.message;}).then(function(){button.disabled=false;button.textContent='保存学习通设置';});};
+    document.getElementById('cx-auto-cred').onclick=function(){var button=this;button.disabled=true;var note=document.getElementById('cx-auto-result');var done=function(){button.disabled=false;};try{setCxStep('login','active','请确认已登录');setCxStep('exit','active','正在复制登录凭证库副本');setCxStep('retry','active','正在逐个检查浏览器');note.textContent='正在依次检查 Edge、Chrome 和其他 Chromium 浏览器…';api('/api/chaoxing/auto_cookie',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',timeoutMs:120000}).then(function(v){renderCxAttempts(v.attempts||[]);if(!v.ok){updateCxGuide(v.category||'browser_unavailable');note.textContent=cxFailureNote(v.category,v.source,v.next_step);return;}updateCxGuide('');note.textContent='已从 '+cxBrowserName(v.source)+' 自动获取并验证登录凭证，发现 '+(v.courses||0)+' 门课程。';document.getElementById('cx-result').textContent='已配置（不显示内容）';document.getElementById('cx-enabled').checked=true;api('/api/settings').then(function(s){applyGroupPickerSettingsSnapshot('cx',s);});}).catch(function(e){updateCxGuide('browser_unavailable');note.textContent='自动读取失败：'+e.message+'。请先用托盘右键「读取学习通登录凭证」；仍失败时可展开「手动粘贴登录凭证」，也可以再试一次。';}).then(done,done);}catch(e){note.textContent='自动读取没能开始，可以再试一次。';done();}};
+    document.getElementById('cx-save').onclick=function(){var button=this;var payload={chaoxing_enabled:document.getElementById('cx-enabled').checked};button.disabled=true;button.textContent='保存中…';document.getElementById('cx-result').textContent='正在保存…';Promise.race([api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}),new Promise(function(_,reject){setTimeout(function(){reject(new Error('保存超时：请求没有响应，请刷新页面或改用托盘导入'));},20000);})]).then(function(v){if(!v||!v.ok)throw new Error((v&&v.error)||'服务端未保存设置');if(typeof v.chaoxing_enabled==='boolean')document.getElementById('cx-enabled').checked=v.chaoxing_enabled;document.getElementById('cx-result').textContent='已保存。';api('/api/chaoxing/status').then(renderChaoxingStatus);}).catch(function(e){document.getElementById('cx-result').textContent=e.message.indexOf('保存超时：')===0?e.message:'保存失败：'+e.message;}).then(function(){button.disabled=false;button.textContent='保存学习通设置';});};
 
   var themeBox = document.createElement('section'); themeBox.className='surface hosting-settings'; themeBox.dataset.settingAnchor='appearance';
   themeBox.innerHTML='<h2 class="section-title">外观</h2><p class="setting-note">以下选项只保存在当前浏览器。</p>'
@@ -1506,3 +2148,5 @@ document.getElementById('wx-save').onclick=function(){var boxes=document.querySe
     if (pushBox) pushBox.textContent = '设置信息读取失败：' + error.message + '。请重新打开设置重试。';
   });
 }
+document.getElementById('cx-load-courses').onclick=loadCxCourses;
+initIndependentGroupPickers();

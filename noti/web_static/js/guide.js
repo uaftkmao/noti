@@ -237,6 +237,52 @@ function startInstallPolling() {
   installPollTimer = window.setInterval(pollInstallStatus, 1000);
 }
 function groupCategoryName(category) { return ({course:'课程通知',activity:'活动通知',market:'交易群',chat:'聊天群',other:'其它'})[category] || '其它'; }
+// 群/课程可见名清洗与兜底：不把群号或乱码直接端给用户。与 settings.js 各自保留一份，
+// 这样两份脚本单独加载或在测试里抽函数时都能用。
+function cleanDisplayName(value) {
+  if (value === null || value === undefined) return '';
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  var text = String(value);
+  if (typeof text.normalize === 'function') { try { text = text.normalize('NFC'); } catch (error) {} }
+  text = text.replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g, '').replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+  if (!text || text.indexOf('\uFFFD') >= 0) return '';
+  return text;
+}
+function isIdLikeName(name, id) {
+  var text = cleanDisplayName(name);
+  if (!text) return true;
+  var rawId = cleanDisplayName(id).toLowerCase();
+  var lower = text.toLowerCase();
+  if (rawId && lower === rawId) return true;
+  if (/@chatroom$/i.test(text)) return true;
+  if (/^\d{4,}$/.test(text)) return true;
+  if (/^wxid_/i.test(text)) return true;
+  if (/^[0-9a-f]{16,}$/i.test(text)) return true;
+  if (/^(null|undefined|none|nan)$/i.test(lower)) return true;
+  if (!/[\u4e00-\u9fffA-Za-z0-9]/.test(text)) return true;
+  return false;
+}
+function displayName() {
+  var args = Array.prototype.slice.call(arguments);
+  var fallback = typeof args[args.length - 1] === 'string' ? args.pop() : '未命名群聊';
+  var rawId = args.length ? args.pop() : '';
+  var id = rawId === null || rawId === undefined ? '' : String(rawId).trim();
+  if (!id) return '';
+  for (var i = 0; i < args.length; i += 1) {
+    var candidate = cleanDisplayName(args[i]);
+    if (candidate && !isIdLikeName(candidate, id)) return candidate;
+  }
+  var base = id.replace(/@chatroom$/i, '');
+  var tail = base.length > 4 ? base.slice(-4) : base;
+  return fallback + '（尾号 ' + tail + '）';
+}
+function pickReadableName(id, candidates) {
+  for (var i = 0; i < candidates.length; i += 1) {
+    var candidate = cleanDisplayName(candidates[i]);
+    if (candidate && !isIdLikeName(candidate, id)) return candidate;
+  }
+  return '';
+}
 function groupPickerDialog() { return document.getElementById('group-picker-dialog'); }
 function groupPickerOpen() { var dialog = groupPickerDialog(); return !!(dialog && !dialog.hidden); }
 function updateGroupSummary(count) {
@@ -252,9 +298,23 @@ function refreshGroupSummary() {
     if (Array.isArray(list)) updateGroupSummary(list.length);
   }).catch(function () {});
 }
+function groupRowSelected(group) {
+  var saved = groupSaved[group.group_id];
+  return (saved && Object.prototype.hasOwnProperty.call(saved, 'selected')) ? !!saved.selected : !!group.suggested;
+}
+function restoreGroupSelection() {
+  if (!Array.isArray(groupLastRows)) return;
+  var byId = Object.create(null);
+  groupLastRows.forEach(function (g) { byId[g.group_id] = g; });
+  document.querySelectorAll('#groups input[type="checkbox"][value]').forEach(function (input) {
+    var g = byId[String(input.value)];
+    input.checked = g ? groupRowSelected(g) : false;
+  });
+}
 function closeGroupPicker() {
   var dialog = groupPickerDialog();
   if (!dialog || dialog.hidden) return;
+  restoreGroupSelection();
   dialog.hidden = true;
   document.body.classList.remove('group-picker-open');
   var opener = document.getElementById('open-group-picker');
@@ -281,8 +341,10 @@ function addGroupRow(list, group, suggested, selected) {
   row.className = 'group-row';
   row.dataset.suggested = suggested ? 'true' : 'false';
   row.dataset.pinned = group.pinned ? 'true' : 'false';
+  row.dataset.active = group.last_active_at ? 'true' : 'false';
+  row.dataset.category = group.category || 'other';
   row.dataset.groupId = group.group_id;
-  row.dataset.search = (group.name + ' ' + group.group_id).toLocaleLowerCase();
+  row.dataset.search = [group.name, group.alias || '', group.remark || '', group.group_id].join(' ').toLocaleLowerCase();
   var label = document.createElement('label');
   label.className = 'group-row-main';
   var input = document.createElement('input');
@@ -291,18 +353,39 @@ function addGroupRow(list, group, suggested, selected) {
   label.appendChild(input);
   var meta = document.createElement('span');
   meta.className = 'group-meta';
-  meta.appendChild(document.createElement('span')).className = 'group-name';
-  meta.lastChild.textContent = group.name + '（' + group.group_id + '）';
-  meta.appendChild(document.createElement('span')).className = 'category-badge';
-  meta.lastChild.textContent = groupCategoryName(group.category);
-  if (group.pinned) { meta.appendChild(document.createElement('span')).className = 'pin-badge'; meta.lastChild.textContent = '置顶'; }
-  if (group.last_active_at) {
-    meta.appendChild(document.createElement('span')).className = 'active-badge';
-    meta.lastChild.textContent = '最近活跃';
-    meta.lastChild.title = '最近收到群消息：' + String(group.last_active_at).replace('T', ' ').slice(0, 16);
+  var name = document.createElement('span');
+  name.className = 'group-name';
+  name.textContent = group.name;
+  meta.appendChild(name);
+  var category = document.createElement('span');
+  category.className = 'category-badge';
+  category.textContent = groupCategoryName(group.category);
+  meta.appendChild(category);
+  if (group.pinned) {
+    var pinBadge = document.createElement('span');
+    pinBadge.className = 'pin-badge';
+    pinBadge.textContent = '置顶';
+    meta.appendChild(pinBadge);
   }
-  if (suggested) { meta.appendChild(document.createElement('span')).className = 'suggest-badge'; meta.lastChild.textContent = '建议订阅'; }
-  if (group.reason) { var reason = document.createElement('span'); reason.className = 'suggest-reason'; reason.textContent = group.reason; meta.appendChild(reason); }
+  if (group.last_active_at) {
+    var activeBadge = document.createElement('span');
+    activeBadge.className = 'active-badge';
+    activeBadge.textContent = '最近有消息';
+    activeBadge.title = '最近收到群消息：' + String(group.last_active_at).replace('T', ' ').slice(0, 16);
+    meta.appendChild(activeBadge);
+  }
+  if (suggested) {
+    var suggestBadge = document.createElement('span');
+    suggestBadge.className = 'suggest-badge';
+    suggestBadge.textContent = '建议订阅';
+    meta.appendChild(suggestBadge);
+  }
+  if (group.reason) {
+    var reason = document.createElement('span');
+    reason.className = 'suggest-reason';
+    reason.textContent = group.reason;
+    meta.appendChild(reason);
+  }
   label.appendChild(meta);
   row.appendChild(label);
   var pin = document.createElement('button');
@@ -316,27 +399,69 @@ function addGroupRow(list, group, suggested, selected) {
   row.appendChild(pin);
   list.appendChild(row);
 }
+var groupFilterKey = 'all';
+var GROUP_FILTER_LABELS = {all: '全部', suggested: '建议订阅', active: '最近有消息', course: '课程通知', activity: '活动通知', market: '二手', chat: '闲聊', other: '其它'};
+function renderQQFilterChips() {
+  var root = document.getElementById('qq-group-filters');
+  if (!root || !Array.isArray(groupLastRows)) return;
+  var present = Object.create(null);
+  groupLastRows.forEach(function (g) { present[g.category || 'other'] = true; });
+  var keys = ['all', 'suggested', 'active'];
+  ['course', 'activity', 'market', 'chat', 'other'].forEach(function (cat) {
+    if (present[cat]) keys.push(cat);
+  });
+  if (keys.indexOf(groupFilterKey) < 0) groupFilterKey = 'all';
+  root.textContent = '';
+  keys.forEach(function (key) {
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'group-filter-chip';
+    button.dataset.groupFilter = key;
+    button.setAttribute('aria-pressed', groupFilterKey === key ? 'true' : 'false');
+    button.textContent = GROUP_FILTER_LABELS[key] || key;
+    button.onclick = function () { groupFilterKey = key; renderGroupFilter(); };
+    root.appendChild(button);
+  });
+}
 function renderGroupFilter() {
   var input = document.getElementById('group-search');
-  if (!input) return;
-  var query = input.value.trim().toLocaleLowerCase();
-  var details = document.querySelector('#groups details.other-groups');
-  if (details) details.open = !!query;
-  document.querySelectorAll('#groups .group-row').forEach(function (row) {
-    row.hidden = !!query && row.dataset.search.indexOf(query) < 0;
+  var query = input ? String(input.value || '').trim().toLocaleLowerCase() : '';
+  var rows = [].slice.call(document.querySelectorAll('#groups .group-row'));
+  var shown = 0;
+  rows.forEach(function (row) {
+    var hitFilter = groupFilterKey === 'all'
+      || (groupFilterKey === 'suggested' && row.dataset.suggested === 'true')
+      || (groupFilterKey === 'active' && row.dataset.active === 'true')
+      || (groupFilterKey !== 'all' && groupFilterKey !== 'suggested' && groupFilterKey !== 'active' && row.dataset.category === groupFilterKey);
+    var hitQuery = !query || String(row.dataset.search || '').indexOf(query) >= 0;
+    var visible = hitFilter && hitQuery;
+    row.hidden = !visible;
+    if (visible) shown += 1;
   });
-  document.querySelectorAll('#groups .group-category').forEach(function (section) {
+  document.querySelectorAll('#qq-group-filters .group-filter-chip').forEach(function (chip) {
+    chip.setAttribute('aria-pressed', chip.dataset.groupFilter === groupFilterKey ? 'true' : 'false');
+  });
+  document.querySelectorAll('#groups [data-group-section]').forEach(function (section) {
+    var hasRows = !!section.querySelector('.group-row');
+    var emptySection = section.dataset.emptySection === '1';
+    if (!hasRows && !emptySection) { section.hidden = true; return; }
+    if (!hasRows && emptySection) { section.hidden = !!(query || groupFilterKey !== 'all'); return; }
     section.hidden = !section.querySelector('.group-row:not([hidden])');
   });
-  if (details) details.hidden = !details.querySelector('.group-row:not([hidden])');
+  var nomatch = document.querySelector('#groups [data-group-nomatch]');
+  if (nomatch) nomatch.hidden = shown > 0 || !rows.length;
 }
-function groupRowSelected(group) {
-  var saved = groupSaved[group.group_id];
-  return (saved && Object.prototype.hasOwnProperty.call(saved, 'selected')) ? !!saved.selected : !!group.suggested;
+function qqOrderValue(group) {
+  return (typeof group.qqIndex === 'number' && isFinite(group.qqIndex)) ? group.qqIndex : 999999;
 }
-function appendGroupSection(root, label, rows, extraClass) {
+function byQqIndex(a, b) {
+  var diff = qqOrderValue(a) - qqOrderValue(b);
+  return diff || String(a.group_id).localeCompare(String(b.group_id));
+}
+function appendGroupSection(root, label, rows, extraClass, sectionKey) {
   var section = document.createElement('section');
   section.className = 'group-category' + (extraClass ? ' ' + extraClass : '');
+  if (sectionKey) section.dataset.groupSection = sectionKey;
   var heading = document.createElement('h3');
   heading.textContent = label;
   section.appendChild(heading);
@@ -345,48 +470,55 @@ function appendGroupSection(root, label, rows, extraClass) {
   rows.forEach(function (g) { addGroupRow(list, g, !!g.suggested, groupRowSelected(g)); });
   section.appendChild(list);
   root.appendChild(section);
+  return section;
 }
-// 排序优先级：手动置顶 → 最近来消息的活跃群（按时间倒序）→ 其余按 QQ 返回顺序（QQ 列表越靠前越靠前）。
+// 排序：手动置顶的群按 QQ 返回顺序排在最前；其余全部严格按 QQ 返回顺序。
+// 最近有消息只是行内徽标和筛选条件，不再把群提到置顶区。
 function renderGroupList() {
   var root = document.getElementById('groups');
   if (!root || !Array.isArray(groupLastRows)) return;
-  var previousOther = root.querySelector('details.other-groups');
-  var otherWasOpen = !!(previousOther && previousOther.open);
   root.textContent = '';
   var rows = groupLastRows.map(function (g) {
     return Object.assign({}, g, {pinned: !!groupPinned[g.group_id]});
   });
-  function byQq(a, b) { return (a.qqIndex - b.qqIndex) || String(a.group_id).localeCompare(String(b.group_id)); }
-  var pinnedRows = rows.filter(function (g) { return g.pinned; }).sort(byQq);
-  var activeRows = rows.filter(function (g) { return !g.pinned && g.last_active_at; }).sort(function (a, b) {
-    var diff = Date.parse(b.last_active_at) - Date.parse(a.last_active_at);
-    return diff || byQq(a, b);
-  });
-  var hoisted = Object.create(null);
-  pinnedRows.concat(activeRows).forEach(function (g) { hoisted[g.group_id] = true; });
-  if (pinnedRows.length || activeRows.length) {
-    appendGroupSection(root, '置顶与活跃（' + (pinnedRows.length + activeRows.length) + '）', pinnedRows.concat(activeRows), 'priority-groups');
+  var pinnedRows = rows.filter(function (g) { return g.pinned; }).sort(byQqIndex);
+  var allRows = rows.filter(function (g) { return !g.pinned; }).sort(byQqIndex);
+  var pinnedSection = document.createElement('section');
+  pinnedSection.className = 'group-category pinned-groups';
+  pinnedSection.dataset.groupSection = 'pinned';
+  var pinnedHeading = document.createElement('h3');
+  pinnedHeading.textContent = '我的置顶（' + pinnedRows.length + '）';
+  pinnedSection.appendChild(pinnedHeading);
+  var pinnedList = document.createElement('div');
+  pinnedList.className = 'group-list';
+  pinnedRows.forEach(function (g) { addGroupRow(pinnedList, g, !!g.suggested, groupRowSelected(g)); });
+  pinnedSection.appendChild(pinnedList);
+  if (!pinnedRows.length) {
+    pinnedSection.dataset.emptySection = '1';
+    var pinnedEmpty = document.createElement('p');
+    pinnedEmpty.className = 'group-empty';
+    pinnedEmpty.textContent = '还没手动置顶的群。点群右侧「置顶」会排到最前。';
+    pinnedSection.appendChild(pinnedEmpty);
   }
-  var suggested = rows.filter(function (g) { return g.suggested && !hoisted[g.group_id]; });
-  ['course', 'activity'].forEach(function (category) {
-    var members = suggested.filter(function (g) { return g.category === category; }).sort(byQq);
-    if (!members.length) return;
-    appendGroupSection(root, groupCategoryName(category) + '（' + members.length + '）', members);
-  });
-  var others = rows.filter(function (g) { return !g.suggested && !hoisted[g.group_id]; }).sort(byQq);
-  if (others.length) {
-    var details = document.createElement('details');
-    details.className = 'group-category other-groups';
-    details.open = otherWasOpen;
-    var summary = document.createElement('summary');
-    summary.textContent = '其它 ' + others.length + ' 个群（默认不订阅）';
-    details.appendChild(summary);
-    var list = document.createElement('div');
-    list.className = 'group-list';
-    others.forEach(function (g) { addGroupRow(list, g, false, groupRowSelected(g)); });
-    details.appendChild(list);
-    root.appendChild(details);
-  }
+  root.appendChild(pinnedSection);
+  var allSection = document.createElement('section');
+  allSection.className = 'group-category all-groups';
+  allSection.dataset.groupSection = 'all';
+  var allHeading = document.createElement('h3');
+  allHeading.textContent = '全部群聊（QQ 返回顺序）（' + allRows.length + '）';
+  allSection.appendChild(allHeading);
+  var allList = document.createElement('div');
+  allList.className = 'group-list';
+  allRows.forEach(function (g) { addGroupRow(allList, g, !!g.suggested, groupRowSelected(g)); });
+  allSection.appendChild(allList);
+  root.appendChild(allSection);
+  var nomatch = document.createElement('p');
+  nomatch.className = 'group-empty gsel-nomatch';
+  nomatch.dataset.groupNomatch = '1';
+  nomatch.hidden = true;
+  nomatch.textContent = '没有符合当前筛选的群。';
+  root.appendChild(nomatch);
+  renderQQFilterChips();
 }
 function loadGroups() {
   if (groupsLoading) return;
@@ -415,17 +547,44 @@ function loadGroups() {
     groupPinned = pinned;
     var normalized = suggestion.groups.map(function (g) {
       if (!g || g.group_id === undefined || g.group_id === null) throw Error('群组数据缺少群号');
-      return { group_id: String(g.group_id), name: String(g.name || g.group_id), category: ['course','activity','market','chat','other'].indexOf(g.category) >= 0 ? g.category : 'other', suggested: g.suggested === true && ['course','activity'].indexOf(g.category) >= 0, reason: String(g.reason || '') };
+      var id = String(g.group_id);
+      var s = saved[id] || null;
+      var category = ['course','activity','market','chat','other'].indexOf(g.category) >= 0 ? g.category : 'other';
+      var suggested = g.suggested === true && ['course','activity'].indexOf(category) >= 0;
+      var sugName = pickReadableName(id, [g.name, g.group_name]);
+      var savedName = pickReadableName(id, [s && s.name, s && s.group_name]);
+      var extraName = pickReadableName(id, [g.remark, g.group_name, s && s.remark, s && s.group_name]);
+      return {
+        group_id: id,
+        name: sugName || savedName || extraName || displayName('', id, '未命名群聊'),
+        alias: String((s && s.alias) || ''),
+        remark: String(g.remark || (s && s.remark) || ''),
+        category: category,
+        suggested: suggested,
+        reason: String(g.reason || ''),
+        qqIndex: Object.prototype.hasOwnProperty.call(order, id) ? order[id] : 999999,
+        last_active_at: s && s.last_active_at ? String(s.last_active_at) : ''
+      };
     });
     var ids = Object.create(null);
     normalized.forEach(function (g) { ids[g.group_id] = true; });
-    Object.keys(saved).forEach(function (id) { if (!ids[id]) normalized.push({ group_id: id, name: String(saved[id].name || id), category: 'other', suggested: false, reason: '' }); });
-    if (!normalized.length) throw Error('暂未读取到群组，请确认 QQ 已登录后重试。');
-    normalized.forEach(function (g) {
-      var s = saved[g.group_id];
-      g.qqIndex = Object.prototype.hasOwnProperty.call(order, g.group_id) ? order[g.group_id] : 999999;
-      g.last_active_at = s && s.last_active_at ? String(s.last_active_at) : '';
+    Object.keys(saved).forEach(function (id) {
+      if (ids[id]) return;
+      var s = saved[id] || {};
+      var savedName = pickReadableName(id, [s.name, s.group_name, s.remark]);
+      normalized.push({
+        group_id: id,
+        name: savedName || displayName('', id, '未命名群聊'),
+        alias: String(s.alias || ''),
+        remark: String(s.remark || ''),
+        category: 'other',
+        suggested: false,
+        reason: '',
+        qqIndex: Object.prototype.hasOwnProperty.call(order, id) ? order[id] : 999999,
+        last_active_at: s.last_active_at ? String(s.last_active_at) : ''
+      });
     });
+    if (!normalized.length) throw Error('暂未读取到群组，请确认 QQ 已登录后重试。');
     groupLastRows = normalized;
     var source = document.getElementById('group-source');
     if (source) {
@@ -435,6 +594,7 @@ function loadGroups() {
       var strong = document.createElement('strong'); strong.textContent = sourceName; source.appendChild(strong);
       if (suggestion.error) { var error = document.createElement('span'); error.className = 'group-source-error'; error.textContent = ' ' + String(suggestion.error); source.appendChild(error); }
     }
+    groupFilterKey = 'all';
     renderGroupList(); renderGroupFilter();
     if (controls) controls.hidden = false;
     groupsLoaded = true;
@@ -459,16 +619,18 @@ function saveGroupSelection() {
   if (result) result.textContent = '正在保存…';
   setupApi('/api/subscriptions', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({groups: groups})}).then(function (payload) {
     if (!payload || !payload.applied) throw Error((payload && payload.error) || '服务端未保存订阅');
-    if (result) result.textContent = '订阅已保存并生效';
+    if (result) result.textContent = '订阅已保存并生效：勾选的订阅群会自动进「我的置顶」，也可手动取消或置顶。';
     updateGroupSummary(groups.length);
     var next = Object.create(null);
-    (groupLastRows || []).forEach(function (g) { next[g.group_id] = {selected: groups.indexOf(g.group_id) >= 0, name: g.name}; });
+    (groupLastRows || []).forEach(function (g) { next[g.group_id] = {selected: groups.indexOf(g.group_id) >= 0, name: g.name, last_active_at: g.last_active_at}; });
     groupSaved = next;
-    if (Array.isArray(payload.pinned)) {
-      var pinned = Object.create(null);
-      payload.pinned.forEach(function (id) { pinned[String(id)] = true; });
-      groupPinned = pinned;
-    }
+    // 后端在保存订阅时会把本次勾选的群合并进置顶列表并返回最新 pinned；
+    // 必须用返回的 pinned 重渲染，勾选的订阅群才能立刻出现在「我的置顶」区。
+    var pinnedIds = Array.isArray(payload.pinned) ? payload.pinned : Object.keys(groupPinned).concat(groups);
+    var pinned = Object.create(null);
+    pinnedIds.forEach(function (id) { pinned[String(id)] = true; });
+    groupPinned = pinned;
+    renderGroupList(); renderGroupFilter();
   }).catch(function (error) {
     if (result) result.textContent = '保存失败：' + ((error && error.message) || error);
   }).then(function () { save.disabled = false; });
@@ -519,7 +681,13 @@ function initGroupPicker() {
   var retry = document.getElementById('retry-groups');
   if (retry) retry.onclick = loadGroups;
   var selectSuggested = document.getElementById('select-suggested');
-  if (selectSuggested) selectSuggested.onclick = function () { document.querySelectorAll('#groups .group-row[data-suggested="true"] input').forEach(function (input) { input.checked = true; }); };
+  if (selectSuggested) selectSuggested.onclick = function () {
+    document.querySelectorAll('#groups .group-row[data-suggested="true"]').forEach(function (row) {
+      if (row.hidden) return;
+      var input = row.querySelector('input[type="checkbox"]');
+      if (input) input.checked = true;
+    });
+  };
   var clear = document.getElementById('clear-groups');
   if (clear) clear.onclick = function () { document.querySelectorAll('#groups input[type="checkbox"]').forEach(function (input) { input.checked = false; }); };
   var save = document.getElementById('save');

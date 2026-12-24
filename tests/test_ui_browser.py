@@ -1319,6 +1319,12 @@ class QrViewportBrowserTest(unittest.TestCase):
             finally:
                 browser.close()
 
+    def _open_qq_picker(self, context, page) -> None:
+        """等 QQ 引擎在线状态真的落到 guide.js 后再开弹窗：否则 openGroupPicker 不触发 loadGroups。"""
+        self._open_settings(context, page)
+        page.wait_for_function("() => window.engineOnline === true", timeout=15000)
+        page.click("#open-group-picker")
+
     # —— 推送设置：键名与元素 id 的对照表 ——
 
     def _open_settings(self, context, page) -> None:
@@ -1870,29 +1876,129 @@ class QrViewportBrowserTest(unittest.TestCase):
 
         return stub
 
+    _PICKER_ZONE_STATE = """(cfg) => {
+        const box = document.querySelector(cfg.box);
+        if (!box) return { missing: true };
+        const rows = [...box.querySelectorAll(cfg.row)];
+        const idOf = (row) => row.dataset.groupId || row.dataset.courseId || '';
+        const visibleText = (el) => !!(el && !el.hidden && el.getClientRects().length);
+        const pinnedZone = box.querySelector('[data-gsel-zone="pinned"]');
+        return {
+            missing: false,
+            ids: rows.map(idOf),
+            names: rows.map((row) => {
+                const name = row.querySelector('.group-name,.course-name');
+                return name ? name.textContent : '';
+            }),
+            checked: rows.filter((row) => {
+                const input = row.querySelector('input[type=checkbox]');
+                return !!(input && input.checked);
+            }).map(idOf),
+            pinnedIds: [...box.querySelectorAll('[data-gsel-zone="pinned"] ' + cfg.row)].map(idOf),
+            allIds: [...box.querySelectorAll('[data-gsel-zone="all"] ' + cfg.row)].map(idOf),
+            zoneTitles: [...box.querySelectorAll('.gsel-zone-title')].filter(visibleText)
+                .map((el) => el.textContent),
+            pinnedHidden: !!(pinnedZone && pinnedZone.hidden),
+            savedRows: box.querySelectorAll('[data-saved-group],[data-saved-course]').length,
+            text: box.innerText,
+        };
+    }"""
+
+    _DT_PICKER_GROUPS = [
+        {"cid": "dt-a", "title": "高等数学A(1) 2025级", "members": 42, "category": "course",
+         "suggested": True, "reason": "课程通知：作业与考试安排", "source": "llm"},
+        {"cid": "dt-b", "title": "大学物理实验", "members": 18, "category": "course",
+         "suggested": True, "reason": "课程通知：实验排期", "source": "llm"},
+        {"cid": "dt-c", "title": "校园马拉松志愿者", "members": 65, "category": "activity",
+         "suggested": True, "reason": "活动通知：集合时间", "source": "llm"},
+        {"cid": "dt-d", "title": "计科2301班群", "members": 37, "category": "chat",
+         "suggested": False, "reason": "", "source": "llm"},
+        {"cid": "dt-e", "title": "老乡群（山东）", "members": 28, "category": "other",
+         "suggested": False, "reason": "", "source": "llm"},
+    ]
+
+    def _dingtalk_group_picker_stub(self):
+        body = json.dumps(
+            {"ok": True,
+             "groups": [dict(row) for row in self._DT_PICKER_GROUPS],
+             "suggest_source": "llm", "suggest_error": ""},
+            ensure_ascii=False,
+        )
+
+        def stub(route) -> None:
+            route.fulfill(status=200, content_type="application/json", body=body)
+
+        return stub
+
+    _CX_PICKER_COURSES = [
+        {"course_id": "c1", "course_name": "高等数学A(1)"},
+        {"course_id": "c2", "course_name": ""},
+        {"course_id": "c3", "course_name": "大学物理"},
+        {"course_id": "c4", "course_name": "202312345678901234"},
+        {"course_id": "c5", "course_name": "乱码\ufffd课程"},
+    ]
+
+    def _cx_courses_stub(self, courses=None):
+        rows = [dict(row) for row in (self._CX_PICKER_COURSES if courses is None else courses)]
+        body = json.dumps({"ok": True, "courses": rows}, ensure_ascii=False)
+
+        def stub(route) -> None:
+            route.fulfill(status=200, content_type="application/json", body=body)
+
+        return stub
+
+    def _many_wx_groups_stub(self, count: int = 26):
+        rows = [
+            {"id": "wx-m%02d" % i, "name": "微信群聊 %02d（含课程通知、实验与作业安排）" % i,
+             "alias": "", "selected": False, "category": "course" if i % 3 else "chat",
+             "suggested": i % 3 != 0, "reason": "课程通知：作业与考试安排" if i % 3 != 0 else "",
+             "source": "llm"}
+            for i in range(1, count + 1)
+        ]
+        body = json.dumps({"ok": True, "groups": rows, "suggest_source": "llm",
+                           "suggest_error": ""}, ensure_ascii=False)
+
+        def stub(route) -> None:
+            route.fulfill(status=200, content_type="application/json", body=body)
+
+        return stub
+
     _GROUP_PICKER_STATE = """() => {
         const box = document.querySelector('#wx-groups');
+        const rows = [...box.querySelectorAll('[data-gsel-list="all"] .wx-group-row')];
+        const visible = (el) => !!(el && !el.hidden && el.getClientRects().length);
         return {
             pills: [...box.querySelectorAll('.gsel-top span')].map((el) => el.textContent),
-            picked: box.querySelector('[data-gsel-count]').textContent,
-            recRows: box.querySelectorAll('[data-gsel-body="rec"] .wx-group-row').length,
-            allRows: box.querySelectorAll('[data-gsel-list="all"] .wx-group-row').length,
-            allHidden: box.querySelector('[data-gsel-body="all"]').hidden,
-            categories: [...box.querySelectorAll('[data-gsel-body="rec"] .gsel-cat h3')]
+            picked: (box.querySelector('[data-gsel-count]') || {}).textContent || '',
+            rowIds: rows.map((row) => row.dataset.groupId),
+            allRows: rows.length,
+            visibleRows: rows.filter((row) => !row.hidden).map((row) => row.dataset.groupId),
+            names: rows.map((row) => (row.querySelector('.group-name') || {}).textContent || ''),
+            suggestedRows: rows.filter((row) => row.dataset.suggested === 'true').length,
+            suggestBadges: box.querySelectorAll('.suggest-badge').length,
+            categoryBadges: box.querySelectorAll('.category-badge').length,
+            zoneTitles: [...box.querySelectorAll('.gsel-zone-title')].filter(visible)
                 .map((el) => el.textContent),
+            pinnedZoneHidden: !!(box.querySelector('[data-gsel-zone="pinned"]') || {}).hidden,
+            foldCount: box.querySelectorAll('[data-gsel-fold],[data-gsel-body]').length,
+            chips: [...box.querySelectorAll('[data-gsel-filter]')].map((el) => el.textContent),
+            nomatchShown: !!(box.querySelector('[data-gsel-nomatch]')
+                && !box.querySelector('[data-gsel-nomatch]').hidden),
             clipped: [...box.querySelectorAll('.group-name')]
                 .filter((el) => el.scrollWidth > el.clientWidth + 1).length,
             scrollWidth: document.documentElement.scrollWidth,
             innerWidth: window.innerWidth,
             shown: !!box.querySelector('.gsel'),
+            dialogVisible: !document.getElementById('wx-picker-dialog').hidden,
+            bodyLocked: document.body.classList.contains('group-picker-open'),
+            activeId: document.activeElement ? document.activeElement.id : '',
         };
     }"""
 
     def test_wechat_group_picker_groups_suggestions_and_folds_all(self) -> None:
-        """拉取成功后：概览三枚数字对、推荐区按类别分组、全部群默认收起、勾选联动已选数。
+        """微信独立弹窗：入口在卡片里，首次打开不自动拉群；拉取后按源序单列表渲染，不再拆推荐区/折叠。
 
-        全部群默认展开会把 26 个群一次摊满一屏，用户又看不出哪些是 AI 推荐的；
-        收起后「全部群聊（N 个）」必须真的在 DOM 里（展开才有行），不能只是把字改小。
+        分类与建议徽标、筛选 chips 和搜索都只隐藏行，不改列表顺序；勾选只影响已选数。
         """
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
@@ -1902,40 +2008,94 @@ class QrViewportBrowserTest(unittest.TestCase):
                 page.route("**/api/wechat/groups", self._group_picker_stub())
                 try:
                     self._open_settings(context, page)
+                    # 设置卡里只留入口，不再内联群列表或拉群按钮。
+                    self.assertTrue(page.locator("#wx-picker-dialog").is_hidden())
+                    self.assertTrue(page.locator("#wx-open-groups").is_visible())
+                    self.assertEqual(page.locator("#wechat-settings-card .wx-group-row").count(), 0)
+                    self.assertEqual(page.locator("#wechat-settings-card #wx-load-groups").count(), 0)
+                    # 入口摘要来自 /api/settings：未选群时要有提示。
+                    self.assertIn("还没选择", page.locator("#wx-group-entry-summary").inner_text())
+                    page.click("#wx-open-groups")
+                    page.wait_for_selector("#wx-picker-dialog", state="visible", timeout=10000)
+                    opened = page.evaluate(self._GROUP_PICKER_STATE)
+                    self.assertTrue(opened["dialogVisible"])
+                    self.assertTrue(opened["bodyLocked"], "打开弹窗要锁背景滚动")
+                    self.assertEqual(opened["activeId"], "wx-picker-close", "打开后焦点应落在关闭按钮")
+                    self.assertFalse(opened["shown"], "首次打开弹窗不应自动拉取群列表")
+
                     page.click("#wx-load-groups")
                     page.wait_for_selector("#wx-groups .gsel", timeout=20000)
                     state = page.evaluate(self._GROUP_PICKER_STATE)
                     self.assertTrue(state["shown"], "群选择区没有渲染出来")
                     self.assertEqual(state["pills"], ["共 5 个群", "AI 建议订阅 3 个", "已选 0 个"],
                                      "概览数字不对：%s" % state["pills"])
-                    self.assertEqual(state["recRows"], 3, "推荐区行数应等于建议数：%s" % state)
-                    self.assertEqual(state["categories"], ["课程通知（2）", "活动通知（1）"],
-                                     "推荐区应按类别分组：%s" % state["categories"])
-                    self.assertEqual(state["allRows"], 5, "全部群列表行数应等于群数：%s" % state)
-                    self.assertTrue(state["allHidden"], "「全部群聊」默认必须收起：%s" % state)
+                    self.assertEqual(state["rowIds"], ["wx-a", "wx-b", "wx-c", "wx-d", "wx-e"],
+                                     "未保存订阅时必须严格保持接口返回顺序：%s" % state["rowIds"])
+                    self.assertEqual(state["allRows"], 5)
+                    self.assertEqual(state["suggestedRows"], 3)
+                    self.assertEqual(state["suggestBadges"], 3, "建议行要有建议徽标")
+                    self.assertEqual(state["categoryBadges"], 5, "每行要有分类徽标")
+                    self.assertEqual(state["zoneTitles"], ["全部群聊（源序）"], state["zoneTitles"])
+                    self.assertTrue(state["pinnedZoneHidden"], "没有已保存订阅时不显示置顶区")
+                    self.assertEqual(state["foldCount"], 0, "旧折叠/推荐区结构应已删除")
+                    self.assertEqual(state["chips"],
+                                     ["全部", "建议订阅", "课程通知", "活动通知", "闲聊", "其它"],
+                                     "筛选 chips 不对：%s" % state["chips"])
                     self.assertEqual(state["clipped"], 0, "群名被截断了：%s" % state)
 
-                    page.click('#wx-groups [data-gsel-fold="all"]')
-                    opened = page.evaluate(self._GROUP_PICKER_STATE)
-                    self.assertFalse(opened["allHidden"], "点「全部群聊」后没有展开：%s" % opened)
-                    self.assertEqual(opened["allRows"], 5, "展开后行数应是全部群：%s" % opened)
+                    # 筛选 chip：只过滤可见行，DOM 顺序不动。
+                    page.click('#wx-groups [data-gsel-filter="activity"]')
+                    filtered = page.evaluate(self._GROUP_PICKER_STATE)
+                    self.assertEqual(filtered["visibleRows"], ["wx-c"], filtered)
+                    self.assertEqual(filtered["rowIds"], ["wx-a", "wx-b", "wx-c", "wx-d", "wx-e"])
+                    page.click('#wx-groups [data-gsel-filter="suggested"]')
+                    suggested = page.evaluate(self._GROUP_PICKER_STATE)
+                    self.assertEqual(suggested["visibleRows"], ["wx-a", "wx-b", "wx-c"], suggested)
+                    page.click('#wx-groups [data-gsel-filter="all"]')
 
-                    page.click('#wx-groups [data-gsel-body="rec"] .wx-group-row input[type=checkbox]')
+                    # 搜索同样只过滤；没有命中时显示无匹配提示。
+                    page.fill("#wx-groups .gsel-search", "马拉松")
+                    searched = page.evaluate(self._GROUP_PICKER_STATE)
+                    self.assertEqual(searched["visibleRows"], ["wx-c"], searched)
+                    self.assertEqual(searched["rowIds"], ["wx-a", "wx-b", "wx-c", "wx-d", "wx-e"])
+                    page.fill("#wx-groups .gsel-search", "不存在的群")
+                    none = page.evaluate(self._GROUP_PICKER_STATE)
+                    self.assertEqual(none["visibleRows"], [], none)
+                    self.assertTrue(none["nomatchShown"], "没有可见行要显示无匹配提示：%s" % none)
+                    page.fill("#wx-groups .gsel-search", "")
+
+                    # 勾选联动已选数；「全选建议」只勾当前筛选可见的建议行，不清已选。
+                    page.check('#wx-groups .wx-group-row[data-group-id="wx-c"] input[type=checkbox]')
                     picked = page.evaluate(self._GROUP_PICKER_STATE)
                     self.assertEqual(picked["picked"], "已选 1 个",
                                      "勾选一个群后已选数没变：%s" % picked)
-
+                    page.click('#wx-groups [data-gsel-filter="suggested"]')
                     page.click("#wx-groups [data-gsel-pick-all]")
                     all_picked = page.evaluate(self._GROUP_PICKER_STATE)
                     self.assertEqual(all_picked["picked"], "已选 3 个",
                                      "「全选建议」应把已选数改成建议数：%s" % all_picked)
+                    checked_ids = page.evaluate(
+                        "() => [...document.querySelectorAll('#wx-groups .wx-group-row input:checked')]"
+                        ".map((input) => input.value)")
+                    self.assertEqual(checked_ids, ["wx-a", "wx-b", "wx-c"],
+                                     "全选建议只该勾当前可见的建议行")
+
+                    # ESC 关闭：丢草稿、恢复焦点；关闭后再打开回到已保存状态（这里没保存过，应清空）。
+                    page.keyboard.press("Escape")
+                    self.assertTrue(page.locator("#wx-picker-dialog").is_hidden())
+                    self.assertFalse(page.evaluate("() => document.body.classList.contains('group-picker-open')"))
+                    self.assertEqual(page.evaluate("() => document.activeElement.id"), "wx-open-groups")
+                    page.click("#wx-open-groups")
+                    page.wait_for_selector("#wx-groups .gsel", timeout=10000)
+                    reopened = page.evaluate(self._GROUP_PICKER_STATE)
+                    self.assertEqual(reopened["picked"], "已选 0 个", "取消后未保存的勾选应丢弃")
                 finally:
                     safe_close(context)
             finally:
                 browser.close()
 
     def test_wechat_group_picker_fits_narrow_viewport(self) -> None:
-        """390 宽下群选择区不横向滚动，群名完整折行（`scrollWidth` 不超容器）。"""
+        """390 宽下微信选群弹窗不横向滚动，群名完整折行，弹窗卡片不超出视口。"""
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
             try:
@@ -1944,9 +2104,12 @@ class QrViewportBrowserTest(unittest.TestCase):
                 page.route("**/api/wechat/groups", self._group_picker_stub())
                 try:
                     self._open_settings(context, page)
+                    page.click("#wx-open-groups")
+                    page.wait_for_selector("#wx-picker-dialog", state="visible", timeout=10000)
                     page.click("#wx-load-groups")
                     page.wait_for_selector("#wx-groups .gsel", timeout=20000)
                     state = page.evaluate(self._GROUP_PICKER_STATE)
+                    self.assertTrue(state["dialogVisible"])
                     self.assertEqual(state["pills"], ["共 5 个群", "AI 建议订阅 3 个", "已选 0 个"],
                                      "390 下概览数字不对：%s" % state["pills"])
                     self.assertTrue(
@@ -1955,6 +2118,15 @@ class QrViewportBrowserTest(unittest.TestCase):
                         % (state["scrollWidth"], state["innerWidth"]),
                     )
                     self.assertEqual(state["clipped"], 0, "390 下群名被截断：%s" % state)
+                    card = page.evaluate("""() => {
+                        const r = document.getElementById('wx-picker-card').getBoundingClientRect();
+                        return {top: r.top, left: r.left, right: r.right, bottom: r.bottom,
+                                innerWidth: window.innerWidth, innerHeight: window.innerHeight};
+                    }""")
+                    self.assertGreaterEqual(card["top"], -1, card)
+                    self.assertGreaterEqual(card["left"], -1, card)
+                    self.assertLessEqual(card["right"], card["innerWidth"] + 1, card)
+                    self.assertLessEqual(card["bottom"], card["innerHeight"] + 1, card)
                 finally:
                     safe_close(context)
             finally:
@@ -1983,8 +2155,6 @@ class QrViewportBrowserTest(unittest.TestCase):
         const card = document.getElementById('groupbox');
         const groups = document.getElementById('groups');
         const save = document.getElementById('save');
-        const other = document.querySelector('#groups details.other-groups');
-        if (other) other.open = true;
         const rows = [...document.querySelectorAll('#groups .group-row')]
             .filter((r) => r.getBoundingClientRect().height > 0);
         const cr = card.getBoundingClientRect(), gr = groups.getBoundingClientRect(), sr = save.getBoundingClientRect();
@@ -2013,26 +2183,45 @@ class QrViewportBrowserTest(unittest.TestCase):
         };
     }"""
 
-    _GSEL_FOLDED_STATE = """() => {
-        const box = document.querySelector('#wx-groups');
-        const rec = box.querySelector('[data-gsel-body="rec"]');
-        const inner = [];
-        box.querySelectorAll('*').forEach((el) => {
-            const cs = getComputedStyle(el);
-            if ((cs.overflowY === 'auto' || cs.overflowY === 'scroll') &&
-                el.clientHeight > 0 && el.scrollHeight > el.clientHeight + 1)
-                inner.push(el.id || String(el.className || '').slice(0, 40));
-        });
-        return {recHidden: rec.hidden, recH: Math.round(rec.getBoundingClientRect().height),
-                innerScrollers: inner, boxSH: box.scrollHeight, boxCH: box.clientHeight};
+    _GSEL_DIALOG_STATE = """() => {
+        const dialog = document.getElementById('wx-picker-dialog');
+        const card = document.getElementById('wx-picker-card');
+        const box = document.getElementById('wx-groups');
+        const save = document.getElementById('wx-selection-save');
+        const cr = card.getBoundingClientRect(), br = box.getBoundingClientRect(), sr = save.getBoundingClientRect();
+        return {
+            dialogVisible: !!dialog && !dialog.hidden,
+            bodyLocked: document.body.classList.contains('group-picker-open'),
+            cardFits: cr.top >= -1 && cr.left >= -1 && cr.bottom <= innerHeight + 1 && cr.right <= innerWidth + 1,
+            listScrolls: getComputedStyle(box).overflowY === 'auto' && box.scrollHeight > box.clientHeight,
+            saveVisibleInCard: save.offsetParent !== null && sr.top >= cr.top && sr.bottom <= cr.bottom + 1,
+            saveOverlapsList: !(sr.top >= br.bottom - 1 || sr.bottom <= br.top + 1),
+            docScrollW: document.documentElement.scrollWidth,
+            winW: window.innerWidth,
+            rowCount: box.querySelectorAll('.wx-group-row').length,
+        };
+    }"""
+
+    _GSEL_DIALOG_BOTTOM_STATE = """() => {
+        const box = document.getElementById('wx-groups');
+        box.scrollTop = box.scrollHeight;
+        const rows = [...box.querySelectorAll('.wx-group-row')]
+            .filter((r) => r.getBoundingClientRect().height > 0);
+        const last = rows[rows.length - 1];
+        const b = box.getBoundingClientRect(), l = last.getBoundingClientRect(),
+              s = document.getElementById('wx-selection-save').getBoundingClientRect();
+        return {
+            lastRowFullyVisible: l.top >= b.top - 1 && l.bottom <= b.bottom + 1,
+            saveOverlapsLastRow: !(s.top >= l.bottom - 1 || s.bottom <= l.top + 1),
+        };
     }"""
 
     def test_group_picker_has_single_page_scroll_axis(self) -> None:
-        """QQ 选群收进独立弹窗：设置页内不再摊开群列表，弹窗里保存订阅始终可见且不盖住群行。
+        """QQ / 微信选群都收进独立弹窗：设置页只留入口，弹窗里列表滚动、保存按钮固定可见且不盖行。
 
         旧版把上百个群直接铺在设置页里，再给 `.group-list` 加 `max-height:220px;overflow:auto`，
-        等于在整页滚动里又嵌一根滚动条。现在设置页只留「选择订阅群」入口，点开弹窗后群列表在弹窗里
-        滚动、底部「保存订阅」固定可见；微信群选择区仍在设置页内按内容自然增高，整页只剩一条滚动轴。
+        等于在整页滚动里又嵌一根滚动条。现在设置页只留「选择订阅群」等入口，点开弹窗后群列表在弹窗里
+        滚动、底部保存按钮固定可见；设置页本身没有嵌套滚动轴。
         """
         qq_status = json.dumps({
             "ok": True, "online": True, "nickname": "验收账号",
@@ -2068,10 +2257,11 @@ class QrViewportBrowserTest(unittest.TestCase):
                     page.route("**/api/engine/status", stub(qq_status))
                     page.route("**/api/groups/suggest*", stub(qq_suggest))
                     page.route("**/api/engine/groups*", stub(qq_groups_body))
-                    page.route("**/api/wechat/groups", self._group_picker_stub())
+                    page.route("**/api/wechat/groups", self._many_wx_groups_stub(26))
                     label = "%d 宽" % width
                     try:
                         self._open_settings(context, page)
+                        page.wait_for_function("() => window.engineOnline === true", timeout=15000)
                         # 选群列表不再直接摊在设置页里：只有一个入口按钮，点了才开弹窗。
                         self.assertTrue(page.locator("#group-picker-dialog").is_hidden())
                         self.assertEqual(page.locator("#groups .group-row").count(), 0)
@@ -2100,9 +2290,40 @@ class QrViewportBrowserTest(unittest.TestCase):
                         self.assertTrue(page.locator("#group-picker-dialog").is_hidden())
                         self.assertEqual(page.evaluate("document.activeElement.id"), "open-group-picker")
 
-                        # 微信群选择区仍在设置页内：整页单轴滚动，推荐区折叠后高度真的收掉。
+                        # 微信选群同样收进独立弹窗：设置卡里只有入口，长列表在弹窗内滚动，保存按钮固定在底部。
+                        self.assertTrue(page.locator("#wx-picker-dialog").is_hidden())
+                        self.assertEqual(page.locator("#wechat-settings-card .wx-group-row").count(), 0)
+                        self.assertEqual(page.locator("#wechat-settings-card #wx-load-groups").count(), 0)
+                        self.assertTrue(page.locator("#wx-open-groups").is_visible())
+                        page.click("#wx-open-groups")
+                        page.wait_for_selector("#wx-picker-dialog", state="visible", timeout=10000)
                         page.click("#wx-load-groups")
                         page.wait_for_selector("#wx-groups .gsel", timeout=20000)
+                        dialog = page.evaluate(self._GSEL_DIALOG_STATE)
+                        self.assertTrue(dialog["dialogVisible"], "%s 微信弹窗没打开：%s" % (label, dialog))
+                        self.assertTrue(dialog["bodyLocked"], "%s 打开微信弹窗要锁背景滚动：%s" % (label, dialog))
+                        self.assertEqual(dialog["rowCount"], 26, "%s 微信群行数不对：%s" % (label, dialog))
+                        self.assertTrue(dialog["cardFits"], "%s 微信弹窗超出视口：%s" % (label, dialog))
+                        self.assertTrue(dialog["listScrolls"], "%s 微信长列表应在弹窗内滚动：%s" % (label, dialog))
+                        self.assertTrue(dialog["saveVisibleInCard"],
+                                        "%s 微信「保存选择」没固定在弹窗底部可见区：%s" % (label, dialog))
+                        self.assertFalse(dialog["saveOverlapsList"],
+                                         "%s 微信「保存选择」盖住了群列表：%s" % (label, dialog))
+                        self.assertLessEqual(dialog["docScrollW"], dialog["winW"],
+                                             "%s 出现横向滚动：%s" % (label, dialog))
+                        wbottom = page.evaluate(self._GSEL_DIALOG_BOTTOM_STATE)
+                        self.assertTrue(wbottom["lastRowFullyVisible"],
+                                        "%s 微信列表滚到底后最后一行没完整露出：%s" % (label, wbottom))
+                        self.assertFalse(wbottom["saveOverlapsLastRow"],
+                                         "%s 微信「保存选择」盖住了最后一行：%s" % (label, wbottom))
+                        page.keyboard.press("Escape")
+                        self.assertTrue(page.locator("#wx-picker-dialog").is_hidden())
+                        self.assertEqual(page.evaluate("() => document.activeElement.id"), "wx-open-groups")
+                        self.assertEqual(
+                            page.locator('#wx-groups [data-gsel-fold], #wx-groups [data-gsel-body]').count(), 0,
+                            "%s 旧折叠/推荐区结构应已删除" % label)
+
+                        # 设置页本身没有第二根滚动轴（弹窗是页面顶层独立层）。
                         gsel = page.evaluate(self._GSEL_SCROLL_STATE)
                         self.assertEqual(gsel["scrollingInner"], [],
                                          "%s 设置页内出现第二根滚动轴：%s" % (label, gsel))
@@ -2110,17 +2331,6 @@ class QrViewportBrowserTest(unittest.TestCase):
                                       "%s 左导航不该自带竖向内滚：%s" % (label, gsel))
                         self.assertLessEqual(gsel["docScrollW"], gsel["winW"],
                                              "%s 出现横向滚动：%s" % (label, gsel))
-
-                        page.click('#wx-groups [data-gsel-fold="rec"]')
-                        folded = page.evaluate(self._GSEL_FOLDED_STATE)
-                        self.assertTrue(folded["recHidden"],
-                                        "%s 推荐区没收起：%s" % (label, folded))
-                        self.assertEqual(folded["recH"], 0,
-                                         "%s 推荐区收起后仍占位：%s" % (label, folded))
-                        self.assertEqual(folded["innerScrollers"], [],
-                                         "%s 折叠态留下空滚动区：%s" % (label, folded))
-                        self.assertEqual(folded["boxSH"], folded["boxCH"],
-                                         "%s 折叠态容器内容溢出：%s" % (label, folded))
                     finally:
                         safe_close(context)
             finally:
@@ -2164,7 +2374,7 @@ class QrViewportBrowserTest(unittest.TestCase):
             page.route("**/api/engine/groups*", json_route({"ok": True, "groups": groups}))
 
     def test_qq_picker_orders_pinned_and_active_first_and_pin_persists(self) -> None:
-        """选群顺序：手动置顶 → 最近来消息的活跃群 → 其余按 QQ 返回顺序；置顶点击只提交 pinned。"""
+        """选群顺序：只认手动置顶 → 其余严格按 QQ 返回顺序；最近活跃只作徽标/筛选，不提到置顶区。"""
         with sync_playwright() as runner:
             browser = runner.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
             context = browser.new_context(viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
@@ -2186,35 +2396,209 @@ class QrViewportBrowserTest(unittest.TestCase):
             self._qq_picker_routes(page)
             page.route("**/api/subscriptions", subscriptions)
             order_js = "() => [...document.querySelectorAll('#groups .group-row')].map(e => e.dataset.groupId)"
+            pinned_js = ("() => [...document.querySelectorAll('#groups [data-group-section=\"pinned\"] .group-row')]"
+                         ".map(e => e.dataset.groupId)")
+            all_js = ("() => [...document.querySelectorAll('#groups [data-group-section=\"all\"] .group-row')]"
+                      ".map(e => e.dataset.groupId)")
             try:
-                self._open_settings(context, page)
-                page.click("#open-group-picker")
+                self._open_qq_picker(context, page)
                 page.wait_for_selector("#groups .group-row", timeout=20000)
-                self.assertEqual(page.evaluate(order_js), ["105", "104", "102", "103", "101"],
-                                 "应先是置顶群，再是按最近活跃时间倒序的活跃群，最后是其余群（各自保持 QQ 顺序）")
-                self.assertIn("置顶与活跃（3）", page.locator("#groups").inner_text())
+                self.assertEqual(page.evaluate(order_js), ["105", "101", "102", "103", "104"],
+                                 "置顶群在前，其余严格按 QQ 返回顺序（不能按活跃时间或类别重排）")
+                self.assertEqual(page.evaluate(pinned_js), ["105"], "置顶区只能放手动置顶的群")
+                self.assertEqual(page.evaluate(all_js), ["101", "102", "103", "104"], "其余群进全部群聊区")
+                self.assertFalse(page.locator(
+                    '#groups [data-group-section="pinned"] .group-row[data-group-id="104"]').count(),
+                    "活跃群不能混进「我的置顶」")
+                self.assertEqual(page.locator(
+                    '#groups [data-group-section="all"] .group-row[data-group-id="104"] .active-badge').count(), 1)
+                self.assertEqual(page.locator(
+                    '#groups [data-group-section="all"] .group-row[data-group-id="102"] .active-badge').count(), 1)
+                self.assertEqual(page.locator(
+                    '#groups .group-row[data-group-id="104"]').get_attribute("data-active"), "true")
                 self.assertEqual(page.locator('#groups .group-row[data-group-id="105"] .pin-badge').count(), 1)
-                self.assertEqual(page.locator('#groups .group-row[data-group-id="104"] .active-badge').count(), 1)
                 self.assertEqual(page.locator('#groups .group-row[data-group-id="103"]').get_attribute("data-pinned"), "false")
+                self.assertIn("我的置顶（1）", page.locator("#groups").inner_text())
+                self.assertIn("全部群聊（QQ 返回顺序）（4）", page.locator("#groups").inner_text())
+                self.assertEqual(page.evaluate("() => document.getElementById('qq-pin-hint').hidden"), False,
+                                 "选群弹窗要保留置顶说明")
+                self.assertIn("读不到 QQ 客户端置顶", page.locator("#qq-pin-hint").inner_text())
+                self.assertIn("订阅群会自动进「我的置顶」", page.locator("#qq-pin-hint").inner_text())
+                self.assertIn("手动取消或置顶", page.locator("#qq-pin-hint").inner_text())
+                visible_text = page.locator("#groups").inner_text()
+                self.assertNotIn("101", visible_text, "可见文本不该出现裸群号：%r" % visible_text)
+                self.assertNotIn("（101）", visible_text)
 
-                page.evaluate("() => { const d=document.querySelector('#groups details.other-groups'); if (d) d.open = true; }")
                 page.click('#groups .group-pin[data-pin-group="101"]')
                 page.wait_for_function("() => document.querySelector('#groups .group-row').dataset.groupId === '101' && "
                                        "document.querySelectorAll('#groups .group-row')[1].dataset.groupId === '105'")
                 self.assertEqual(posted, [{"pinned": ["105", "101"]}], "置顶只提交 pinned，不顺手提交未保存的勾选")
-                self.assertEqual(page.evaluate(order_js), ["101", "105", "104", "102", "103"],
+                self.assertEqual(page.evaluate(order_js), ["101", "105", "102", "103", "104"],
                                  "新置顶的群进置顶区，置顶之间按 QQ 顺序排")
+                self.assertEqual(page.evaluate(pinned_js), ["101", "105"])
                 self.assertEqual(page.locator('#groups .group-pin[data-pin-group="101"]').inner_text(), "已置顶")
                 self.assertEqual(page.locator('#result').inner_text(), "已置顶，排在最上面。")
 
-                # 失败路径：保存失败要说话，不能让人以为已经置顶成功。
+                # 失败路径：保存失败要说话，不能让人以为已经置顶成功，顺序也不能变。
                 mode["fail_next"] = True
                 page.click('#groups .group-pin[data-pin-group="102"]')
                 page.wait_for_function("() => document.getElementById('result').textContent.includes('置顶保存失败')")
                 self.assertIn("磁盘只读", page.locator("#result").inner_text())
                 self.assertEqual(page.locator('#groups .group-pin[data-pin-group="102"]').get_attribute("aria-pressed"), "false")
                 self.assertFalse(page.locator('#groups .group-pin[data-pin-group="102"]').is_disabled())
-                self.assertEqual(page.evaluate(order_js), ["101", "105", "104", "102", "103"], "失败后顺序不能变")
+                self.assertEqual(page.evaluate(order_js), ["101", "105", "102", "103", "104"], "失败后顺序不能变")
+
+                # 手动取消置顶：回到「全部群聊」区，仍按 QQ 返回顺序。
+                mode["fail_next"] = False
+                page.click('#groups .group-pin[data-pin-group="101"]')
+                page.wait_for_function("() => document.querySelector('#groups .group-row').dataset.groupId === '105' && "
+                                       "document.querySelectorAll('#groups .group-row')[1].dataset.groupId === '101'")
+                self.assertEqual(posted[-1], {"pinned": ["105"]},
+                                 "取消置顶也要只提交 pinned")
+                self.assertEqual(page.evaluate(order_js), ["105", "101", "102", "103", "104"])
+                self.assertEqual(page.locator('#groups .group-pin[data-pin-group="101"]').inner_text(), "置顶")
+                self.assertEqual(page.locator('#result').inner_text(), "已取消置顶。")
+            finally:
+                safe_close(context)
+                browser.close()
+
+    def test_qq_saving_subscription_puts_checked_groups_in_pinned_section(self) -> None:
+        """保存订阅后：后端返回的最新 pinned 立刻更新「我的置顶」区，勾选的订阅群自动出现在最前。"""
+        with sync_playwright() as runner:
+            browser = runner.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
+            context = browser.new_context(viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
+            page = context.new_page()
+            posted = []
+            mode = {"fail_next": False}
+
+            def subscriptions(route):
+                body = json.loads(route.request.post_data or "{}")
+                posted.append(body)
+                if mode["fail_next"]:
+                    route.fulfill(status=200, content_type="application/json",
+                                  body=json.dumps({"ok": False, "applied": False, "error": "磁盘只读"}))
+                    return
+                if "groups" in body:
+                    # 后端保存订阅会把本次勾选的群合并进置顶列表（保留原本手动置顶的 105）。
+                    pinned = ["105"] + [item for item in body.get("groups", []) if item != "105"]
+                else:
+                    pinned = body.get("pinned", [])
+                route.fulfill(status=200, content_type="application/json", body=json.dumps(
+                    {"ok": True, "applied": True, "groups": body.get("groups", []), "pinned": pinned},
+                    ensure_ascii=False))
+
+            self._qq_picker_routes(page)
+            page.route("**/api/subscriptions", subscriptions)
+            order_js = "() => [...document.querySelectorAll('#groups .group-row')].map(e => e.dataset.groupId)"
+            pinned_js = ("() => [...document.querySelectorAll('#groups [data-group-section=\"pinned\"] .group-row')]"
+                         ".map(e => e.dataset.groupId)")
+            all_js = ("() => [...document.querySelectorAll('#groups [data-group-section=\"all\"] .group-row')]"
+                      ".map(e => e.dataset.groupId)")
+            try:
+                self._open_qq_picker(context, page)
+                page.wait_for_selector("#groups .group-row", timeout=20000)
+                self.assertEqual(page.evaluate(order_js), ["105", "101", "102", "103", "104"])
+                self.assertTrue(page.is_checked('#groups .group-row[data-group-id="103"] input[type=checkbox]'),
+                                "已订阅状态要先勾上 103")
+                page.check('#groups .group-row[data-group-id="102"] input[type=checkbox]')
+                page.click("#save")
+                page.wait_for_function(
+                    "() => document.getElementById('result').textContent.includes('订阅已保存并生效')")
+                self.assertEqual(posted[0], {"groups": ["102", "103"]},
+                                 "保存订阅提交当前勾选的群")
+                self.assertEqual(page.evaluate(order_js), ["102", "103", "105", "101", "104"],
+                                 "保存后勾选的订阅群要立刻进「我的置顶」区：%s" % page.evaluate(order_js))
+                self.assertEqual(page.evaluate(pinned_js), ["102", "103", "105"],
+                                 "置顶区应由后端返回的 pinned 决定（按 QQ 顺序排）")
+                self.assertEqual(page.evaluate(all_js), ["101", "104"],
+                                 "未订阅的其余群留在全部群聊区")
+                self.assertFalse(page.locator(
+                    '#groups [data-group-section="pinned"] .group-row[data-group-id="104"]').count(),
+                    "活跃群不能因为活跃被收进我的置顶")
+                self.assertTrue(page.is_checked('#groups .group-row[data-group-id="102"] input[type=checkbox]'))
+                self.assertTrue(page.is_checked('#groups .group-row[data-group-id="103"] input[type=checkbox]'))
+                text = page.locator("#groups").inner_text()
+                self.assertIn("我的置顶（3）", text)
+                self.assertIn("全部群聊（QQ 返回顺序）（2）", text)
+                result_text = page.locator("#result").inner_text()
+                self.assertIn("我的置顶", result_text)
+                self.assertIn("取消或置顶", result_text)
+
+                # 再次保存失败：提示失败，置顶顺序保持上一次成功状态。
+                mode["fail_next"] = True
+                page.check('#groups .group-row[data-group-id="101"] input[type=checkbox]')
+                page.click("#save")
+                page.wait_for_function(
+                    "() => document.getElementById('result').textContent.includes('保存失败')")
+                self.assertIn("磁盘只读", page.locator("#result").inner_text())
+                self.assertEqual(posted[1], {"groups": ["102", "103", "101"]},
+                                 "再次保存应带上新勾的群：%r" % (posted,))
+                self.assertEqual(page.evaluate(order_js), ["102", "103", "105", "101", "104"],
+                                 "保存失败时置顶顺序不能变")
+            finally:
+                safe_close(context)
+                browser.close()
+
+    def test_qq_picker_cleans_garbage_names_and_keeps_group_assistant_in_source_order(self) -> None:
+        """群名清洗兜底 + 群助手场景：乱码/裸群号不显示，不可读名用尾号兜底；群助手有活跃也只留原序。"""
+        extra_groups = [
+            {"group_id": "106", "name": "群助手", "member_count": 3, "selected": False,
+             "pinned": False, "last_active_at": "2026-12-21T09:00:00+08:00"},
+            {"group_id": "107", "name": "", "member_count": 2, "selected": False,
+             "pinned": False, "last_active_at": ""},
+        ]
+        suggestion = [
+            {"group_id": "101", "name": "101", "category": "chat", "suggested": False, "reason": ""},
+            {"group_id": "102", "name": "\ufffd\ufffd", "category": "chat", "suggested": False, "reason": ""},
+            {"group_id": "103", "name": "建议群三", "category": "course", "suggested": True, "reason": "课程通知"},
+            {"group_id": "104", "name": "活跃群四", "category": "chat", "suggested": False, "reason": ""},
+            {"group_id": "105", "name": "置顶群五", "category": "chat", "suggested": False, "reason": ""},
+        ]
+        with sync_playwright() as runner:
+            browser = runner.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
+            context = browser.new_context(viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
+            page = context.new_page()
+            self._qq_picker_routes(page, groups_extra=extra_groups, suggest_groups=suggestion)
+            order_js = "() => [...document.querySelectorAll('#groups .group-row')].map(e => e.dataset.groupId)"
+            name_js = ("(id) => { const row=document.querySelector('#groups .group-row[data-group-id=\"'+id+'\"]');"
+                       " return row ? (row.querySelector('.group-name')||{}).textContent : null; }")
+            visible_js = ("() => [...document.querySelectorAll('#groups .group-row')]"
+                          ".filter(e => !e.hidden).map(e => e.dataset.groupId)")
+            try:
+                self._open_qq_picker(context, page)
+                page.wait_for_selector("#groups .group-row", timeout=20000)
+                self.assertEqual(page.evaluate(order_js), ["105", "101", "102", "103", "104", "106", "107"])
+                self.assertEqual(page.evaluate(name_js, "101"), "普通群一",
+                                 "建议名是裸群号时应退回已保存的可读名")
+                self.assertEqual(page.evaluate(name_js, "102"), "活跃群二",
+                                 "建议名乱码时应退回已保存的可读名")
+                self.assertEqual(page.evaluate(name_js, "107"), "未命名群聊（尾号 107）",
+                                 "完全不可读的群名要用尾号兜底")
+                row_101_text = page.locator('#groups .group-row[data-group-id="101"]').inner_text()
+                self.assertNotIn("101", row_101_text, "可见文本不能出现裸群号：%r" % row_101_text)
+                self.assertNotIn("（101）", row_101_text)
+                self.assertNotIn("(101)", row_101_text)
+                self.assertEqual(page.locator('#groups .group-row[data-group-id="105"] .pin-badge').count(), 1)
+                self.assertFalse(page.locator(
+                    '#groups [data-group-section="pinned"] .group-row[data-group-id="106"]').count(),
+                    "群助手（最近有消息）不能被当作置顶")
+                self.assertEqual(page.locator(
+                    '#groups [data-group-section="all"] .group-row[data-group-id="106"]').count(), 1)
+                self.assertEqual(page.locator(
+                    '#groups .group-row[data-group-id="106"] .active-badge').count(), 1)
+                self.assertIn("最近有消息", page.locator('#groups .group-row[data-group-id="106"]').inner_text())
+
+                # 筛选 chips：「最近有消息」只过滤不改序，群助手等活跃群可见。
+                chips = page.evaluate(
+                    "() => [...document.querySelectorAll('#qq-group-filters [data-group-filter]')]"
+                    ".map((el) => el.textContent)")
+                self.assertIn("最近有消息", chips)
+                self.assertIn("课程通知", chips)
+                page.click('#qq-group-filters [data-group-filter="active"]')
+                self.assertEqual(page.evaluate(visible_js), ["102", "104", "106"],
+                                 "最近有消息筛选应覆盖活跃群，且保持原顺序")
+                self.assertEqual(page.evaluate(order_js), ["105", "101", "102", "103", "104", "106", "107"],
+                                 "筛选不能改 DOM 顺序")
             finally:
                 safe_close(context)
                 browser.close()
@@ -2228,8 +2612,7 @@ class QrViewportBrowserTest(unittest.TestCase):
             calls = {"groups": 0}
             self._qq_picker_routes(page, calls=calls)
             try:
-                self._open_settings(context, page)
-                page.click("#open-group-picker")
+                self._open_qq_picker(context, page)
                 page.wait_for_selector("#groups .group-row", timeout=20000)
                 self.assertEqual(calls["groups"], 1)
                 message = page.locator("#groups-message").inner_text()
@@ -2331,7 +2714,9 @@ class QrViewportBrowserTest(unittest.TestCase):
                 expect(connect).to_have_text("重新接入")
                 expect(page.locator("#wx-enabled")).to_be_checked()
                 self.assertEqual(status.get_attribute("data-state"), "ok")
-                page.wait_for_selector("#wx-groups .gsel", timeout=15000)
+                page.wait_for_selector("#wx-groups .gsel", state="attached", timeout=15000)
+                self.assertTrue(page.locator("#wx-picker-dialog").is_hidden(),
+                                "自动拉群发生在隐藏弹窗内，不应擅自弹出选群窗口")
                 self.assertEqual(calls["connect"], 1, "点击一次只应发起一次接入请求")
                 self.assertEqual(calls["groups"], 1, "接入成功后应自动拉取一次微信群")
                 self.assertGreaterEqual(calls["status"], 2, "应轮询到任务结束")
@@ -2399,6 +2784,492 @@ class QrViewportBrowserTest(unittest.TestCase):
                 page.wait_for_timeout(300)
                 self.assertEqual(calls["groups"], 0, "重新打开设置不应自动拉群")
                 self.assertEqual(calls["connect"], 0)
+            finally:
+                safe_close(context)
+                browser.close()
+
+    def test_four_group_entries_open_independent_pickers(self) -> None:
+        """四张卡只留选择入口，各自打开独立弹窗：焦点管理、ESC/遮罩/取消关闭、关闭后焦点回入口。"""
+        with sync_playwright() as runner:
+            browser = runner.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
+            context = browser.new_context(viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
+            page = context.new_page()
+            page.route("**/api/wechat/groups", self._group_picker_stub())
+            page.route("**/api/dingtalk/groups", self._dingtalk_group_picker_stub())
+            page.route("**/api/chaoxing/courses", self._cx_courses_stub())
+            try:
+                self._open_settings(context, page)
+                for card, opener in (("wechat-settings-card", "wx-open-groups"),
+                                     ("dingtalk-settings-card", "dt-open-groups"),
+                                     ("chaoxing-settings-card", "cx-open-courses")):
+                    self.assertTrue(page.locator("#" + opener).is_visible(), opener)
+                    self.assertEqual(page.locator("#" + card + " .group-picker-list").count(), 0,
+                                     "%s 不应再内联弹窗列表" % card)
+                    self.assertEqual(page.locator("#" + card + " .group-entry").count(), 1,
+                                     "%s 要保留选群入口摘要" % card)
+                self.assertTrue(page.locator("#open-group-picker").is_visible())
+                for dialog in ("wx-picker-dialog", "dt-picker-dialog", "cx-picker-dialog", "group-picker-dialog"):
+                    self.assertTrue(page.locator("#" + dialog).is_hidden(), dialog)
+                    self.assertEqual(page.locator("#" + dialog).get_attribute("role"), "dialog", dialog)
+                    self.assertEqual(page.locator("#" + dialog).get_attribute("aria-modal"), "true", dialog)
+                    self.assertEqual(page.locator("#" + dialog).get_attribute("data-setting-anchor"), None,
+                                     "弹窗不能挂到设置页锚点里（否则会被 loadSettings 清掉）")
+
+                # 微信：打开→焦点到关闭按钮→ESC 关闭并回入口。
+                page.click("#wx-open-groups")
+                page.wait_for_selector("#wx-picker-dialog", state="visible", timeout=10000)
+                self.assertTrue(page.locator("#wx-picker-card").is_visible())
+                self.assertTrue(page.evaluate("() => document.body.classList.contains('group-picker-open')"))
+                self.assertEqual(page.evaluate("() => document.activeElement.id"), "wx-picker-close")
+                self.assertIn("拉取我的群", page.locator("#wx-picker-message").inner_text())
+                page.keyboard.press("Escape")
+                self.assertTrue(page.locator("#wx-picker-dialog").is_hidden())
+                self.assertFalse(page.evaluate("() => document.body.classList.contains('group-picker-open')"))
+                self.assertEqual(page.evaluate("() => document.activeElement.id"), "wx-open-groups")
+
+                # 钉钉：点遮罩关闭并回入口。
+                page.click("#dt-open-groups")
+                page.wait_for_selector("#dt-picker-dialog", state="visible", timeout=10000)
+                self.assertEqual(page.evaluate("() => document.activeElement.id"), "dt-picker-close")
+                page.locator("#dt-picker-dialog").click(position={"x": 3, "y": 3})
+                page.wait_for_function("() => document.getElementById('dt-picker-dialog').hidden")
+                self.assertEqual(page.evaluate("() => document.activeElement.id"), "dt-open-groups")
+                self.assertFalse(page.evaluate("() => document.body.classList.contains('group-picker-open')"))
+
+                # 学习通：取消按钮关闭并回入口。
+                page.click("#cx-open-courses")
+                page.wait_for_selector("#cx-picker-dialog", state="visible", timeout=10000)
+                self.assertEqual(page.evaluate("() => document.activeElement.id"), "cx-picker-close")
+                self.assertEqual(page.locator("#cx-picker-title").inner_text(), "选择学习通课程")
+                page.click("#cx-picker-cancel")
+                self.assertTrue(page.locator("#cx-picker-dialog").is_hidden())
+                self.assertEqual(page.evaluate("() => document.activeElement.id"), "cx-open-courses")
+
+                # QQ：关闭按钮同样把焦点还给入口。
+                page.click("#open-group-picker")
+                page.wait_for_selector("#group-picker-dialog", state="visible", timeout=10000)
+                self.assertEqual(page.evaluate("() => document.activeElement.id"), "group-picker-close")
+                page.click("#group-picker-close")
+                self.assertTrue(page.locator("#group-picker-dialog").is_hidden())
+                self.assertEqual(page.evaluate("() => document.activeElement.id"), "open-group-picker")
+            finally:
+                safe_close(context)
+                browser.close()
+
+    def test_wechat_picker_pins_saved_groups_and_saves_selection_and_card_settings(self) -> None:
+        """微信选群弹窗：已保存订阅群进「我的置顶」区；未保存勾选不改序；保存选择与卡片保存各管各的字段。"""
+        self.server.settings.wechat_group_whitelist = ("wx-a", "wx-d")
+        self.server.settings.wechat_group_aliases = {"wx-d": "班委群"}
+        posted = []
+
+        def settings_route(route):
+            if route.request.method != "POST":
+                route.continue_()
+                return
+            body = json.loads(route.request.post_data or "{}")
+            posted.append(body)
+            if "wechat_group_whitelist" in body:
+                route.fulfill(status=200, content_type="application/json", body=json.dumps(
+                    {"ok": True,
+                     "wechat_group_whitelist": body.get("wechat_group_whitelist", []),
+                     "wechat_group_aliases": body.get("wechat_group_aliases", {})},
+                    ensure_ascii=False))
+            else:
+                route.fulfill(status=200, content_type="application/json",
+                              body=json.dumps({"ok": True}))
+
+        with sync_playwright() as runner:
+            browser = runner.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
+            context = browser.new_context(viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
+            page = context.new_page()
+            page.route("**/api/wechat/groups", self._group_picker_stub())
+            page.route("**/api/settings", settings_route)
+            cfg = {"box": "#wx-groups", "row": ".wx-group-row"}
+            try:
+                self._open_settings(context, page)
+                page.wait_for_function(
+                    "() => (document.getElementById('wx-group-entry-summary').textContent||'')"
+                    ".includes('已订阅 2 个群')")
+
+                # 打开但还没拉群：已保存群以兜底名/别名显示在置顶区，仍然可勾选/保存。
+                page.click("#wx-open-groups")
+                page.wait_for_selector("#wx-picker-dialog", state="visible", timeout=10000)
+                before = page.evaluate(self._PICKER_ZONE_STATE, cfg)
+                self.assertEqual(before["pinnedIds"], ["wx-a", "wx-d"], before)
+                self.assertEqual(before["zoneTitles"], ["我的置顶（已订阅 2）"], before)
+                self.assertTrue(before["names"][0].startswith("未命名群聊（尾号 "),
+                                "无名称缓存时用尾号兜底：%s" % before["names"])
+                self.assertEqual(before["names"][1], "班委群", "已保存别名应直接显示")
+                self.assertEqual(before["savedRows"], 2)
+                self.assertEqual(before["checked"], ["wx-a", "wx-d"])
+
+                page.click("#wx-load-groups")
+                page.wait_for_selector("#wx-groups .gsel", timeout=20000)
+                loaded = page.evaluate(self._PICKER_ZONE_STATE, cfg)
+                self.assertEqual(loaded["pinnedIds"], ["wx-a", "wx-d"], loaded)
+                self.assertEqual(loaded["allIds"], ["wx-b", "wx-c", "wx-e"], loaded)
+                self.assertEqual(loaded["ids"], ["wx-a", "wx-d", "wx-b", "wx-c", "wx-e"], loaded)
+                self.assertEqual(loaded["zoneTitles"], ["我的置顶（已订阅 2）", "全部群聊（源序）"], loaded)
+                self.assertEqual(loaded["names"], ["高等数学A(1) 2025级", "班委群", "大学物理实验",
+                                                   "校园马拉松志愿者", "老乡群（山东）"], loaded)
+                self.assertEqual(loaded["checked"], ["wx-a", "wx-d"])
+                self.assertEqual(loaded["savedRows"], 0, "接口已返回的群不应再重复显示兜底行")
+                self.assertNotIn("(wx-a)", page.locator("#wx-groups").inner_text())
+                self.assertEqual(page.locator(
+                    '#wx-groups .wx-group-row[data-group-id="wx-a"] input[type=checkbox]')
+                    .get_attribute("aria-label"), "订阅 高等数学A(1) 2025级，群号 wx-a")
+
+                # 未保存勾选不改变顺序、不把群挪进置顶区。
+                page.check('#wx-groups .wx-group-row[data-group-id="wx-b"] input[type=checkbox]')
+                draft = page.evaluate(self._PICKER_ZONE_STATE, cfg)
+                self.assertEqual(draft["ids"], loaded["ids"], "未保存勾选不能改变列表顺序")
+                self.assertEqual(draft["pinnedIds"], ["wx-a", "wx-d"])
+                self.assertEqual(draft["checked"], ["wx-a", "wx-d", "wx-b"],
+                                 "草稿勾选顺序应按当前列表 DOM 顺序：%s" % draft)
+
+                # 取消关闭：丢弃草稿勾选、焦点回入口；重新打开回到已保存快照。
+                page.click("#wx-picker-cancel")
+                self.assertTrue(page.locator("#wx-picker-dialog").is_hidden())
+                self.assertEqual(page.evaluate("() => document.activeElement.id"), "wx-open-groups")
+                page.click("#wx-open-groups")
+                page.wait_for_selector("#wx-groups .gsel", timeout=10000)
+                cancelled = page.evaluate(self._PICKER_ZONE_STATE, cfg)
+                self.assertEqual(cancelled["checked"], ["wx-a", "wx-d"], "取消后未保存的勾选要丢弃")
+                self.assertEqual(cancelled["ids"], loaded["ids"], "取消后顺序应保持已保存状态")
+
+                # 改勾选 + 填别名后保存选择：只提交白名单与别名；保存后新订阅群进置顶区。
+                page.uncheck('#wx-groups .wx-group-row[data-group-id="wx-a"] input[type=checkbox]')
+                page.check('#wx-groups .wx-group-row[data-group-id="wx-c"] input[type=checkbox]')
+                page.fill('#wx-groups .wx-group-row[data-group-id="wx-c"] .wx-alias', "马拉松")
+                page.click("#wx-selection-save")
+                page.wait_for_function("() => document.getElementById('wx-picker-dialog').hidden")
+                self.assertEqual(len(posted), 1, "保存选择应发一次 /api/settings")
+                self.assertEqual(posted[0], {
+                    "wechat_group_whitelist": ["wx-d", "wx-c"],
+                    "wechat_group_aliases": {"wx-d": "班委群", "wx-c": "马拉松"},
+                }, "保存选择只提交群白名单与别名：%r" % (posted[0],))
+                self.assertEqual(page.evaluate("() => document.activeElement.id"), "wx-open-groups")
+                page.wait_for_function(
+                    "() => (document.getElementById('wx-group-entry-summary').textContent||'')"
+                    ".includes('已订阅 2 个群')")
+                self.assertIn("订阅群已保存", page.locator("#wx-result").inner_text())
+
+                page.click("#wx-open-groups")
+                page.wait_for_selector("#wx-groups .gsel", timeout=10000)
+                saved = page.evaluate(self._PICKER_ZONE_STATE, cfg)
+                self.assertEqual(saved["pinnedIds"], ["wx-c", "wx-d"],
+                                 "保存后勾选的订阅群自动进「我的置顶」区（源序）：%s" % saved)
+                self.assertEqual(saved["allIds"], ["wx-a", "wx-b", "wx-e"], saved)
+                self.assertEqual(saved["ids"], ["wx-c", "wx-d", "wx-a", "wx-b", "wx-e"], saved)
+                self.assertEqual(saved["zoneTitles"], ["我的置顶（已订阅 2）", "全部群聊（源序）"])
+                self.assertEqual(saved["checked"], ["wx-c", "wx-d"])
+                self.assertEqual(saved["names"][0], "马拉松", "保存后的别名要显示在可读名上")
+                page.click("#wx-picker-cancel")
+
+                # 卡片「保存微信设置」只提交启用与扫描间隔，不带白名单/别名。
+                page.fill("#wx-interval", "120")
+                page.click("#wx-save")
+                page.wait_for_function(
+                    "() => (document.getElementById('wx-result').textContent||'') === '已保存。'")
+                self.assertEqual(len(posted), 2)
+                self.assertEqual(set(posted[1].keys()),
+                                 {"wechat_enabled", "wechat_scan_interval_seconds"},
+                                 "卡片保存只允许提交微信启用与扫描间隔：%r" % (posted[1],))
+                self.assertEqual(posted[1]["wechat_scan_interval_seconds"], 120)
+            finally:
+                safe_close(context)
+                browser.close()
+
+    def test_wechat_picker_cleans_garbage_names_and_alias_updates_search(self) -> None:
+        """微信选群行只显示清洗后的可读名：控制字符/零宽字符清掉，乱码/纯数字/等于群号的名字用尾号兜底。"""
+        rows = [
+            {"id": "wxok", "name": "  高数\n通知群  ", "alias": "", "category": "course",
+             "suggested": True, "reason": "课程通知", "source": "llm"},
+            {"id": "wxzw", "name": "班\u200b级群", "alias": "", "category": "chat",
+             "suggested": False, "reason": "", "source": "llm"},
+            {"id": "wxbg", "name": "\ufffd\ufffd", "alias": "", "category": "chat",
+             "suggested": False, "reason": "", "source": "llm"},
+            {"id": "wxrw", "name": "20231234567890", "alias": "", "category": "chat",
+             "suggested": False, "reason": "", "source": "llm"},
+            {"id": "wxnx", "name": "wxnx", "alias": "", "category": "other",
+             "suggested": False, "reason": "", "source": "llm"},
+        ]
+        body = json.dumps({"ok": True, "groups": rows, "suggest_source": "llm", "suggest_error": ""},
+                          ensure_ascii=False)
+
+        def stub(route) -> None:
+            route.fulfill(status=200, content_type="application/json", body=body)
+
+        with sync_playwright() as runner:
+            browser = runner.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
+            context = browser.new_context(viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
+            page = context.new_page()
+            page.route("**/api/wechat/groups", stub)
+            try:
+                self._open_settings(context, page)
+                page.click("#wx-open-groups")
+                page.wait_for_selector("#wx-picker-dialog", state="visible", timeout=10000)
+                page.click("#wx-load-groups")
+                page.wait_for_selector("#wx-groups .gsel", timeout=20000)
+                names = page.evaluate(
+                    "() => [...document.querySelectorAll('#wx-groups .wx-group-row .group-name')]"
+                    ".map((el) => el.textContent)")
+                self.assertEqual(names, [
+                    "高数通知群", "班级群", "未命名群聊（尾号 wxbg）",
+                    "未命名群聊（尾号 wxrw）", "未命名群聊（尾号 wxnx）",
+                ], "群名清洗/兜底不对：%s" % names)
+                self.assertEqual(page.locator(
+                    '#wx-groups .wx-group-row[data-group-id="wxok"] input[type=checkbox]')
+                    .get_attribute("aria-label"), "订阅 高数通知群，群号 wxok")
+                search_text = page.evaluate(
+                    "() => document.querySelector('#wx-groups .wx-group-row[data-group-id=\"wxok\"]')"
+                    ".dataset.search")
+                self.assertIn("高数通知群", search_text)
+                self.assertIn("wxok", search_text)
+                ok_text = page.locator('#wx-groups .wx-group-row[data-group-id="wxok"]').inner_text()
+                self.assertNotIn("wxok", ok_text, "可读名行不应拼裸群号：%r" % ok_text)
+
+                # 填别名：可见名变别名，checkbox 的 aria-label / 搜索数据同步更新，但列表顺序不变。
+                before = page.evaluate(
+                    "() => [...document.querySelectorAll('#wx-groups .wx-group-row')]"
+                    ".map((row) => row.dataset.groupId)")
+                page.fill('#wx-groups .wx-group-row[data-group-id="wxok"] .wx-alias', "数学通知")
+                alias_state = page.evaluate("""() => {
+                    const row = document.querySelector('#wx-groups .wx-group-row[data-group-id="wxok"]');
+                    return {
+                        name: row.querySelector('.group-name').textContent,
+                        search: row.dataset.search,
+                        aria: row.querySelector('input[type=checkbox]').getAttribute('aria-label'),
+                    };
+                }""")
+                self.assertEqual(alias_state["name"], "数学通知")
+                self.assertIn("数学通知", alias_state["search"])
+                self.assertIn("wxok", alias_state["search"])
+                self.assertEqual(alias_state["aria"], "订阅 数学通知，群号 wxok")
+                after = page.evaluate(
+                    "() => [...document.querySelectorAll('#wx-groups .wx-group-row')]"
+                    ".map((row) => row.dataset.groupId)")
+                self.assertEqual(after, before, "填别名不能改变行顺序")
+            finally:
+                safe_close(context)
+                browser.close()
+
+    def test_dingtalk_picker_pins_saved_groups_and_card_save_keeps_saved_snapshot(self) -> None:
+        """钉钉选群弹窗：已保存订阅群置顶、其余源序；卡片保存不拿弹窗里未保存勾选覆盖白名单。"""
+        self.server.settings.dingtalk_group_whitelist = ("dt-d",)
+        posted = []
+
+        def settings_route(route):
+            if route.request.method != "POST":
+                route.continue_()
+                return
+            body = json.loads(route.request.post_data or "{}")
+            posted.append(body)
+            if "dingtalk_group_whitelist" in body and "dingtalk_enabled" not in body:
+                route.fulfill(status=200, content_type="application/json", body=json.dumps(
+                    {"ok": True, "dingtalk_group_whitelist": body.get("dingtalk_group_whitelist", [])},
+                    ensure_ascii=False))
+            else:
+                route.fulfill(status=200, content_type="application/json",
+                              body=json.dumps({"ok": True}))
+
+        with sync_playwright() as runner:
+            browser = runner.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
+            context = browser.new_context(viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
+            page = context.new_page()
+            page.route("**/api/dingtalk/groups", self._dingtalk_group_picker_stub())
+            page.route("**/api/settings", settings_route)
+            cfg = {"box": "#dt-groups", "row": ".dt-group-row"}
+            try:
+                self._open_settings(context, page)
+                page.wait_for_function(
+                    "() => (document.getElementById('dt-group-entry-summary').textContent||'')"
+                    ".includes('已订阅 1 个群')")
+                page.click("#dt-open-groups")
+                page.wait_for_selector("#dt-picker-dialog", state="visible", timeout=10000)
+                before = page.evaluate(self._PICKER_ZONE_STATE, cfg)
+                self.assertEqual(before["pinnedIds"], ["dt-d"], before)
+                self.assertEqual(before["zoneTitles"], ["我的置顶（已订阅 1）"], before)
+                self.assertEqual(before["savedRows"], 1)
+                self.assertEqual(before["checked"], ["dt-d"])
+                self.assertTrue(before["names"][0].startswith("未命名群聊（尾号 "), before["names"])
+
+                page.click("#dt-load-groups")
+                page.wait_for_selector("#dt-groups .gsel", timeout=20000)
+                loaded = page.evaluate(self._PICKER_ZONE_STATE, cfg)
+                self.assertEqual(loaded["pinnedIds"], ["dt-d"], loaded)
+                self.assertEqual(loaded["allIds"], ["dt-a", "dt-b", "dt-c", "dt-e"], loaded)
+                self.assertEqual(loaded["ids"], ["dt-d", "dt-a", "dt-b", "dt-c", "dt-e"], loaded)
+                self.assertEqual(loaded["zoneTitles"], ["我的置顶（已订阅 1）", "全部群聊（源序）"], loaded)
+                self.assertEqual(loaded["names"], ["计科2301班群", "高等数学A(1) 2025级", "大学物理实验",
+                                                   "校园马拉松志愿者", "老乡群（山东）"], loaded)
+                self.assertEqual(loaded["checked"], ["dt-d"])
+                text = page.locator("#dt-groups").inner_text()
+                self.assertNotIn("(dt-a)", text)
+                self.assertNotIn("人", text, "钉钉群行不显示成员人数：%r" % text)
+                self.assertEqual(page.locator(
+                    '#dt-groups .dt-group-row[data-group-id="dt-a"] input[type=checkbox]')
+                    .get_attribute("aria-label"), "订阅 高等数学A(1) 2025级，群号 dt-a")
+
+                # 未保存勾选不改序；取消丢弃草稿。
+                page.check('#dt-groups .dt-group-row[data-group-id="dt-b"] input[type=checkbox]')
+                draft = page.evaluate(self._PICKER_ZONE_STATE, cfg)
+                self.assertEqual(draft["ids"], loaded["ids"], "未保存勾选不能改变顺序")
+                self.assertEqual(draft["pinnedIds"], ["dt-d"])
+                page.click("#dt-picker-cancel")
+                self.assertTrue(page.locator("#dt-picker-dialog").is_hidden())
+                self.assertEqual(page.evaluate("() => document.activeElement.id"), "dt-open-groups")
+
+                # 卡片「保存钉钉设置」：只带启用 + 已保存快照 whitelist，不含未保存的 dt-b。
+                page.click("#dt-save")
+                page.wait_for_function(
+                    "() => (document.getElementById('dt-result').textContent||'')"
+                    ".includes('已保存，正在重新连接监听')")
+                self.assertEqual(len(posted), 1)
+                self.assertEqual(set(posted[0].keys()), {"dingtalk_enabled", "dingtalk_group_whitelist"})
+                self.assertEqual(posted[0]["dingtalk_group_whitelist"], ["dt-d"],
+                                 "卡片保存不能用未保存草稿覆盖白名单：%r" % (posted[0],))
+
+                # 弹窗保存选择：只提交 dingtalk_group_whitelist，保存后新勾选群自动进置顶区。
+                page.click("#dt-open-groups")
+                page.wait_for_selector("#dt-groups .gsel", timeout=10000)
+                page.check('#dt-groups .dt-group-row[data-group-id="dt-a"] input[type=checkbox]')
+                page.click("#dt-selection-save")
+                page.wait_for_function("() => document.getElementById('dt-picker-dialog').hidden")
+                self.assertEqual(posted[1], {"dingtalk_group_whitelist": ["dt-d", "dt-a"]},
+                                 "保存选择只提交钉钉群白名单：%r" % (posted[1],))
+                self.assertEqual(page.evaluate("() => document.activeElement.id"), "dt-open-groups")
+                page.wait_for_function(
+                    "() => (document.getElementById('dt-group-entry-summary').textContent||'')"
+                    ".includes('已订阅 2 个群')")
+                self.assertIn("订阅群已保存", page.locator("#dt-result").inner_text())
+
+                page.click("#dt-open-groups")
+                page.wait_for_selector("#dt-groups .gsel", timeout=10000)
+                saved = page.evaluate(self._PICKER_ZONE_STATE, cfg)
+                self.assertEqual(saved["pinnedIds"], ["dt-a", "dt-d"],
+                                 "保存后订阅群进「我的置顶」区（源序）：%s" % saved)
+                self.assertEqual(saved["allIds"], ["dt-b", "dt-c", "dt-e"], saved)
+                self.assertEqual(saved["ids"], ["dt-a", "dt-d", "dt-b", "dt-c", "dt-e"], saved)
+                self.assertEqual(saved["zoneTitles"], ["我的置顶（已订阅 2）", "全部群聊（源序）"])
+                self.assertEqual(saved["checked"], ["dt-a", "dt-d"])
+            finally:
+                safe_close(context)
+                browser.close()
+
+    def test_chaoxing_picker_source_order_names_saved_pinning_and_payloads(self) -> None:
+        """学习通选课弹窗：按源序/已订阅置顶分区、名称清洗兜底；选择只交白名单，卡片只交启用字段。"""
+        self.server.settings.chaoxing_group_whitelist = ("c3",)
+        posted = []
+
+        def settings_route(route):
+            if route.request.method != "POST":
+                route.continue_()
+                return
+            body = json.loads(route.request.post_data or "{}")
+            posted.append(body)
+            if "chaoxing_group_whitelist" in body:
+                route.fulfill(status=200, content_type="application/json", body=json.dumps(
+                    {"ok": True, "chaoxing_group_whitelist": body.get("chaoxing_group_whitelist", [])},
+                    ensure_ascii=False))
+            else:
+                route.fulfill(status=200, content_type="application/json", body=json.dumps(
+                    {"ok": True, "chaoxing_enabled": body.get("chaoxing_enabled", False)}))
+
+        with sync_playwright() as runner:
+            browser = runner.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
+            context = browser.new_context(viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
+            page = context.new_page()
+            page.route("**/api/chaoxing/courses", self._cx_courses_stub())
+            page.route("**/api/settings", settings_route)
+            cfg = {"box": "#cx-courses", "row": ".cx-course-row"}
+            try:
+                self._open_settings(context, page)
+                page.wait_for_function(
+                    "() => (document.getElementById('cx-group-entry-summary').textContent||'')"
+                    ".includes('已订阅 1 门课程')")
+                page.click("#cx-open-courses")
+                page.wait_for_selector("#cx-picker-dialog", state="visible", timeout=10000)
+                before = page.evaluate(self._PICKER_ZONE_STATE, cfg)
+                self.assertEqual(before["pinnedIds"], ["c3"], before)
+                self.assertEqual(before["zoneTitles"], ["我的置顶（已订阅 1 门课程）"], before)
+                self.assertEqual(before["savedRows"], 1)
+                self.assertEqual(before["checked"], ["c3"])
+
+                page.click("#cx-load-courses")
+                page.wait_for_selector("#cx-courses .cx-course-row", timeout=20000)
+                loaded = page.evaluate(self._PICKER_ZONE_STATE, cfg)
+                self.assertEqual(loaded["pinnedIds"], ["c3"], loaded)
+                self.assertEqual(loaded["allIds"], ["c1", "c2", "c4", "c5"], loaded)
+                self.assertEqual(loaded["ids"], ["c3", "c1", "c2", "c4", "c5"], loaded)
+                self.assertEqual(loaded["zoneTitles"], ["我的置顶（已订阅 1 门课程）", "全部课程（源序）"],
+                                 loaded)
+                self.assertEqual(loaded["names"], [
+                    "大学物理", "高等数学A(1)", "未命名课程（尾号 c2）",
+                    "未命名课程（尾号 c4）", "未命名课程（尾号 c5）",
+                ], "课程名要清洗兜底，不显示裸 course_id：%s" % loaded["names"])
+                self.assertEqual(loaded["checked"], ["c3"])
+                self.assertEqual(loaded["savedRows"], 0)
+                text = page.locator("#cx-courses").inner_text()
+                self.assertNotIn("(c1)", text)
+                self.assertNotIn("高等数学A(1)（c1）", text)
+                self.assertEqual(page.locator(
+                    '#cx-courses .cx-course-row[data-course-id="c1"] input[type=checkbox]')
+                    .get_attribute("aria-label"), "订阅课程 高等数学A(1)")
+
+                # 未保存勾选不改序；取消丢弃草稿。
+                page.check('#cx-courses .cx-course-row[data-course-id="c2"] input[type=checkbox]')
+                page.check('#cx-courses .cx-course-row[data-course-id="c5"] input[type=checkbox]')
+                draft = page.evaluate(self._PICKER_ZONE_STATE, cfg)
+                self.assertEqual(draft["ids"], loaded["ids"], "未保存勾选不能改变课程顺序")
+                self.assertEqual(draft["pinnedIds"], ["c3"])
+                page.click("#cx-picker-cancel")
+                self.assertTrue(page.locator("#cx-picker-dialog").is_hidden())
+                self.assertEqual(page.evaluate("() => document.activeElement.id"), "cx-open-courses")
+
+                # 重新打开（已拉取过）直接渲染上次结果，草稿已丢弃。
+                page.click("#cx-open-courses")
+                page.wait_for_selector("#cx-courses .cx-course-row", timeout=10000)
+                reopened = page.evaluate(self._PICKER_ZONE_STATE, cfg)
+                self.assertEqual(reopened["ids"], loaded["ids"])
+                self.assertEqual(reopened["checked"], ["c3"], "取消后未保存的勾选要丢弃")
+
+                # 全选课程只勾当前列表；取消 c1/c4 后保存选择 -> 只提交白名单，保存后进置顶区。
+                page.click("#cx-select-all")
+                self.assertEqual(page.locator("#cx-courses .cx-course-row input:checked").count(), 5,
+                                 "「全选课程」应勾上全部课程")
+                page.uncheck('#cx-courses .cx-course-row[data-course-id="c1"] input[type=checkbox]')
+                page.uncheck('#cx-courses .cx-course-row[data-course-id="c4"] input[type=checkbox]')
+                page.click("#cx-selection-save")
+                page.wait_for_function("() => document.getElementById('cx-picker-dialog').hidden")
+                self.assertEqual(len(posted), 1)
+                self.assertEqual(posted[0], {"chaoxing_group_whitelist": ["c3", "c2", "c5"]},
+                                 "保存选择只提交课程白名单：%r" % (posted[0],))
+                self.assertEqual(page.evaluate("() => document.activeElement.id"), "cx-open-courses")
+                page.wait_for_function(
+                    "() => (document.getElementById('cx-group-entry-summary').textContent||'')"
+                    ".includes('已订阅 3 门课程')")
+                self.assertIn("订阅课程已保存", page.locator("#cx-result").inner_text())
+
+                page.click("#cx-open-courses")
+                page.wait_for_selector("#cx-courses .cx-course-row", timeout=10000)
+                saved = page.evaluate(self._PICKER_ZONE_STATE, cfg)
+                self.assertEqual(saved["pinnedIds"], ["c2", "c3", "c5"],
+                                 "保存后已订阅课程进「我的置顶」区（源序）：%s" % saved)
+                self.assertEqual(saved["allIds"], ["c1", "c4"], saved)
+                self.assertEqual(saved["ids"], ["c2", "c3", "c5", "c1", "c4"], saved)
+                self.assertEqual(saved["zoneTitles"], ["我的置顶（已订阅 3 门课程）", "全部课程（源序）"])
+                self.assertEqual(saved["checked"], ["c2", "c3", "c5"])
+                page.click("#cx-picker-cancel")
+
+                # 卡片「保存学习通设置」只提交 chaoxing_enabled，不带课程白名单。
+                page.click("#cx-save")
+                page.wait_for_function(
+                    "() => (document.getElementById('cx-result').textContent||'') === '已保存。'",
+                    timeout=10000)
+                self.assertEqual(len(posted), 2)
+                self.assertEqual(set(posted[1].keys()), {"chaoxing_enabled"},
+                                 "卡片保存只允许提交 chaoxing_enabled：%r" % (posted[1],))
             finally:
                 safe_close(context)
                 browser.close()

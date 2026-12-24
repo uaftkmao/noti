@@ -37,6 +37,7 @@ from typing import Any, Callable, Iterable, Mapping, Optional
 
 from . import ttl_cache
 from .dingtalk_receiver import _BCryptAES, _read_shared
+from .group_names import clean_group_name, valid_group_name
 from .messages import WECHAT_DIR_NOT_FOUND
 
 LOGGER = logging.getLogger("noti.wechat_receiver")
@@ -1272,21 +1273,77 @@ def message_table_name(group_id: str) -> str:
     return "Msg_" + _md5_suffix(group_id)
 
 
-def parse_contact_names(db_bytes: bytes) -> dict[str, str]:
-    """从已解密的 contact.db 字节解析 ``{群id: 群名}``（空 nick_name 不进结果）。"""
-    names: dict[str, str] = {}
+class GroupNameMap(dict):
+    """``{群id: 有效群名}``，附带按 contact rowid 顺序的完整群条目（含无有效名的群）。"""
+
+    def __init__(self, entries: list[dict[str, str]] | None = None) -> None:
+        super().__init__()
+        self.entries: list[dict[str, str]] = []
+        for entry in entries or []:
+            group_id = str(entry.get("id") or entry.get("group_id") or "")
+            if not group_id:
+                continue
+            item = {
+                "id": group_id,
+                "name": str(entry.get("name") or ""),
+                "nick_name": str(entry.get("nick_name") or ""),
+                "remark": str(entry.get("remark") or ""),
+            }
+            self.entries.append(item)
+            if item["name"]:
+                self[group_id] = item["name"]
+
+
+def parse_contact_details(db_bytes: bytes) -> list[dict[str, str]]:
+    """按 contact 表 rowid 顺序返回群条目：优先有效 nick_name，其次有效 remark。"""
     try:
         with _temp_db(db_bytes) as connection:
-            rows = connection.execute(
-                "SELECT username, nick_name FROM contact WHERE username LIKE '%@chatroom'"
-            ).fetchall()
+            columns = {
+                _as_text(row[1]).lower()
+                for row in connection.execute("PRAGMA table_info(contact)")
+            }
+            if "username" not in columns or "nick_name" not in columns:
+                return []
+            select = "username, nick_name" + (", remark" if "remark" in columns else "")
+            try:
+                rows = connection.execute(
+                    "SELECT %s FROM contact WHERE username LIKE '%%@chatroom' ORDER BY rowid"
+                    % select
+                ).fetchall()
+            except sqlite3.Error:
+                rows = connection.execute(
+                    "SELECT %s FROM contact WHERE username LIKE '%%@chatroom'" % select
+                ).fetchall()
     except sqlite3.Error:
-        return {}
-    for username, nickname in rows:
-        group_id = _as_text(username).strip()
-        name = _as_text(nickname).strip()
-        if group_id and name and group_id.endswith("@chatroom"):
-            names[group_id] = name
+        return []
+    details: list[dict[str, str]] = []
+    positions: dict[str, int] = {}
+    for row in rows:
+        group_id = _as_text(row[0]).strip()
+        if not group_id or not group_id.endswith("@chatroom"):
+            continue
+        nickname_raw = _as_text(row[1])
+        remark_raw = _as_text(row[2]) if len(row) > 2 else ""
+        nickname = clean_group_name(nickname_raw)
+        remark = clean_group_name(remark_raw)
+        resolved = valid_group_name(nickname_raw, group_id=group_id) or valid_group_name(
+            remark_raw, group_id=group_id
+        )
+        entry = {"id": group_id, "name": resolved, "nick_name": nickname, "remark": remark}
+        if group_id in positions:
+            details[positions[group_id]] = entry
+        else:
+            positions[group_id] = len(details)
+            details.append(entry)
+    return details
+
+
+def parse_contact_names(db_bytes: bytes) -> dict[str, str]:
+    """从已解密的 contact.db 字节解析 ``{群id: 群名}``（空/无效名不进结果，保持 rowid 顺序）。"""
+    names: dict[str, str] = {}
+    for entry in parse_contact_details(db_bytes):
+        if entry["name"]:
+            names[entry["id"]] = entry["name"]
     return names
 
 
@@ -1413,7 +1470,8 @@ def group_names(storage_dir: Any = None, key: Any = None) -> dict[str, str]:
         log.warning("未取得密钥，无法读取微信群名")
         return {}
     try:
-        return parse_contact_names(decrypt_database(contact, None, resolved))
+        entries = parse_contact_details(decrypt_database(contact, None, resolved))
+        return GroupNameMap(entries)
     except Exception as exc:
         log.warning("读取 contact.db 群名失败：%s", exc)
         return {}

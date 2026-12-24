@@ -6,6 +6,7 @@ import copy
 import datetime as dt
 import hashlib
 import hmac
+import html
 import io
 import ipaddress
 import json
@@ -47,6 +48,7 @@ from .wechat_receiver import clear_storage_cache as wechat_clear_storage_cache
 from .wechat_receiver import LOCATE_CACHE_SECONDS as WECHAT_LOCATE_CACHE_SECONDS
 from .wechat_receiver import _LOCATE_CACHE_KEY as WECHAT_LOCATE_CACHE_KEY
 from .config_audit import audit_config
+from .group_names import clean_group_name, display_group_name, first_valid_name, valid_group_name
 from . import lab
 from .settings_api import MAX_BODY_BYTES, PUSH_HELP_LINKS, SettingsPostMixin, _PUSH_SETTING_ENV_KEYS, _clean_chaoxing_cookie, _invalidate_update_cache, _llm_setting_state, _llm_setting_updates, _llm_test_error, _push_setting_state, _push_setting_values
 from . import routes
@@ -1624,11 +1626,65 @@ def _message_samples(store: Store, source: str, group_ids: list[str], *, limit: 
     return samples
 
 
+def _qq_group_view(row: Any) -> dict[str, str]:
+    data = row if isinstance(row, dict) else {}
+    gid = str(data.get("group_id") or "").strip()
+    remark_raw = data.get("remark")
+    if remark_raw is None or remark_raw == "":
+        remark_raw = data.get("group_remark", "")
+    name_raw = data.get("group_name")
+    if name_raw is None or name_raw == "":
+        name_raw = data.get("name", "")
+    return {
+        "group_id": gid,
+        "name": display_group_name(remark_raw, name_raw, group_id=gid, fallback="未命名群聊"),
+        "remark": clean_group_name(remark_raw),
+        "group_name": clean_group_name(name_raw),
+        "valid_name": first_valid_name(remark_raw, name_raw, group_id=gid),
+    }
+
+
+def _plain_course_name(value: Any) -> str:
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        cleaned = clean_group_name(value)
+    elif value is None:
+        return ""
+    else:
+        cleaned = clean_group_name(html.unescape(re.sub(r"<[^>]+>", " ", str(value))))
+    if not cleaned:
+        return ""
+    cleaned = clean_group_name(html.unescape(re.sub(r"<[^>]+>", " ", cleaned)))
+    if cleaned.isdigit():
+        return ""
+    return cleaned
+
+
+def _normalise_chaoxing_courses(courses: Any) -> tuple[list[dict[str, Any]], dict[str, str]]:
+    rows: list[dict[str, Any]] = []
+    names: dict[str, str] = {}
+    for row in courses if isinstance(courses, list) else []:
+        if not isinstance(row, dict):
+            continue
+        item = dict(row)
+        cid = str(item.get("course_id") or "")
+        cleaned = _plain_course_name(item.get("course_name"))
+        valid = valid_group_name(cleaned, group_id=cid) if cleaned else ""
+        item["course_id"] = cid
+        item["course_name"] = display_group_name(
+            valid, group_id=cid, fallback="未命名课程"
+        )
+        rows.append(item)
+        if cid and valid:
+            names[cid] = valid
+    return rows, names
+
+
 def _suggest_external_groups(settings: Settings, store: Store, source: str, groups: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], str, str]:
     if group_suggest is None:
         result = {"groups": [], "source": "heuristic"}
         error = "推荐模块不可用，已按关键词分类"
     else:
+        samples: dict[str, list[str]] = {}
         try:
             ids = [str((row.get("cid") if source == "dingtalk" else row.get("id")) or "") for row in groups]
             samples = _message_samples(store, source, ids)
@@ -1641,7 +1697,7 @@ def _suggest_external_groups(settings: Settings, store: Store, source: str, grou
             result = group_suggest.suggest_for_source(suggest_settings, source, groups, sample=samples)
             error = "AI 分类暂不可用，已按关键词分类" if result.get("source") == "heuristic" and settings.llm_active and result.get("error") else ""
         except Exception:
-            result = group_suggest.heuristic_for_source(source, groups)
+            result = group_suggest.heuristic_for_source(source, groups, sample=samples)
             error = "推荐暂不可用，已按关键词分类"
     by_id = {str(item.get("group_id") or ""): item for item in result.get("groups", [])}
     merged = []
@@ -2045,18 +2101,17 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
     def store(self) -> Store:
         return self.server.store  # type: ignore[attr-defined]
 
-    def _remember_group_names(self, result: dict[str, Any]) -> None:
+    def _remember_group_names(self, result: dict[str, Any], source: str = "qq") -> None:
         """把引擎报回来的群名存进数据库：界面显示群名靠它，引擎掉线时也得显示得出来。"""
         rows = result.get("data") or []
         names = {}
         for row in rows if isinstance(rows, list) else []:
-            group_id = str(row.get("group_id", "")).strip()
-            name = str(row.get("group_name", "")).strip()
-            if group_id and name:
-                names[group_id] = name
+            view = _qq_group_view(row)
+            if view["group_id"] and view["valid_name"]:
+                names[view["group_id"]] = view["valid_name"]
         if names:
             try:
-                self.store.remember_group_names(names)
+                self.store.remember_group_names(names, source=source)
             except Exception:  # noqa: BLE001
                 LOGGER.warning("群名缓存写入失败", exc_info=True)
 
@@ -3205,7 +3260,42 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
             groups = raw.get("data", []) if raw.get("ok") else []
             if not raw.get("ok"):
                 self._json(200, {"ok": False, "source": "heuristic", "groups": [], "counts": {}, "error": raw.get("error", "引擎接口没应答")}); return
-            self._json(200, group_suggest.suggest(self.server.settings, groups))  # type: ignore[attr-defined]
+            rows = groups if isinstance(groups, list) else []
+            views: list[dict[str, str]] = []
+            prepared: list[dict[str, Any]] = []
+            for group in rows:
+                if not isinstance(group, dict):
+                    continue
+                view = _qq_group_view(group)
+                views.append(view)
+                entry = dict(group)
+                entry["group_id"] = view["group_id"]
+                entry["name"] = view["name"]
+                entry["group_name"] = view["group_name"]
+                entry["group_remark"] = view["remark"]
+                prepared.append(entry)
+            result = group_suggest.suggest(self.server.settings, prepared)  # type: ignore[attr-defined]
+            if isinstance(result, dict) and isinstance(result.get("groups"), list):
+                items = [item for item in result["groups"] if isinstance(item, dict)]
+                by_id: dict[str, dict[str, Any]] = {}
+                for item in items:
+                    by_id.setdefault(str(item.get("group_id") or ""), item)
+                ordered: list[dict[str, Any]] = []
+                for index, view in enumerate(views):
+                    item = items[index] if index < len(items) else None
+                    if item is None or str(item.get("group_id") or "") != view["group_id"]:
+                        item = by_id.get(view["group_id"])
+                    if item is None:
+                        continue
+                    merged = dict(item)
+                    merged["group_id"] = view["group_id"]
+                    merged["name"] = view["name"]
+                    merged["group_name"] = view["group_name"]
+                    merged["group_remark"] = view["remark"]
+                    ordered.append(merged)
+                result = dict(result)
+                result["groups"] = ordered
+            self._json(200, result)
         except Exception as error:  # noqa: BLE001
             self._json(200, {"ok": False, "source": "heuristic", "groups": [], "counts": {}, "error": str(error)})
         return
@@ -3220,11 +3310,18 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
         whitelist = self.server.settings.group_whitelist  # type: ignore[attr-defined]
         pinned = set(getattr(self.server.settings, "qq_pinned_groups", ()) or ())
         groups = []
-        for group in result.get("data") or []:
-            gid = str(group.get("group_id", ""))
+        rows = result.get("data") or []
+        for index, group in enumerate(rows if isinstance(rows, list) else []):
+            if not isinstance(group, dict):
+                continue
+            view = _qq_group_view(group)
+            gid = view["group_id"]
             groups.append({
                 "group_id": gid,
-                "name": str(group.get("group_name", "")),
+                "name": view["name"],
+                "remark": view["remark"],
+                "group_name": view["group_name"],
+                "source_index": index,
                 "member_count": group.get("member_count", 0),
                 "selected": gid in whitelist,
                 "pinned": gid in pinned,
@@ -3457,7 +3554,31 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
         try:
             settings = self.server.settings  # type: ignore[attr-defined]
             reader = DingTalkLocalReader(settings, lambda _record: True, logger=LOGGER)
-            groups = reader.list_groups()
+            raw_groups = reader.list_groups()
+            groups: list[dict[str, Any]] = []
+            valid_names: dict[str, str] = {}
+            for row in raw_groups if isinstance(raw_groups, list) else []:
+                if not isinstance(row, dict):
+                    continue
+                item = dict(row)
+                cid = str(item.get("cid") or "")
+                item["cid"] = cid
+                candidates = [
+                    item.get(key)
+                    for key in ("title", "name", "alias", "remark", "originTitle", "origintitle")
+                    if item.get(key) is not None
+                ]
+                title = first_valid_name(*candidates, group_id=cid)
+                item["title"] = title
+                item["remark"] = valid_group_name(item.get("remark"), group_id=cid)
+                if cid and title:
+                    valid_names[cid] = title
+                groups.append(item)
+            if valid_names:
+                try:
+                    self.server.store.remember_group_names(valid_names, source="dingtalk")
+                except Exception:  # noqa: BLE001
+                    LOGGER.warning("钉钉群名缓存写入失败", exc_info=True)
             groups, suggest_source, suggest_error = _suggest_external_groups(settings, self.server.store, "dingtalk", groups)
             self._json(200, {"ok": True, "groups": groups, "suggest_source": suggest_source, "suggest_error": suggest_error})
         except RuntimeError as error:
@@ -3557,10 +3678,41 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
             "groups": len(names),
         })
         LOGGER.info("微信群名读取完成：%d 个群，耗时 %.1f 秒", len(names), elapsed)
-        groups = [
-            {"id": gid, "name": name, "alias": aliases.get(gid, ""), "selected": gid in whitelist}
-            for gid, name in sorted(names.items(), key=lambda item: str(item[1]))
-        ]
+        entries = getattr(names, "entries", None)
+        if not isinstance(entries, list):
+            entries = [
+                {"id": gid, "name": name, "nick_name": "", "remark": ""}
+                for gid, name in names.items()
+            ]
+        groups = []
+        valid_names: dict[str, str] = {}
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            gid = str(entry.get("id") or entry.get("group_id") or "")
+            if not gid:
+                continue
+            resolved_raw = entry.get("name")
+            remark_raw = entry.get("remark")
+            nick_raw = entry.get("nick_name")
+            chosen = first_valid_name(resolved_raw, remark_raw, nick_raw, group_id=gid)
+            name = display_group_name(
+                resolved_raw, remark_raw, nick_raw, group_id=gid, fallback="未命名群聊"
+            )
+            if chosen:
+                valid_names[gid] = chosen
+            groups.append({
+                "id": gid,
+                "name": name,
+                "alias": aliases.get(gid, ""),
+                "selected": gid in whitelist,
+                "remark": valid_group_name(remark_raw, group_id=gid),
+            })
+        if valid_names:
+            try:
+                self.server.store.remember_group_names(valid_names, source="wechat")
+            except Exception:  # noqa: BLE001
+                LOGGER.warning("微信群名缓存写入失败", exc_info=True)
         groups, suggest_source, suggest_error = _suggest_external_groups(settings, self.server.store, "wechat", groups)
         payload: dict[str, Any] = {"ok": True, "groups": groups, "suggest_source": suggest_source, "suggest_error": suggest_error}
         if not names:
@@ -3579,7 +3731,13 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
             return
         try:
             courses = ChaoxingClient(cookie, timeout=self.server.settings.http_timeout, logger=LOGGER).my_courses()  # type: ignore[attr-defined]
-            self._json(200, {"ok": True, "courses": courses})
+            normalised, valid_names = _normalise_chaoxing_courses(courses)
+            if valid_names:
+                try:
+                    self.server.store.remember_group_names(valid_names, source="chaoxing")
+                except Exception:  # noqa: BLE001
+                    LOGGER.warning("学习通课程名缓存写入失败", exc_info=True)
+            self._json(200, {"ok": True, "courses": normalised})
         except ChaoxingAuthError:
             self._json(502, {"ok": False, "error": "学习通登录已失效：请在浏览器里重新登录学习通，再从托盘菜单重新读取一次登录信息（手工复制的内容读不全，可能不完整）"})
         except ChaoxingError as error:
@@ -4690,7 +4848,12 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
             # 只改置顶时不碰订阅：沿用当前白名单与别名，避免勾选未保存的改动被顺手提交。
             groups = list(settings.group_whitelist)
             aliases = dict(settings.group_aliases or {})
-        from noti.application.subscriptions import save_subscriptions
+        from noti.application.subscriptions import merge_pinned_groups, save_subscriptions
+
+        if has_groups and not has_pinned:
+            # 保存订阅时把本次勾选的群并进置顶列表，方便在 QQ 置顶分组里管理已订阅群；
+            # 只追加不重排，也不会清掉已有手动置顶。
+            pinned = merge_pinned_groups(getattr(settings, "qq_pinned_groups", ()), groups)
 
         # 缺键由 update_env_file 追加。全新安装的 .env 可能没有这两行，不能因此失败。
         result = save_subscriptions(settings, groups, aliases, write=update_env_file, pinned=pinned)
@@ -5192,12 +5355,12 @@ class TaskWebServer:
             if not isinstance(rows, list):
                 raise ValueError("引擎群列表响应不是数组")
             groups = [dict(row) for row in rows if isinstance(row, dict) and str(row.get("group_id") or "").strip()]
-            names = {
-                str(row["group_id"]).strip(): str(row.get("group_name") or "").strip()
-                for row in groups
-                if str(row.get("group_name") or "").strip()
-            }
-            self.store.remember_group_names(names)
+            names: dict[str, str] = {}
+            for row in groups:
+                view = _qq_group_view(row)
+                if view["group_id"] and view["valid_name"]:
+                    names[view["group_id"]] = view["valid_name"]
+            self.store.remember_group_names(names, source="qq")
             self.store.meta_set("qq_group_list", json.dumps(groups, ensure_ascii=False))
             succeeded = True
         except Exception as error:  # noqa: BLE001

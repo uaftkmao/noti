@@ -68,6 +68,6 @@ SnowLuma / QQ 接入状态查询接口。前端「QQ 接入」卡片、设置页
 ## 相关接口
 
 - `GET /api/engine/doctor`：安装 → 进程 → 端口 → QQ → 登录，返回第一个断点。
-- `GET /api/engine/groups`：走 OneBot `get_group_list`，返回群号/群名/是否已订阅。
+- `GET /api/engine/groups`：走 OneBot `get_group_list`，保持 QQ 返回顺序，返回群号、清洗后的可读群名/备注、源序、是否已订阅和是否在小诺置顶里。
 - `GET /api/engine/install/status`：安装进度（`stage`、`downloaded_bytes`、`total_bytes`、`extracted`、`entries`）。
 - `POST /api/engine/install` / `launch` / `restart` / `stop` / `open-qq`：写操作，成功与否看响应体的 `ok`。
