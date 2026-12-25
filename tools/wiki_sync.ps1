@@ -92,6 +92,8 @@ foreach ($page in $pages) {
 foreach ($file in Get-ChildItem -Path $work -Filter *.md -File -Recurse) {
     $text = [IO.File]::ReadAllText($file.FullName)
     $patched = $text -replace '\]\(README\.md', '](Home'
+    # 仓库里写相对 .md 链接方便本地预览；wiki 上要去掉 .md 后缀才是页名链接。
+    $patched = $patched -replace '\]\((?!https?://)([^)\s]+)\.md(#|\))', ']($1$2'
     if ($patched -ne $text) {
         [IO.File]::WriteAllBytes($file.FullName, (New-Object Text.UTF8Encoding($false)).GetBytes($patched))
     }

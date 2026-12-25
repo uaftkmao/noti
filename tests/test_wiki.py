@@ -31,6 +31,8 @@ REQUIRED_PAGES = (
     "reference/api-engine-status.md",
     "development/announcements.md",
     "development/ui-taste.md",
+    "_Sidebar.md",
+    "_Footer.md",
 )
 
 # 正文里指向同目录其它 wiki 页的链接：`[文字](install.md)`、`[文字](install.md#锚点)`
@@ -56,6 +58,18 @@ class WikiPagesTest(unittest.TestCase):
                 if not (page.parent / path).is_file():
                     broken.append("%s -> %s" % (page.name, target))
         self.assertEqual(broken, [], "wiki 里有死链：%s" % (broken,))
+
+    def test_sidebar_links_resolve(self):
+        # 侧边栏用 GitHub Wiki 的页名链接（不带 .md），Home 对应仓库里的 README.md。
+        text = (WIKI / "_Sidebar.md").read_text(encoding="utf-8")
+        broken = []
+        for target in LINK.findall(text):
+            if target.startswith(("http://", "https://", "mailto:", "#")):
+                continue
+            page = "README.md" if target == "Home" else target + ".md"
+            if not (WIKI / page).is_file():
+                broken.append(target)
+        self.assertEqual(broken, [], "侧边栏链到不存在的页：%s" % (broken,))
 
     def test_changelog_has_unreleased_section(self):
         text = (WIKI / "changelog.md").read_text(encoding="utf-8")
