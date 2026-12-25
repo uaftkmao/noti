@@ -1370,7 +1370,7 @@ class QrViewportBrowserTest(unittest.TestCase):
                 task = page.locator('.task').filter(has_text='验收手动待办')
                 expect(task).to_be_visible()
                 task.get_by_role('button', name='标记完成').click()
-                page.locator('#tab-tasks summary').filter(has_text='已完成').click()
+                page.locator('#tab-tasks .section-toggle[data-section="done"]').click()
                 expect(task.get_by_role('button', name='取消完成')).to_be_visible()
 
                 page.locator('#tab-inbox-button').click()
@@ -1402,7 +1402,7 @@ class QrViewportBrowserTest(unittest.TestCase):
                 page.locator('#tab-tasks-button').click()
                 expect(page.locator('.task').filter(has_text='验收消息转待办')).to_be_visible()
                 page.locator('#tab-settings-button').click()
-                expect(page.locator('#tab-settings .settings-group')).to_have_count(3)
+                expect(page.locator('#tab-settings .settings-group')).to_have_count(4)
                 expect(page.locator('#tab-settings .settings-group[data-group="access"] #connect')).to_be_visible()
             finally:
                 safe_close(context)
@@ -1465,7 +1465,7 @@ class QrViewportBrowserTest(unittest.TestCase):
                         open_authed_page(context, page, self.base, TOKEN)
                         page.locator('#tab-tasks-button').press('End')
                         groups = page.locator('#tab-settings .settings-group')
-                        expect(groups).to_have_count(3)
+                        expect(groups).to_have_count(4)
                         expect(page.locator('#tab-settings details.settings-group')).to_have_count(0)
                         search = page.locator('#settings-search')
                         search.fill('主题与外观')
@@ -1569,7 +1569,7 @@ class QrViewportBrowserTest(unittest.TestCase):
         # 公告正文里一条不换行的长段落把卡片撑破、整页冒出横向滚动条。
         access = ("() => { const g=document.querySelector('#tab-settings .settings-group[data-group=access]');"
                   " return g ? [...g.querySelectorAll('[data-setting-anchor]')].map(e=>e.dataset.settingAnchor) : null; }")
-        expected = ['qq', 'wechat', 'chaoxing', 'dingtalk']
+        expected = ['qq', 'wechat', 'chaoxing', 'dingtalk', 'push']
         with sync_playwright() as runner:
             browser = runner.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
             context = browser.new_context(viewport={'width': 1280, 'height': 900}, reduced_motion='reduce')
@@ -1577,7 +1577,7 @@ class QrViewportBrowserTest(unittest.TestCase):
             try:
                 self._open_settings(context, page)
                 self.assertEqual(page.evaluate(access), expected)
-                # 两次重建后，消息源保留静态卡片，推送也仍在对应分组里。
+                # 两次重建后，消息源（含并入的通知渠道）保留静态卡片。
                 for _ in range(2):
                     page.evaluate("document.getElementById('tab-tasks-button').click()")
                     page.wait_for_timeout(300)
@@ -1585,8 +1585,8 @@ class QrViewportBrowserTest(unittest.TestCase):
                     page.wait_for_timeout(600)
                 self.assertEqual(page.evaluate(access), expected,
                                  '切两次设置页之后 QQ 接入卡片被删了')
-                self.assertEqual(page.locator('.settings-group[data-group="notify"] #push-settings').count(), 1)
-                page.locator('.settings-group[data-group="system"] #announce-list').wait_for(state='visible')
+                self.assertEqual(page.locator('.settings-group[data-group="access"] #push-settings').count(), 1)
+                page.locator('.settings-group[data-group="about"] #announce-list').wait_for(state='visible')
                 wide = page.evaluate("""() => {
                     const list=document.getElementById('announce-list');
                     list.textContent='';
@@ -2329,8 +2329,10 @@ class QrViewportBrowserTest(unittest.TestCase):
                         self.assertTrue(
                             all(name == "settings-subnav" for name in gsel["scrollingInner"]),
                             "%s 设置页内出现左导航之外的滚动轴：%s" % (label, gsel))
-                        self.assertEqual(gsel["subnavOverflowY"], "auto",
-                                         "%s 左导航应可自滚动：%s" % (label, gsel))
+                        # 宽屏左导航自滚动；窄屏目录收起（下拉跳转），导航本身不滚。
+                        self.assertEqual(gsel["subnavOverflowY"],
+                                         "auto" if width > 1100 else "visible",
+                                         "%s 左导航滚动语义不对：%s" % (label, gsel))
                         self.assertLessEqual(gsel["docScrollW"], gsel["winW"],
                                              "%s 出现横向滚动：%s" % (label, gsel))
                     finally:
@@ -4902,7 +4904,7 @@ class QrViewportBrowserTest(unittest.TestCase):
                         "公网入口卡片已下线，设置页里不该再出现")
                     self.assertEqual(requested, [], "设置页不应再请求公网入口接口")
                     # 通知渠道卡仍在（删公网入口不能误伤其它卡）。
-                    self.assertEqual(page.locator('.settings-group[data-group="notify"] #push-settings').count(), 1)
+                    self.assertEqual(page.locator('.settings-group[data-group="access"] #push-settings').count(), 1)
                 finally:
                     safe_close(context)
             finally:
@@ -5356,8 +5358,11 @@ class QrViewportBrowserTest(unittest.TestCase):
                     # 连续完成两项，分组始终展开、第三项还看得见。
                     for task_id in (11, 12):
                         page.locator("#task-%d .check" % task_id).click()
-                        page.wait_for_selector("#task-%d" % task_id, state="detached",
-                                               timeout=15000)
+                        # 完成项移入「已完成」组（同 id 仍在 DOM、只是折叠隐藏），
+                        # 所以等它离开已过期组，而不是等 detached。
+                        expect(page.locator(
+                            ".section.overdue #task-%d" % task_id)).to_have_count(
+                            0, timeout=15000)
                         expect(page.locator('.section-toggle[data-section="overdue"]')
                                ).to_have_attribute("aria-expanded", "true")
                         expect(page.locator("#task-13")).to_be_visible()
@@ -5443,7 +5448,7 @@ class QrViewportBrowserTest(unittest.TestCase):
                 browser.close()
 
     def test_agent_hints_removed_and_settings_groups_visible(self) -> None:
-        """agent 提示与弹窗已删除；设置页三组常展开，左侧分组标题明显大于子项并有分隔线。"""
+        """agent 提示与弹窗已删除；设置页四组常展开，左侧分组标题明显大于子项并有分隔线。"""
         from playwright.sync_api import expect
 
         with sync_playwright() as playwright:
@@ -5457,7 +5462,7 @@ class QrViewportBrowserTest(unittest.TestCase):
                     self.assertEqual(
                         page.locator(".agent-hint, #agent-help-dialog, dialog#agent-help-dialog").count(), 0,
                         "agent 提示块与「什么是 agent」弹窗应已删除")
-                    expect(page.locator("#tab-settings .settings-group")).to_have_count(3)
+                    expect(page.locator("#tab-settings .settings-group")).to_have_count(4)
                     expect(page.locator("#tab-settings details.settings-group")).to_have_count(0)
                     heads = page.locator("#tab-settings .settings-group-heading")
                     self.assertEqual(heads.all_inner_texts(), ["消息源", "运行", "维护", "外观与关于"])
