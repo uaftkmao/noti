@@ -3579,6 +3579,9 @@ function renderPinned(data) {
 }
 
 var lastRenderedTaskIds = null;
+// 变更操作会先禁用卡内按钮，已聚焦的按钮被禁用即失焦到 body，render() 再捕获就来不及了；
+// runTaskMutation 在禁用前把焦点意图存这里，render() 优先消费它。
+var pendingTaskFocus = null;
 function render(data) {
   var progress = Number(data.progress || 0);
   document.getElementById('headline').textContent = data.headline || '今天没有待办';
@@ -3640,6 +3643,8 @@ function render(data) {
       cls: active.className || ''
     };
   }
+  if (!focusBefore && pendingTaskFocus) focusBefore = pendingTaskFocus;
+  pendingTaskFocus = null;
   Array.prototype.forEach.call(root.querySelectorAll('li.task details.correction'), function (box) {
     var card = box.closest('li.task');
     if (!card) return;
@@ -3772,6 +3777,18 @@ function runTaskMutation(task, payload, pending, success, button, retry, endpoin
   var card = document.getElementById('task-' + task.id);
   var controls = card ? card.querySelectorAll('button') : [];
   var disabledStates = [];
+  if (card && document.activeElement && card.contains(document.activeElement)) {
+    var focusSection = card.closest ? card.closest('.section') : null;
+    var focusTitle = focusSection ? focusSection.querySelector('.section-title') : null;
+    pendingTaskFocus = {
+      taskId: card.id,
+      section: '',
+      sectionTitle: focusTitle ? focusTitle.textContent.trim() : '',
+      label: document.activeElement.getAttribute('aria-label') ||
+        (document.activeElement.textContent || '').trim(),
+      cls: document.activeElement.className || ''
+    };
+  }
   if (card) {
     card.setAttribute('aria-busy', 'true');
     for (var i = 0; i < controls.length; i += 1) {
@@ -3805,6 +3822,13 @@ function runTaskMutation(task, payload, pending, success, button, retry, endpoin
     if (card) {
       card.removeAttribute('aria-busy');
       for (var j = 0; j < controls.length; j += 1) controls[j].disabled = disabledStates[j];
+      // 没走到 render()（操作失败）时焦点意图还没被消费：把焦点还给原按钮。
+      if (pendingTaskFocus && pendingTaskFocus.taskId === card.id && card.isConnected &&
+          (!document.activeElement || document.activeElement === document.body) &&
+          button && card.contains(button)) {
+        button.focus({preventScroll: true});
+      }
+      if (pendingTaskFocus && pendingTaskFocus.taskId === card.id) pendingTaskFocus = null;
     }
   });
 }

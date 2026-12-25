@@ -58,6 +58,14 @@ class TaskSectionToggleTests(unittest.TestCase):
         self.assertIn("var scrollBefore = window.scrollY", render_fn)
         self.assertIn("window.scrollTo(window.scrollX, scrollBefore)", render_fn)
         self.assertIn("focusTarget.focus({preventScroll: true})", render_fn)
+        # 变更操作先禁用卡内按钮会让已聚焦按钮失焦到 body，焦点意图必须在
+        # 禁用前存入 pendingTaskFocus，render() 捕获不到时消费它。
+        self.assertIn("if (!focusBefore && pendingTaskFocus) focusBefore = pendingTaskFocus;",
+                      render_fn)
+        mutation_fn = self.page.split("function runTaskMutation(", 1)[1].split(
+            "\nfunction sendUrgentOverride", 1)[0]
+        self.assertLess(mutation_fn.index("pendingTaskFocus = {"),
+                        mutation_fn.index("controls[i].disabled = true"))
 
     def test_check_and_card_buttons_have_40px_hit_area(self) -> None:
         self.assertRegex(self.page, r"\.task \.check\{[^}]*width:40px;height:40px")
