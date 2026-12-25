@@ -2835,6 +2835,21 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
         self._json(404, {"ok": False, "error": "donation QR not found"})
         return
 
+    # GET /api/donate/alipay.png
+    def _route_get_api_donate_alipay_png(self, path: str) -> None:  # noqa: N802 - 路由处理
+        assets = RUNTIME_ROOT / "assets"
+        for name, sender in (("donate-alipay.png", self._png), ("donate-alipay.jpg", self._jpeg)):
+            image = assets / name
+            if not image.is_file():
+                continue
+            try:
+                sender(image.read_bytes())
+            except OSError:
+                break
+            return
+        self._json(404, {"ok": False, "error": "donation QR not found"})
+        return
+
     # GET /api/onboarding
     def _route_get_api_onboarding(self, path: str) -> None:  # noqa: N802 - 路由处理
         accepted_at = self.store.meta_get("onboarding_accepted_at", "")

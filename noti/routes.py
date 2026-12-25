@@ -22,6 +22,7 @@ GET_ROUTES: dict[str, tuple[str, bool]] = {
     '/api/dingtalk/groups': ('_route_get_api_dingtalk_groups', False),  # GET
     '/api/dingtalk/status': ('_route_get_api_dingtalk_status', False),  # GET
     '/api/donate/qr.png': ('_route_get_api_donate_qr_png', True),  # GET
+    '/api/donate/alipay.png': ('_route_get_api_donate_alipay_png', True),  # GET
     '/api/firewall/status': ('_route_get_api_firewall_status', False),  # GET
     '/api/groups/suggest': ('_route_get_api_groups_suggest', False),  # GET
     '/api/health': ('_route_get_health', True),  # GET

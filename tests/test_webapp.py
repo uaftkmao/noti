@@ -228,36 +228,38 @@ class PageStructureTest(unittest.TestCase):
         self.assertNotIn("padding-top:calc(var(--fs-6)", _css_rule(css, ".settings-subnav{"))
 
     def test_settings_panel_order_matches_the_nav_order(self) -> None:
-        """右列面板自上而下的顺序必须与左侧导航一致：消息源 → 通知渠道 → 设置。"""
+        """右列面板自上而下的顺序必须与左侧导航一致：消息源 → 运行 → 维护 → 外观与关于。"""
         nav = re.findall(r'data-goto="([a-z-]+)"', PAGE_HTML)
         self.assertEqual(nav, [
-            "qq", "wechat", "chaoxing", "dingtalk",
-            "push",
-            "hosting", "health", "runtime", "insights", "update", "backup",
-            "appearance", "announcements", "about", "support",
+            "qq", "wechat", "chaoxing", "dingtalk", "push",
+            "hosting", "health", "runtime", "insights",
+            "update", "backup",
+            "appearance", "announcements", "about",
         ])
         # QQ → 微信 连在一起，学习通第三、钉钉第四；通知渠道紧跟消息源。
         self.assertLess(nav.index("qq"), nav.index("wechat"))
         self.assertLess(nav.index("wechat"), nav.index("chaoxing"))
         self.assertLess(nav.index("chaoxing"), nav.index("dingtalk"))
         self.assertLess(nav.index("dingtalk"), nav.index("push"))
-        # 设置组里外观在服务公告之前，关于在支持开发者之前。
+        # 外观与关于组里外观在服务公告之前，关于与支持收尾；支持开发者已并入关于面板。
         self.assertLess(nav.index("appearance"), nav.index("announcements"))
-        self.assertGreater(nav.index("support"), nav.index("about"))
+        self.assertGreater(nav.index("about"), nav.index("announcements"))
+        self.assertNotIn("support", nav)
         # 已下线的设置项不能再回到导航里。
         for gone in ("setup", "rules", "llm", "calendar", "mobile", "tunnel", "wecom", "community"):
             self.assertNotIn(gone, nav)
         self.assertIn("group.box.insertBefore(panel, next)", PAGE_HTML)
 
-    def test_settings_subnav_has_no_inner_vertical_scroll(self) -> None:
-        """整页只允许一条垂直滚动轴：左导航不得再自带 max-height + overflow-y 内滚。"""
+    def test_settings_subnav_scrolls_itself_when_viewport_is_short(self) -> None:
+        """左导航自滚动：矮视口/大字号时底部项在导航内滚得到，不被 sticky 切掉。"""
         css = PAGE_HTML.rsplit("<style>", 1)[1].split("</style>", 1)[0]
         subnav = _css_rule(css, ".settings-subnav{")
         self.assertIn("position:sticky;top:calc(var(--island-pad) + var(--space-4))", subnav)
-        self.assertNotIn("max-height:calc(100vh", subnav)
-        self.assertNotIn("overflow-y:auto", subnav)
-        self.assertNotIn("overscroll-behavior:contain", subnav)
-        self.assertNotIn("scrollbar-width:thin", subnav)
+        self.assertIn("max-height:calc(100vh - var(--island-pad) - var(--space-8))", subnav)
+        self.assertIn("overflow-y:auto", subnav)
+        self.assertIn("overscroll-behavior:contain", subnav)
+        self.assertIn("scrollbar-width:thin", subnav)
+        self.assertIn(".settings-subnav::-webkit-scrollbar{width:6px}", css)
         # 窄屏单列时导航改横排，横向滚动不属垂直轴，按口径保留。
         narrow = _css_block(css, "@media(max-width:1100px){")
         self.assertIn("max-height:none;overflow-x:auto;overflow-y:hidden;scrollbar-width:none", narrow)
@@ -407,7 +409,8 @@ class PageStructureTest(unittest.TestCase):
     def test_settings_nav_items_all_point_at_a_real_anchor(self) -> None:
         """左导航每一项都必须能落到一局面板；靠中文标题前缀匹配的老办法做不到这件事。"""
         gotos = re.findall(r'data-goto="([a-z-]+)"', PAGE_HTML)
-        self.assertGreaterEqual(len(gotos), 15, "导航项少了：QQ/订阅群/钉钉/微信/学习通/推送/日历/手机/托管/外观/更新/备份/运行/自检/关于")
+        # 支持开发者已并入关于与支持面板，导航 14 项。
+        self.assertGreaterEqual(len(gotos), 14, "导航项少了：QQ/微信/学习通/钉钉/通知渠道/托管/自检/运行/更新/备份/外观/公告/关于")
         self.assertEqual(len(gotos), len(set(gotos)), "导航锚点不许重复")
         # 静态面板写在 HTML 里；settings.js / pair.js 生成的面板在脚本里打锚点。
         static_anchors = set(re.findall(r'data-setting-anchor="([a-z-]+)"', PAGE_HTML))
@@ -454,11 +457,12 @@ class PageStructureTest(unittest.TestCase):
         self.assertIn("if (event.key === 'Enter')", PAGE_HTML)
 
     def test_settings_cards_are_grouped_into_three_flat_sections(self) -> None:
-        """左侧导航收成三组（消息源 / 整理与提醒 / 设置），右侧按同样三组常展开排列，不再折叠。"""
+        """左侧导航四组（消息源 / 运行 / 维护 / 外观与关于），右侧按同样四组常展开排列，不再折叠。"""
         groups = re.findall(r'<div data-settings-group="([a-z]+)"([^>]*)>.*?<div class="grp">([^<]+)</div><nav aria-label="([^"]+)">(.*?)</nav>',
                             PAGE_HTML, re.S)
         self.assertEqual([(key, label) for key, _, label, _lbl2, _ in groups], [
-            ("access", "消息源"), ("notify", "整理与提醒"), ("system", "设置")])
+            ("access", "消息源"), ("runtime", "运行"),
+            ("maintenance", "维护"), ("about", "外观与关于")])
         # 分组标题和 nav 标签一致
         for _, _, label, nav_label, _ in groups:
             self.assertEqual(label, nav_label)
@@ -578,13 +582,13 @@ class DashboardMotionTest(unittest.TestCase):
         self.assertNotIn("width:min(calc(100% - 32px),var(--measure))", css)
         self.assertNotIn("width:min(calc(100% - 32px),var(--measure))", css)
         self.assertIn("--measure:1440px", css)
-        # 尺寸对齐原型：控件 28px、分组行 34px，44px 只留给日历格这种真正的大点击面；
-        # 分组折叠行 / 登录方式不再硬撑 44px（min-height:0），改由字号和间距兜住。
+        # 尺寸对齐原型：控件 28px、分组行 34px；44px 留给真正的大点击面——
+        # 日历格、待办已过期/已完成整行分组头、设置折叠整行（用户明确要求整行可点）。
         self.assertRegex(css, r"\.btn,[^{]*\{[^}]*min-height:28px")
         self.assertRegex(css, r"\.group-row\{[^}]*min-height:34px")
         self.assertRegex(css, r"\.calendar-day\{[^}]*min-height:44px")
-        self.assertRegex(css, r"details\.section>summary\{[^}]*min-height:0")
-        self.assertNotRegex(css, r"summary\{[^}]*min-height:44px")
+        self.assertRegex(css, r"\.section-toggle\{[^}]*min-height:44px")
+        self.assertRegex(css, r"details\.fold>summary\{[^}]*min-height:44px")
         self.assertNotRegex(css, r"\.login-choice label\{[^}]*min-height:44px")
         self.assertNotRegex(css, r"#groups label\{[^}]*min-height:44px")
         self.assertIn("button:focus-visible", css)
@@ -1017,7 +1021,7 @@ class DashboardThemeTest(unittest.TestCase):
         self.assertNotIn("不包含令牌、配置文件或日志", PAGE_SOURCE)
 
     def test_chaoxing_manual_cookie_is_advanced_and_saves_then_validates(self) -> None:
-        self.assertIn('<details id="cx-manual-option">', PAGE_SOURCE)
+        self.assertIn('<details id="cx-manual-option" class="fold">', PAGE_SOURCE)
         self.assertNotIn('<details id="cx-manual-option" open', PAGE_SOURCE)
         self.assertIn('id="cx-manual-cred"', PAGE_SOURCE)
         self.assertIn('id="cx-manual-cred-save"', PAGE_SOURCE)
@@ -1156,9 +1160,10 @@ class DashboardThemeTest(unittest.TestCase):
         self.assertNotIn("scale(", task_states.group(1))
         self.assertIn("box-shadow:none", task_states.group(1))
         self.assertNotIn(".task.is-focused,.task:focus-within{transform:none}", css)
-        # 复选框按下时只做视觉缩放，命中区由固定的 20px 方框兜住，不随缩放变小。
+        # 勾选圆命中区 40×40、视觉圆仍 20px（::before 画）；按下只做视觉缩放。
         self.assertIn(".task .check:active{transform:scale(.9)}", css)
-        self.assertRegex(css, r"\.task \.check\{[^}]*width:20px;height:20px;min-width:20px;min-height:20px")
+        self.assertRegex(css, r"\.task \.check\{[^}]*width:40px;height:40px;min-width:40px;min-height:40px")
+        self.assertRegex(css, r"\.task \.check::before\{[^}]*width:20px;height:20px")
         self.assertNotIn("background:#d2e9e2", css)
         self.assertNotIn("box-shadow:inset 0 0 0 2px", css)
 
@@ -1453,7 +1458,7 @@ class DashboardThemeTest(unittest.TestCase):
         self.assertLess(cx_markup.index('打开学习通登录页'), cx_markup.index('id="cx-manual-option"'))
         self.assertLess(cx_markup.index('id="cx-auto-cred"'), cx_markup.index('id="cx-manual-option"'))
         # 手动粘贴只做兜底，默认折叠。
-        self.assertIn('<details id="cx-manual-option">', cx_markup)
+        self.assertIn('<details id="cx-manual-option" class="fold">', cx_markup)
         self.assertIn('<summary>自动获取失败？手动粘贴登录凭证</summary>', cx_markup)
         self.assertNotIn('<details id="cx-manual-option" open', cx_markup)
         self.assertIn('id="cx-manual-cred"', cx_markup)
@@ -5640,7 +5645,7 @@ class TaskApiTest(unittest.TestCase):
         self.assertEqual(self._post("/api/onboarding/accept", {}, token="")["accepted_at"], first["accepted_at"])
 
     def test_page_contains_onboarding_and_donation_copy(self) -> None:
-        for text in ("支持开发者", "/api/donate/qr.png", "欢迎使用小诺", "我知道了，开始使用", "/api/onboarding", 'id="onboarding-close"', 'aria-label="关闭"', 'id="onboarding-error"',
+        for text in ("请作者喝杯咖啡", "数据仅存本地", "/api/donate/qr.png", "欢迎使用小诺", "我知道了，开始使用", "/api/onboarding", 'id="onboarding-close"', 'aria-label="关闭"', 'id="onboarding-error"',
                      "QQ 接入由第三方运行时 SnowLuma 完成，用它登录 QQ 可能触发平台风控，存在被限制或封号的风险。",
                      "如果登录后很快就被踢下线", "这时请停止反复登录"):
             self.assertIn(text, PAGE_SOURCE)
@@ -9044,6 +9049,8 @@ function scenarioManualDelete() {
     'document', 'window',
     'var CATEGORY_LABELS = {urgent: "紧急", action: "待办", academic: "学业", info: "通知"};\n'
     + extractFunction(page, 'el') + '\n'
+    + 'var taskDetailOpen = {}; var taskCorrectionDrafts = {};\n'
+    + extractFunction(page, 'taskFold') + '\n'
     + extractFunction(page, 'correctionButton') + '\n'
     + extractFunction(page, 'correctionPanel') + '\n'
     + 'function sendCorrection() {}\n'
@@ -9511,7 +9518,7 @@ chain.then(function () {
 
     def test_wechat_key_guide_is_collapsed_and_saves_from_page(self) -> None:
         """微信卡片内置「一键接入电脑微信」，不再让用户找 AI 助手跑命令；手动填密钥降级为默认收起的兜底。"""
-        self.assertIn('<details id="wx-key-guide"><summary>取不到密钥？手动填写（展开）</summary>', PAGE_SOURCE)
+        self.assertIn('<details id="wx-key-guide" class="fold"><summary>取不到密钥？手动填写</summary>', PAGE_SOURCE)
         self.assertNotIn('<details id="wx-key-guide" open', PAGE_SOURCE)
         # 一键接入是首选：按钮、状态行和两个接口都在页面上。
         self.assertIn('id="wx-connect" class="btn primary" type="button">一键接入电脑微信</button>', PAGE_SOURCE)
@@ -9531,8 +9538,8 @@ chain.then(function () {
         self.assertNotIn("写进 .env 的 NOTI_WECHAT_KEY", PAGE_SOURCE)
         self.assertNotIn(r"tools\\wechat_probe.py --help", PAGE_SOURCE)
         self.assertNotIn("先读 tools", PAGE_SOURCE)
-        self.assertLess(PAGE_SOURCE.index('id="wx-connect"'), PAGE_SOURCE.index('<details id="wx-key-guide">'))
-        self.assertEqual(PAGE_SOURCE.count('<details id="wx-key-guide">'), 1)
+        self.assertLess(PAGE_SOURCE.index('id="wx-connect"'), PAGE_SOURCE.index('<details id="wx-key-guide"'))
+        self.assertEqual(PAGE_SOURCE.count('<details id="wx-key-guide"'), 1)
         self.assertIn('id="wx-key" type="text"', PAGE_SOURCE)
         self.assertIn('id="wx-key-save" class="btn" type="button">保存密钥</button>', PAGE_SOURCE)
         self.assertIn("https://github.com/search?q=wechat-dump-rs&amp;type=repositories", PAGE_SOURCE)

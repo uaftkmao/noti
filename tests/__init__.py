@@ -283,7 +283,7 @@ def open_settings(page, timeout_ms: int = 45000) -> None:
                 " hidden: (document.getElementById('tab-settings') || {}).hidden,"
                 " handler: typeof (document.getElementById('tab-settings-button') || {}).onclick,"
                 " tasks: !!document.getElementById('tab-tasks')})")
-    # 设置页按用途收成三组（消息源 / 整理与提醒 / 设置），每组是常展开的
+    # 设置页按用途收成四组（消息源 / 运行 / 维护 / 外观与关于），每组是常展开的
     # <section class="settings-group">，没有折叠态，切过去后直接可见。
     deadline = time.monotonic() + timeout_ms / 1000.0
     # 点不动时最需要的是页面里的 JS 报错：主脚本是一大段内联 <script>，中间任何一句抛异常，

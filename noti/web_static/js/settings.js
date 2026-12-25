@@ -240,6 +240,8 @@ function applyUpdateState(data) {
     var currentVersion = (data.current && (data.current.version || data.current.tag)) || '未知';
     var patchCurrent = Number(data.patch && data.patch.current) || 0;
     current.textContent = '当前版本 ' + currentVersion;
+    var aboutVersion = document.getElementById('about-version');
+    if (aboutVersion) aboutVersion.textContent = currentVersion;
     if (patchCurrent > 0) {
       var patchNo = document.createElement('span');
       patchNo.className = 'update-patch-no';
@@ -1729,7 +1731,7 @@ function loadSettings(restoreScroll) {
      }).catch(function(error){result.textContent='备份失败：'+error.message;}).then(function(){button.disabled=false;});
    };
   var cxBox = el('section', 'surface hosting-settings');cxBox.id='chaoxing-settings-card';cxBox.dataset.settingAnchor='chaoxing';
-   cxBox.innerHTML='<h2 class="section-title">学习通</h2><p class="setting-note">只读课程通知，登录凭证只存在本机。</p><label class="preference"><input id="cx-enabled" type="checkbox"><span><strong>启用学习通</strong><small>只同步勾选的课程。</small></span></label><div id="cx-cred-methods"><section id="cx-auto-option" class="cx-auto-block"><div class="cx-cred-actions"><a class="btn primary" href="https://i.chaoxing.com/" target="_blank" rel="noopener noreferrer">打开学习通登录页</a><button id="cx-auto-cred" class="btn" type="button">自动获取登录凭证</button></div><p id="cx-auto-result" class="setting-note" role="status" aria-live="polite">还没获取登录凭证。</p><ul id="cx-auto-attempts" class="setting-note" aria-label="浏览器检查结果"></ul></section><details id="cx-manual-option"><summary>自动获取失败？手动粘贴登录凭证</summary><label class="field" for="cx-manual-cred"><span>学习通登录凭证</span><textarea id="cx-manual-cred" rows="5" autocomplete="off" spellcheck="false" placeholder="粘贴登录凭证内容"></textarea></label><button id="cx-manual-cred-save" class="btn" type="button">保存并校验</button><p id="cx-manual-cred-result" class="setting-note" role="status" aria-live="polite"></p></details></div><div class="group-entry"><div class="group-entry-text"><strong>订阅课程</strong><span id="cx-group-entry-summary" role="status" aria-live="polite">还没选择要订阅的课程</span></div><button id="cx-open-courses" class="btn" type="button" aria-haspopup="dialog" aria-controls="cx-picker-dialog">选择订阅课程</button></div><button id="cx-save" class="btn primary" type="button">保存学习通设置</button><p id="cx-status" class="setting-note" role="status" aria-live="polite">正在读取状态…</p><button id="cx-validate" class="btn" type="button">校验登录凭证</button><p id="cx-cred-state" class="setting-note" role="status" aria-live="polite"></p><p id="cx-result" class="setting-note" role="status"></p>';
+   cxBox.innerHTML='<h2 class="section-title">学习通</h2><p class="setting-note">只读课程通知，登录凭证只存在本机。</p><label class="preference"><input id="cx-enabled" type="checkbox"><span><strong>启用学习通</strong><small>只同步勾选的课程。</small></span></label><div id="cx-cred-methods"><section id="cx-auto-option" class="cx-auto-block"><div class="cx-cred-actions"><a class="btn primary" href="https://i.chaoxing.com/" target="_blank" rel="noopener noreferrer">打开学习通登录页</a><button id="cx-auto-cred" class="btn" type="button">自动获取登录凭证</button></div><p id="cx-auto-result" class="setting-note" role="status" aria-live="polite">还没获取登录凭证。</p><ul id="cx-auto-attempts" class="setting-note" aria-label="浏览器检查结果"></ul></section><details id="cx-manual-option" class="fold"><summary>自动获取失败？手动粘贴登录凭证</summary><label class="field" for="cx-manual-cred"><span>学习通登录凭证</span><textarea id="cx-manual-cred" rows="5" autocomplete="off" spellcheck="false" placeholder="粘贴登录凭证内容"></textarea></label><button id="cx-manual-cred-save" class="btn" type="button">保存并校验</button><p id="cx-manual-cred-result" class="setting-note" role="status" aria-live="polite"></p></details></div><div class="group-entry"><div class="group-entry-text"><strong>订阅课程</strong><span id="cx-group-entry-summary" role="status" aria-live="polite">还没选择要订阅的课程</span></div><button id="cx-open-courses" class="btn" type="button" aria-haspopup="dialog" aria-controls="cx-picker-dialog">选择订阅课程</button></div><button id="cx-save" class="btn primary" type="button">保存学习通设置</button><p id="cx-status" class="setting-note" role="status" aria-live="polite">正在读取状态…</p><button id="cx-validate" class="btn" type="button">校验登录凭证</button><p id="cx-cred-state" class="setting-note" role="status" aria-live="polite"></p><p id="cx-result" class="setting-note" role="status"></p>';
    root.appendChild(cxBox);
    var cxOpenButton=document.getElementById('cx-open-courses');if(cxOpenButton)cxOpenButton.onclick=openCxPicker;
    // 手动 Cookie 区（卡片此刻才存在）：粘贴 cURL 自动提取 + 保存按钮接线。
@@ -1780,7 +1782,7 @@ document.getElementById('dt-reconnect').onclick=saveDingtalkSettings;
       +'<label class="field"><span>扫描间隔（秒）</span><input id="wx-interval" type="number" min="30" step="30" inputmode="numeric"></label>'
       +'<button id="wx-save" class="btn primary" type="button">保存微信设置</button>'
       +'<p id="wx-result" class="setting-note" role="status" aria-live="polite"></p>'
-      +'<details id="wx-key-guide"><summary>取不到密钥？手动填写（展开）</summary>'
+      +'<details id="wx-key-guide" class="fold"><summary>取不到密钥？手动填写</summary>'
       +'<ol class="setting-note wx-key-steps"><li>用 <a href="https://github.com/search?q=wechat-dump-rs&amp;type=repositories" target="_blank" rel="noopener noreferrer">wechat-dump-rs</a> 或 <a href="https://github.com/search?q=PyWxDump&amp;type=repositories" target="_blank" rel="noopener noreferrer">PyWxDump</a> 取当前登录微信的密钥（32 字节，通常显示成 64 位十六进制）。运行前先看该工具的说明。</li><li>粘到下面，点「保存密钥」，保存即生效。</li></ol>'
       +'<label class="field"><span>微信数据库密钥（64 位十六进制）</span><input id="wx-key" type="text" autocomplete="off" spellcheck="false" placeholder="粘贴 64 位十六进制，例如 0123456789abcdef…"></label>'
       +'<button id="wx-key-save" class="btn" type="button">保存密钥</button>'
@@ -1826,6 +1828,78 @@ function setWechatDirStatus(text, state) {
   if (!node) return;
   node.textContent = text;
   node.dataset.state = state || '';
+}
+// 关于与支持面板底部：咖啡入口/视图、贡献头像。面板是静态的，重复绑定用 onclick 赋值覆盖。
+var CONTRIBUTORS = [
+  {name: 'uaftkmao', avatar: 'https://github.com/uaftkmao.png', main: true}
+];
+function setupAboutExtras() {
+  var open = document.getElementById('coffee-open');
+  var back = document.getElementById('coffee-back');
+  var main = document.getElementById('about-main');
+  var view = document.getElementById('coffee-view');
+  if (open && back && main && view) {
+    open.onclick = function () {
+      main.hidden = true;
+      view.hidden = false;
+      back.focus();
+    };
+    back.onclick = function () {
+      view.hidden = true;
+      main.hidden = false;
+      open.focus();
+    };
+  }
+  var donateImage = document.getElementById('donate-qr');
+  if (donateImage && !donateImage.getAttribute('src')) {
+    donateImage.onerror = function () {
+      donateImage.hidden = true;
+      var note = document.getElementById('donate-qr-note');
+      if (note) note.textContent = '收款码加载失败';
+    };
+    donateImage.src = '/api/donate/qr.png';
+    var tabs = {wechat: document.getElementById('donate-tab-wechat'), alipay: document.getElementById('donate-tab-alipay')};
+    function showDonate(kind) {
+      donateImage.hidden = false;
+      donateImage.src = kind === 'alipay' ? '/api/donate/alipay.png' : '/api/donate/qr.png';
+      donateImage.alt = kind === 'alipay' ? '支付宝收款码' : '微信收款码';
+      var note = document.getElementById('donate-qr-note');
+      if (note) note.textContent = kind === 'alipay' ? '支付宝扫码支付' : '微信扫码支付';
+      Object.keys(tabs).forEach(function (key) {
+        if (!tabs[key]) return;
+        tabs[key].classList.toggle('is-active', key === kind);
+        tabs[key].setAttribute('aria-selected', key === kind ? 'true' : 'false');
+      });
+    }
+    if (tabs.wechat) tabs.wechat.onclick = function () { showDonate('wechat'); };
+    if (tabs.alipay) tabs.alipay.onclick = function () { showDonate('alipay'); };
+  }
+  var avatars = document.getElementById('contributor-avatars');
+  if (avatars && !avatars.children.length) {
+    CONTRIBUTORS.forEach(function (person) {
+      var fallback = document.createElement('span');
+      fallback.className = 'contributor-avatar' + (person.main ? ' is-main' : '');
+      fallback.textContent = (person.name || '?').slice(0, 1).toUpperCase();
+      fallback.setAttribute('role', 'img');
+      fallback.setAttribute('aria-label', person.name || '贡献者');
+      fallback.title = person.name || '';
+      if (!person.avatar) { avatars.appendChild(fallback); return; }
+      var img = document.createElement('img');
+      img.className = 'contributor-avatar' + (person.main ? ' is-main' : '');
+      img.alt = person.name || '贡献者';
+      img.title = person.name || '';
+      img.loading = 'lazy';
+      // 本地无网时换成首字母圆，不留破图。
+      img.onerror = function () { img.replaceWith(fallback); };
+      img.src = person.avatar;
+      avatars.appendChild(img);
+    });
+    var more = document.createElement('span');
+    more.className = 'contributor-avatar is-placeholder';
+    more.textContent = '+';
+    more.setAttribute('aria-hidden', 'true');
+    avatars.appendChild(more);
+  }
 }
 function saveWechatKey() {
   var input = document.getElementById('wx-key');
@@ -2111,7 +2185,7 @@ document.getElementById('wx-save').onclick=function(){var button=this;var interv
   document.getElementById('wecom-budget-save').onclick=function(){var button=this;button.disabled=true;function num(id){var el=document.getElementById(id);return el?Number(el.value||0):0;}var body={wecom_context_messages:num('wecom-budget-context'),wecom_memory_private:num('wecom-budget-mem-private'),wecom_memory_group:num('wecom-budget-mem-group'),wecom_kb_chunks:num('wecom-budget-kb'),wecom_kb_chunk_chars:num('wecom-budget-kbchars'),wecom_max_tokens:num('wecom-budget-output'),wecom_tool_rounds:num('wecom-budget-tools')};api('/api/wecom/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(v){wecomOut(v.ok?(v.restart_required?'已保存，需要重启小诺生效':'已保存，立即生效'):'保存失败：'+(v.error||''));refreshWecomStatus();}).catch(function(e){wecomOut('保存失败：'+e.message);}).then(function(){button.disabled=false;});};
   refreshWecomStatus();
   root.appendChild(hostingBox);
-  var donateBox = document.createElement('section'); donateBox.className='surface hosting-settings'; donateBox.dataset.settingAnchor='support'; donateBox.innerHTML='<h2 class="section-title">支持开发者</h2><p>如果这个工具帮到了你，可以请作者喝杯咖啡。完全自愿，不构成服务承诺，也不影响功能与更新。</p><div class="donate-qr-row"><img id="donate-qr" alt="微信收款码" style="width:160px;height:160px;background:#fff;border-radius:var(--r-2);border:1px solid var(--line);"><small id="donate-qr-note">微信扫码支付</small></div>'; root.appendChild(donateBox); var donateImage=document.getElementById('donate-qr');donateImage.src='/api/donate/qr.png'; donateImage.onerror=function(){donateImage.hidden=true;document.getElementById('donate-qr-note').textContent='收款码加载失败';};
+  setupAboutExtras();
    var motionToggle = document.getElementById('pref-motion-enabled');
   motionToggle.checked = !motionPreferencePaused;
   motionToggle.addEventListener('change', function () { setMotionPreference(motionToggle.checked); });

@@ -466,16 +466,36 @@ body[data-tab]:not([data-tab=tasks]) .bento{display:none}
 }
 .section-rule{flex:1;height:1px;min-width:var(--space-6);background:var(--line);align-self:center}
 .section ul{display:flex;flex-direction:column;gap:var(--space-2);margin:0;padding:0;list-style:none}
-details.section>summary{
-  display:flex;align-items:baseline;gap:var(--space-3);
-  margin:0 0 var(--space-3);padding:0;cursor:pointer;list-style:none;min-height:0;
+/* 已过期/已完成：整行都是按钮（44px 高），右侧只留小三角，不写展开/收起文字。 */
+.section-toggle{
+  display:flex;align-items:center;gap:var(--space-3);width:100%;min-height:44px;
+  margin:0 0 var(--space-3);padding:0 var(--space-2);border:0;border-radius:var(--r-2);
+  background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;
+  transition:background 200ms var(--ease-in);
 }
-details.section>summary::-webkit-details-marker{display:none}
-details.section>summary::after{
-  content:"›";flex:none;color:var(--faint);font-size:var(--fs-2);
+.section-toggle:hover{background:var(--teal-soft)}
+.section-toggle:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.section-chevron{
+  flex:none;color:var(--dim);font-size:18px;line-height:1;
   transition:transform 200ms var(--ease-in);
 }
-details.section[open]>summary::after{transform:rotate(90deg)}
+.section-toggle[aria-expanded=true] .section-chevron{transform:rotate(90deg)}
+.section ul[hidden]{display:none}
+/* 设置等处的折叠：整行可点，右侧小三角（原生 marker 全站已隐藏，这里补指示符）。 */
+details.fold>summary{
+  display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);
+  min-height:44px;padding:0 var(--space-2);border-radius:var(--r-2);
+  cursor:pointer;list-style:none;color:var(--ink);font-size:var(--fs-3);
+  transition:background 200ms var(--ease-in);
+}
+details.fold>summary::-webkit-details-marker{display:none}
+details.fold>summary::after{
+  content:"›";flex:none;color:var(--dim);font-size:18px;line-height:1;
+  transition:transform 200ms var(--ease-in);
+}
+details.fold[open]>summary::after{transform:rotate(90deg)}
+details.fold>summary:hover{background:var(--teal-soft)}
+details.fold>summary:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
 .empty{margin:var(--space-4) 0;padding:var(--space-4);border:1px dashed var(--line-strong);border-radius:var(--r-3);color:var(--faint);font-size:var(--fs-3)}
 
 /* 待办卡：check + body(标题/状态标签/折叠详情) + acts(动作按钮)，三者一行。 */
@@ -499,17 +519,26 @@ details.section[open]>summary::after{transform:rotate(90deg)}
 .task[aria-busy=true]{opacity:.72}
 /* 勾选完成后第二阶段：淡出+上浮，等 syncTasks 把卡片换掉（时长与 animateConfirmedTaskCompletion 的 160ms 对齐） */
 .task.completing{opacity:0;transform:translateY(-4px);transition:opacity 160ms var(--ease-out),transform 160ms var(--ease-out)}
+/* 勾选圆：命中区 40×40，视觉圆仍是 20px（::before 画），靠 padding 撑热区。 */
 .task .check{
-  flex:none;display:grid;place-items:center;width:20px;height:20px;min-width:20px;min-height:20px;
-  margin:2px 0 0;padding:0;border:1.5px solid var(--line-strong);border-radius:var(--r-circle);
+  position:relative;flex:none;display:grid;place-items:center;
+  width:40px;height:40px;min-width:40px;min-height:40px;
+  margin:-8px 0 0 -10px;padding:0;border:0;border-radius:var(--r-circle);
   background:transparent;color:transparent;box-shadow:none;
-  transition:background 200ms var(--ease-in),border-color 200ms var(--ease-in),transform 120ms var(--ease-in);
+  transition:transform 120ms var(--ease-in);
+}
+.task .check::before{
+  content:"";position:absolute;left:50%;top:50%;width:20px;height:20px;
+  transform:translate(-50%,-50%);border:1.5px solid var(--line-strong);
+  border-radius:var(--r-circle);background:transparent;
+  transition:background 200ms var(--ease-in),border-color 200ms var(--ease-in);
 }
 .task .check::after{display:none}
-.task .check:hover{border-color:var(--teal)}
+.task .check:hover::before{border-color:var(--teal)}
 .task .check:active{transform:scale(.9)}
-.task.done .check,.task .check.done,.task.completion-confirmed .check{background:var(--teal);border-color:var(--teal);color:var(--on-accent)}
-.task .check svg{width:11px;height:11px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.task.done .check,.task .check.done,.task.completion-confirmed .check{color:var(--on-accent)}
+.task.done .check::before,.task .check.done::before,.task.completion-confirmed .check::before{background:var(--teal);border-color:var(--teal)}
+.task .check svg{position:relative;z-index:1;width:11px;height:11px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
 .task .body{flex:1 1 auto;min-width:0}
 .task .t{margin:0;font-size:var(--fs-4);font-weight:600;line-height:1.45;overflow-wrap:anywhere}
 .task.done .t{color:var(--faint);text-decoration:line-through;text-decoration-color:var(--sand)}
@@ -522,8 +551,11 @@ details.section[open]>summary::after{transform:rotate(90deg)}
 .task details{margin-top:var(--space-1)}
 .task details>summary{
   display:inline-flex;align-items:center;gap:var(--space-1);
-  min-height:0;color:var(--faint);font-size:var(--fs-2);cursor:pointer;list-style:none;font-weight:400;
+  min-height:40px;padding:0 var(--space-2);margin-left:calc(-1 * var(--space-2));
+  color:var(--faint);font-size:var(--fs-2);cursor:pointer;list-style:none;font-weight:400;
 }
+.task .acts .btn,.task .correct-btn{min-height:40px}
+.task .acts .btn.sm{min-height:40px;padding:0 var(--space-3)}
 .task details>summary::-webkit-details-marker{display:none}
 .task details>summary::before{content:"›";font-size:var(--fs-2);transition:transform 200ms var(--ease-in)}
 .task details[open]>summary::before{transform:rotate(90deg)}
@@ -533,7 +565,7 @@ details.section[open]>summary::after{transform:rotate(90deg)}
 .detail-list{margin:var(--space-2) 0 0;padding-left:var(--space-4);color:var(--dim);font-size:var(--fs-3)}
 .candidate-mark{flex:none;display:grid;place-items:center;width:20px;height:20px;margin:2px 0 0;
   border:1px dashed var(--sand);border-radius:var(--r-circle);color:var(--teal);font-size:var(--fs-3)}
-.urgent-reset{margin-top:var(--space-2);min-height:24px;padding:0 var(--space-3);border:1px solid var(--line-strong);border-radius:var(--r-2);background:transparent;color:var(--dim);font-size:var(--fs-2)}
+.urgent-reset{margin-top:var(--space-2);min-height:40px;padding:0 var(--space-3);border:1px solid var(--line-strong);border-radius:var(--r-2);background:transparent;color:var(--dim);font-size:var(--fs-2)}
 
 /* 状态标签：胶囊 + 三档语义色（原型 .chip / .chip.hot / .soon / .ok） */
 .chip,.tag,.deadline-chip,.overdue-chip,.snooze-chip,.group-chip,.category-badge,.suggest-badge,.inbox-verdict,.inbox-bucket{
@@ -967,13 +999,16 @@ html[data-feed-width=full]{--feed-measure:none}
 .settings-subnav{
   display:flex;flex-direction:column;gap:var(--space-5);
   position:sticky;top:calc(var(--island-pad) + var(--space-4));
-  /* 整页只保留一条垂直滚动轴：导航不再自滚，sticky 仅吸附顶部，
-     底部几项随整页滚动可见（矮视口下可能要滚到页面底部才看全）。 */
+  /* 导航自滚动：矮视口/大字号时底部项在导航内滚得到，不再被 sticky 切掉够不着。 */
+  max-height:calc(100vh - var(--island-pad) - var(--space-8));
+  overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
   padding-right:var(--space-1);
   /* 左栏与右列「常用设置」区从同一 grid 行起算（row 2），首元素天然同顶，
      不再额外加 padding-top——加了反而把搜索框推到标题下面 39px。 */
 }
-.settings-subnav.is-tall{position:static}
+.settings-subnav::-webkit-scrollbar{width:6px}
+.settings-subnav::-webkit-scrollbar-thumb{background:var(--line-strong);border-radius:var(--r-full)}
+.settings-subnav::-webkit-scrollbar-track{background:transparent}
 /* 分组标题做成真正的两级层级：衬线加粗标题 + 分隔线，子项缩进并挂在左侧竖线上，
    一眼就能看出 QQ / 微信这些是「消息源」下面的项，而不是独立按钮。 */
 .settings-subnav [data-settings-group]{padding-top:var(--space-3);border-top:1px solid var(--line)}
@@ -1449,6 +1484,30 @@ body.group-picker-open{overflow:hidden}
 /* 配对三步的 1/2/3 标号画在 padding 左外侧：左侧补足 1.4em，标号才落在框内、折行与正文左对齐 */
 .pair-steps{padding-left:calc(var(--space-3) + 1.4em);list-style-position:outside}
 .about-actions{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-top:var(--space-2)}
+.coffee-entry{display:flex;align-items:center;gap:var(--space-3);width:100%;min-height:56px;margin-top:var(--space-4);padding:var(--space-3);border:1px solid var(--line);border-radius:var(--r-3);background:var(--paper);color:var(--ink);font:inherit;text-align:left;cursor:pointer;transition:background 200ms var(--ease-in),border-color 200ms var(--ease-in)}
+.coffee-entry:hover{background:var(--teal-soft);border-color:var(--teal)}
+.coffee-entry:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.coffee-entry-text{flex:1;min-width:0}
+.coffee-entry-text strong{display:block;font-size:var(--fs-3);font-weight:600}
+.coffee-entry-text small{display:block;margin-top:2px;color:var(--dim);font-size:var(--fs-2)}
+.coffee-entry-arrow{flex:none;color:var(--dim);font-size:20px;line-height:1}
+.coffee-view[hidden],#about-main[hidden]{display:none}
+.coffee-back{min-height:40px;padding:0 var(--space-2);margin-left:calc(-1 * var(--space-2));border:0;background:transparent;color:var(--teal);font:inherit;font-size:var(--fs-3);cursor:pointer}
+.coffee-view{text-align:center}
+.coffee-view .coffee-back{display:block;text-align:left}
+.coffee-view h3{margin:var(--space-2) 0;font-family:var(--font-serif);font-size:var(--fs-6)}
+.coffee-view .donate-qr-row{flex-direction:column;justify-content:center;margin:var(--space-4) 0}
+.coffee-view .donate-qr-row img{width:200px;height:auto;max-height:240px;object-fit:contain;background:#fff}
+.donate-tabs{display:flex;gap:var(--space-2);justify-content:center;margin-top:var(--space-4)}
+.donate-tab{border:1px solid var(--line);background:transparent;color:inherit;border-radius:999px;padding:6px 18px;cursor:pointer;font:inherit}
+.donate-tab.is-active{background:var(--accent,#2563eb);color:#fff;border-color:transparent}
+.contributors,.about-card{margin-top:var(--space-5);padding-top:var(--space-4);border-top:1px solid var(--line)}
+.contributors h3,.about-card h3{margin:0 0 var(--space-3);font-family:var(--font-serif);font-size:var(--fs-5);font-weight:600}
+.contributor-avatars{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap}
+.contributor-avatar{width:44px;height:44px;border-radius:var(--r-circle);border:2px solid var(--line);object-fit:cover;background:var(--paper-sink);display:grid;place-items:center;color:var(--dim);font-weight:700;font-size:var(--fs-4)}
+.contributor-avatar.is-main{width:56px;height:56px;border-color:var(--teal)}
+.contributor-avatar.is-placeholder{border-style:dashed;color:var(--faint);font-weight:400}
+.about-card p{margin:0;color:var(--dim);font-size:var(--fs-3)}
 .about-notice,.star-note{color:var(--faint);font-size:var(--fs-2)}
 .star-note a{color:var(--teal)}
 .firewall-actions,.firewall-manual{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-top:var(--space-2)}
@@ -2014,21 +2073,22 @@ html[data-theme=dark] .settings-subnav button.is-active:hover{background:var(--i
             <button type="button" data-goto="wechat">微信</button>
             <button type="button" data-goto="chaoxing">学习通</button>
             <button type="button" data-goto="dingtalk">钉钉</button>
-          </nav></div>
-          <div data-settings-group="notify"><div class="grp">整理与提醒</div><nav aria-label="整理与提醒">
             <button type="button" data-goto="push">通知渠道</button>
           </nav></div>
-          <div data-settings-group="system"><div class="grp">设置</div><nav aria-label="设置">
+          <div data-settings-group="runtime"><div class="grp">运行</div><nav aria-label="运行">
             <button type="button" data-goto="hosting">托管设置</button>
             <button type="button" data-goto="health">服务自检</button>
             <button type="button" data-goto="runtime">运行信息</button>
             <button type="button" data-goto="insights" hidden>纠错提示</button>
+          </nav></div>
+          <div data-settings-group="maintenance"><div class="grp">维护</div><nav aria-label="维护">
             <button type="button" data-goto="update">版本更新</button>
             <button type="button" data-goto="backup">数据备份</button>
+          </nav></div>
+          <div data-settings-group="about"><div class="grp">外观与关于</div><nav aria-label="外观与关于">
             <button type="button" data-goto="appearance">主题与外观</button>
             <button type="button" data-goto="announcements">服务公告</button>
             <button type="button" data-goto="about">关于与支持</button>
-            <button type="button" data-goto="support">支持开发者</button>
           </nav></div>
         </aside>
           <section id="hosting-quick-card" class="hosting-quick-card" data-setting-anchor="hosting-status" data-setting-static="1" aria-labelledby="hosting-quick-title">
@@ -2056,11 +2116,32 @@ html[data-theme=dark] .settings-subnav button.is-active:hover{background:var(--i
           </section>
           <section id="rail-about" class="rail-panel" data-setting-anchor="about" data-setting-static="1" aria-labelledby="rail-about-title">
           <div class="panel-heading"><h2 id="rail-about-title">关于与支持</h2></div>
-
+          <div id="about-main">
           <p class="about-notice"><button id="onboarding-open" class="about-link" type="button">使用须知与风险提示</button></p>
           <div class="about-actions">
             <a class="btn primary" href="https://github.com/uaftkmao/noti" target="_blank" rel="noopener noreferrer">GitHub 点 star ★</a>
             <a class="btn" href="https://github.com/uaftkmao/noti/issues" target="_blank" rel="noopener noreferrer">反馈问题</a>
+          </div>
+          <button id="coffee-open" class="coffee-entry" type="button" aria-controls="coffee-view">
+            <span class="coffee-entry-text"><strong>请作者喝杯咖啡</strong><small>小诺免费开源，你的支持是继续更新的动力</small></span>
+            <span class="coffee-entry-arrow" aria-hidden="true">›</span>
+          </button>
+          <div class="contributors">
+            <h3>贡献</h3>
+            <div id="contributor-avatars" class="contributor-avatars"></div>
+          </div>
+          <div class="about-card">
+            <h3>关于小诺</h3>
+            <p>版本 <span id="about-version">读取中…</span> · MIT License · 数据仅存本地</p>
+          </div>
+          </div>
+          <div id="coffee-view" class="coffee-view" hidden>
+            <button id="coffee-back" class="coffee-back" type="button">‹ 返回</button>
+            <h3>请作者喝杯咖啡</h3>
+            <p class="setting-note">小诺是免费开源项目，没有广告。完全自愿，不构成服务承诺，也不影响功能与更新。</p>
+            <div class="donate-tabs" role="tablist" aria-label="收款方式"><button id="donate-tab-wechat" class="donate-tab is-active" type="button" role="tab" aria-selected="true">微信</button><button id="donate-tab-alipay" class="donate-tab" type="button" role="tab" aria-selected="false">支付宝</button></div>
+            <div class="donate-qr-row"><img id="donate-qr" alt="微信收款码"><small id="donate-qr-note">微信扫码支付</small></div>
+            <p class="setting-note">金额随意，心意到了就好。也可以去 GitHub 点个 Star，一样感谢。</p>
           </div>
         </section>
           <section id="rail-health" class="rail-panel" data-setting-anchor="health" data-setting-static="1" aria-labelledby="rail-health-title">
@@ -2217,16 +2298,7 @@ function scrollTargetIntoView(target, behavior) {
     countLabel.textContent = searching ? (matched ? '匹配 ' + matched + ' 项' : '没有匹配项') : '';
     if (searching) setActive(first && first.anchor);
     else sync();
-    syncSubnavFit();
     return first;
-  }
-  function syncSubnavFit() {
-    nav.classList.remove('is-tall');
-    if (window.innerWidth <= 1100) return;
-    var top = parseFloat(window.getComputedStyle(nav).top) || 0;
-    if (nav.getBoundingClientRect().height + top + 16 > window.innerHeight) {
-      nav.classList.add('is-tall');
-    }
   }
   function go(anchor, targetId, move) {
     if (!entries[anchor] && anchor !== 'hosting-status') return false;
@@ -2289,8 +2361,7 @@ function scrollTargetIntoView(target, behavior) {
     }
   });
   window.addEventListener('scroll', sync, {passive: true});
-  window.addEventListener('resize', function () { sync(); syncSubnavFit(); }, {passive: true});
-  if (typeof ResizeObserver === 'function') new ResizeObserver(syncSubnavFit).observe(nav);
+  window.addEventListener('resize', sync, {passive: true});
   document.addEventListener('click', function (event) {
     var tab = event.target.closest('.tabs [role="tab"]');
     if (!tab) return;
@@ -2783,9 +2854,31 @@ function correctionButton(label, correction, cls, value) {
   return button;
 }
 
+// 分组/卡内详情展开状态：重渲染（完成、删除、60 秒刷新）不许把用户展开的东西折回去。
+var TASK_SECTION_KEY = 'nh_task_sections_open';
+var taskSectionOpen = {overdue: false, done: false};
+try {
+  var savedSections = JSON.parse(localStorage.getItem(TASK_SECTION_KEY) || '{}');
+  taskSectionOpen.overdue = !!savedSections.overdue;
+  taskSectionOpen.done = !!savedSections.done;
+} catch (error) {}
+function setTaskSectionOpen(key, open) {
+  taskSectionOpen[key] = !!open;
+  try { localStorage.setItem(TASK_SECTION_KEY, JSON.stringify(taskSectionOpen)); } catch (error) {}
+}
+var taskDetailOpen = Object.create(null);
+var taskCorrectionDrafts = Object.create(null);
+function taskFold(task, kind, label) {
+  var key = String(task.id) + ':' + kind;
+  var box = el('details', kind === 'correction' ? 'correction' : 'raw');
+  box.dataset.foldKind = kind;
+  if (taskDetailOpen[key]) box.open = true;
+  box.addEventListener('toggle', function () { taskDetailOpen[key] = box.open; });
+  box.appendChild(el('summary', '', label));
+  return box;
+}
 function correctionPanel(task) {
-  var box = el('details', 'correction');
-  box.appendChild(el('summary', '', '纠错'));
+  var box = taskFold(task, 'correction', '纠错');
   var panel = el('div', 'correction-panel');
   var isManual = String(task.task_key || '').indexOf('manual:') === 0;
   var grid = el('div', 'correct-grid');
@@ -2832,6 +2925,12 @@ function correctionPanel(task) {
     categorySelect.appendChild(option);
   });
   categorySelect.value = CATEGORY_LABELS[task.category] ? task.category : 'info';
+  var draft = taskCorrectionDrafts[String(task.id)] || {};
+  if (draft.category && CATEGORY_LABELS[draft.category]) categorySelect.value = draft.category;
+  categorySelect.addEventListener('change', function () {
+    var kept = taskCorrectionDrafts[String(task.id)] || (taskCorrectionDrafts[String(task.id)] = {});
+    kept.category = categorySelect.value;
+  });
   var categoryButton = correctionButton('保存分类', 'category', 'primary', function () { return categorySelect.value; });
   categoryButton.__task = task;
   categoryRow.appendChild(categorySelect);
@@ -2842,7 +2941,11 @@ function correctionPanel(task) {
   var deadlineInput = el('input', 'correct-date');
   deadlineInput.type = 'datetime-local';
   deadlineInput.setAttribute('aria-label', '修改截止时间');
-  deadlineInput.value = String(task.deadline || '').slice(0, 16);
+  deadlineInput.value = draft.deadline !== undefined ? draft.deadline : String(task.deadline || '').slice(0, 16);
+  deadlineInput.addEventListener('input', function () {
+    var kept = taskCorrectionDrafts[String(task.id)] || (taskCorrectionDrafts[String(task.id)] = {});
+    kept.deadline = deadlineInput.value;
+  });
   var deadlineButton = correctionButton('保存时间', 'deadline', 'primary', function () { return deadlineInput.value; });
   var clearButton = correctionButton('清空时间', 'clear_deadline', 'ghost');
   deadlineButton.__task = task; clearButton.__task = task;
@@ -2909,8 +3012,7 @@ function taskNode(task) {
     body.appendChild(el('div', 'confidence', (task.confidence_text || '') + ' · ' + (task.confidence_reason || '')));
   }
   if (task.details && task.details.length) {
-    var detailBox = el('details', 'raw');
-    detailBox.appendChild(el('summary', '', '详细要求'));
+    var detailBox = taskFold(task, 'details', '详细要求');
     var detailList = el('ul', 'detail-list');
     task.details.forEach(function (value) { detailList.appendChild(el('li', '', value)); });
     detailBox.appendChild(detailList);
@@ -2919,16 +3021,14 @@ function taskNode(task) {
   var fullText = String(task.source_text || '').trim();
   var evidenceText = String(task.evidence || '').trim();
   if (fullText || (evidenceText && evidenceText !== task.summary)) {
-    var detail = el('details', 'raw');
-    detail.appendChild(el('summary', '', '查看完整原文'));
+    var detail = taskFold(task, 'source', '查看完整原文');
     detail.appendChild(el('p', '', fullText || evidenceText));
     body.appendChild(detail);
   }
   // 紧急标记的来源说明和「恢复自动判断」放进折叠区：主行只留状态标签和动作。
   var followsAi = task.urgent_override === null || task.urgent_override === undefined;
   if (!followsAi) {
-    var urgentNote = el('details', 'raw');
-    urgentNote.appendChild(el('summary', '', '紧急标记：用户手动设置'));
+    var urgentNote = taskFold(task, 'urgent', '紧急标记：用户手动设置');
     var resetUrgent = el('button', 'urgent-reset', '恢复跟随自动判断');
     resetUrgent.type = 'button';
     resetUrgent.onclick = function () { sendUrgentOverride(task, null, resetUrgent); };
@@ -3017,14 +3117,37 @@ function section(title, tasks, options) {
   tasks = tasks || [];
   options = options || {};
   if (!tasks.length) return null;
-  var wrap = el(options.collapsed ? 'details' : 'section', 'section ' + (options.className || ''));
-  var head = el(options.collapsed ? 'summary' : 'div', 'section-head');
-  head.appendChild(el('h2', 'section-title', title));
-  head.appendChild(el('span', 'count-pill', tasks.length + ' 件'));
-  head.appendChild(el('i', 'section-rule'));
-  wrap.appendChild(head);
+  var wrap = el('section', 'section ' + (options.className || ''));
   var list = el('ul');
   tasks.forEach(function (task) { list.appendChild(taskNode(task)); });
+  if (options.collapsed) {
+    var key = options.className || title;
+    var open = !!taskSectionOpen[key];
+    var head = el('button', 'section-head section-toggle');
+    head.type = 'button';
+    head.dataset.section = key;
+    head.setAttribute('aria-expanded', open ? 'true' : 'false');
+    head.appendChild(el('span', 'section-title', title));
+    head.appendChild(el('span', 'count-pill', tasks.length + ' 件'));
+    head.appendChild(el('i', 'section-rule'));
+    var chevron = el('span', 'section-chevron', '›');
+    chevron.setAttribute('aria-hidden', 'true');
+    head.appendChild(chevron);
+    list.hidden = !open;
+    head.onclick = function () {
+      var next = head.getAttribute('aria-expanded') !== 'true';
+      head.setAttribute('aria-expanded', next ? 'true' : 'false');
+      list.hidden = !next;
+      setTaskSectionOpen(key, next);
+    };
+    wrap.appendChild(head);
+  } else {
+    var plainHead = el('div', 'section-head');
+    plainHead.appendChild(el('h2', 'section-title', title));
+    plainHead.appendChild(el('span', 'count-pill', tasks.length + ' 件'));
+    plainHead.appendChild(el('i', 'section-rule'));
+    wrap.appendChild(plainHead);
+  }
   wrap.appendChild(list);
   return wrap;
 }
@@ -3501,6 +3624,32 @@ function render(data) {
     var rect = card.getBoundingClientRect();
     beforeRects[card.id] = {left: rect.left + window.scrollX, top: rect.top + window.scrollY, section: sectionKey(card)};
   });
+  // 重渲染前记住滚动位置与焦点：完成/删除/定时刷新后尽量落回原处，
+  // 连续处理已过期时不用重新找位置。纠错草稿也在这里收一遍兜底。
+  var scrollBefore = window.scrollY;
+  var hadRendered = !!root.querySelector('li.task,.section-toggle');
+  var focusBefore = null;
+  var active = document.activeElement;
+  if (active && root.contains(active)) {
+    var activeCard = active.closest ? active.closest('li.task') : null;
+    focusBefore = {
+      taskId: activeCard ? activeCard.id : '',
+      section: active.dataset && active.dataset.section ? active.dataset.section : '',
+      sectionTitle: sectionKey(active),
+      label: active.getAttribute('aria-label') || (active.textContent || '').trim(),
+      cls: active.className || ''
+    };
+  }
+  Array.prototype.forEach.call(root.querySelectorAll('li.task details.correction'), function (box) {
+    var card = box.closest('li.task');
+    if (!card) return;
+    var select = box.querySelector('.correct-select');
+    var date = box.querySelector('.correct-date');
+    var kept = taskCorrectionDrafts[card.id.replace('task-', '')] ||
+      (taskCorrectionDrafts[card.id.replace('task-', '')] = {});
+    if (select) kept.category = select.value;
+    if (date) kept.deadline = date.value;
+  });
   root.textContent = '';
   if (!taskBlocks.length) root.appendChild(el('div', 'empty', '今天没有需要处理的事项'));
   blocks.forEach(function (block) { root.appendChild(block); });
@@ -3535,6 +3684,36 @@ function render(data) {
     if (previousIds && !previousIds[cardId]) card.classList.add('is-new');
   });
   lastRenderedTaskIds = currentIds;
+  if (hadRendered && Math.abs(window.scrollY - scrollBefore) > 1) {
+    window.scrollTo(window.scrollX, scrollBefore);
+  }
+  if (focusBefore) {
+    var focusTarget = null;
+    if (focusBefore.section) {
+      focusTarget = root.querySelector('.section-toggle[data-section="' + focusBefore.section + '"]');
+    } else if (focusBefore.taskId) {
+      var sameCard = document.getElementById(focusBefore.taskId);
+      if (sameCard && sameCard.offsetParent !== null) {
+        Array.prototype.forEach.call(sameCard.querySelectorAll('button,summary,input,select'), function (node) {
+          if (focusTarget) return;
+          var label = node.getAttribute('aria-label') || (node.textContent || '').trim();
+          if (label === focusBefore.label && node.offsetParent !== null) focusTarget = node;
+        });
+      }
+      if (!focusTarget) {
+        // 原卡片已换组/消失（如刚完成）：落到同组下一张卡的勾选圆，方便连续操作。
+        Array.prototype.forEach.call(root.querySelectorAll('.section'), function (block) {
+          if (focusTarget) return;
+          var title = block.querySelector('.section-title');
+          if (!title || title.textContent.trim() !== focusBefore.sectionTitle) return;
+          var check = block.querySelector('li.task .check');
+          if (check && check.offsetParent !== null) focusTarget = check;
+          else focusTarget = block.querySelector('.section-toggle');
+        });
+      }
+    }
+    if (focusTarget) focusTarget.focus({preventScroll: true});
+  }
   if (location.hash) {
     var focused = document.querySelector(location.hash);
     // 目标不在当前页签（隐藏 tab 里的元素 rect 全 0）时不要滚：scrollIntoView 会落到文档顶部，

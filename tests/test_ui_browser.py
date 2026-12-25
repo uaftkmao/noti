@@ -1052,7 +1052,7 @@ class QrViewportBrowserTest(unittest.TestCase):
                             self.assertTrue(page.is_hidden("#notice-modal"),
                                             "没有体检内容时通知弹窗不应打开")
                             open_settings(page)
-                            expect(page.locator("#tab-settings .settings-group")).to_have_count(3)
+                            expect(page.locator("#tab-settings .settings-group")).to_have_count(4)
                             self.assertEqual(
                                 page.locator("#tab-settings details.settings-group").count(), 0,
                                 "右侧分组不应再折叠")
@@ -2323,12 +2323,14 @@ class QrViewportBrowserTest(unittest.TestCase):
                             page.locator('#wx-groups [data-gsel-fold], #wx-groups [data-gsel-body]').count(), 0,
                             "%s 旧折叠/推荐区结构应已删除" % label)
 
-                        # 设置页本身没有第二根滚动轴（弹窗是页面顶层独立层）。
+                        # 设置页内除左导航外没有第二根滚动轴（弹窗是页面顶层独立层）；
+                        # 左导航自滚动是刻意的：矮视口时底部项要滚得到。
                         gsel = page.evaluate(self._GSEL_SCROLL_STATE)
-                        self.assertEqual(gsel["scrollingInner"], [],
-                                         "%s 设置页内出现第二根滚动轴：%s" % (label, gsel))
-                        self.assertIn(gsel["subnavOverflowY"], ("visible", "hidden"),
-                                      "%s 左导航不该自带竖向内滚：%s" % (label, gsel))
+                        self.assertTrue(
+                            all(name == "settings-subnav" for name in gsel["scrollingInner"]),
+                            "%s 设置页内出现左导航之外的滚动轴：%s" % (label, gsel))
+                        self.assertEqual(gsel["subnavOverflowY"], "auto",
+                                         "%s 左导航应可自滚动：%s" % (label, gsel))
                         self.assertLessEqual(gsel["docScrollW"], gsel["winW"],
                                              "%s 出现横向滚动：%s" % (label, gsel))
                     finally:
@@ -5293,6 +5295,153 @@ class QrViewportBrowserTest(unittest.TestCase):
             finally:
                 browser.close()
 
+
+    def test_overdue_section_stays_open_while_completing_items(self) -> None:
+        """展开已过期后连续完成多项：分组不折叠、剩余项可见、焦点落到下一项。"""
+        from playwright.sync_api import expect
+
+        def row(task_id, summary, overdue=True, done=False):
+            return {"id": task_id, "summary": summary, "text": summary,
+                    "deadline": "2020-01-01 09:00", "deadline_text": "09:00",
+                    "source": "dingtalk", "groups": [], "done": done,
+                    "overdue": overdue, "created_at": "",
+                    "details": ["详细要求-" + summary] if task_id == 13 else []}
+
+        state = {"open": [row(11, "过期一"), row(12, "过期二"), row(13, "过期三")],
+                 "done": [row(21, "已完成一", overdue=False, done=True)]}
+
+        def payload():
+            return {"today": list(state["open"]), "week": [], "later": [],
+                    "pinned": [], "done": list(state["done"]), "candidates": [],
+                    "stats": {"open": len(state["open"]), "done": len(state["done"]),
+                              "overdue": len(state["open"])},
+                    "headline": "今天有事", "subline": "", "progress": 0}
+
+        def tasks_get(route):
+            route.fulfill(status=200, content_type="application/json",
+                          body=json.dumps(payload()))
+
+        def task_post(route):
+            task_id = int(route.request.url.rstrip("/").rsplit("/", 1)[1])
+            state["open"] = [t for t in state["open"] if t["id"] != task_id]
+            state["done"].append(row(task_id, "刚完成", overdue=False, done=True))
+            route.fulfill(status=200, content_type="application/json",
+                          body=json.dumps({"ok": True}))
+
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
+            try:
+                context = browser.new_context(viewport={"width": 1280, "height": 900},
+                                              reduced_motion="reduce")
+                page = context.new_page()
+                try:
+                    page.route("**/api/tasks/*", task_post)
+                    page.route("**/api/tasks", tasks_get)
+                    open_authed_page(context, page, self.base, TOKEN)
+                    toggle = page.locator('.section-toggle[data-section="overdue"]')
+                    expect(toggle).to_be_visible(timeout=15000)
+                    # 整行按钮：高度约 44px、无展开/收起文字、默认折叠。
+                    box = toggle.bounding_box()
+                    self.assertGreaterEqual(box["height"], 44, box)
+                    self.assertNotIn("展开", toggle.inner_text())
+                    self.assertNotIn("收起", toggle.inner_text())
+                    expect(toggle).to_have_attribute("aria-expanded", "false")
+                    expect(page.locator("#task-11")).to_be_hidden()
+                    toggle.click()
+                    expect(toggle).to_have_attribute("aria-expanded", "true")
+                    expect(page.locator("#task-11")).to_be_visible()
+                    # 卡内详情展开后，重渲染也要保持。
+                    page.locator("#task-13 details.raw > summary").first.click()
+                    expect(page.locator("#task-13 details.raw").first).to_have_attribute("open", "")
+                    # 连续完成两项，分组始终展开、第三项还看得见。
+                    for task_id in (11, 12):
+                        page.locator("#task-%d .check" % task_id).click()
+                        page.wait_for_selector("#task-%d" % task_id, state="detached",
+                                               timeout=15000)
+                        expect(page.locator('.section-toggle[data-section="overdue"]')
+                               ).to_have_attribute("aria-expanded", "true")
+                        expect(page.locator("#task-13")).to_be_visible()
+                    expect(page.locator("#task-13 details.raw").first).to_have_attribute("open", "")
+                    # 焦点落在同组下一张卡的勾选圆上，可继续键盘操作。
+                    focused = page.evaluate(
+                        "() => { const a = document.activeElement;"
+                        " const card = a && a.closest ? a.closest('li.task') : null;"
+                        " return {cls: a ? a.className : '', card: card ? card.id : ''}; }")
+                    self.assertEqual(focused["card"], "task-13", focused)
+                    self.assertIn("check", focused["cls"], focused)
+                    # 勾选圆命中区约 40px。
+                    check_box = page.locator("#task-13 .check").bounding_box()
+                    self.assertGreaterEqual(check_box["width"], 40, check_box)
+                    self.assertGreaterEqual(check_box["height"], 40, check_box)
+                    # 定时刷新同款重渲染（loadTasks）也不折叠；刷新页面恢复展开状态。
+                    page.evaluate("() => loadTasks()")
+                    expect(page.locator('.section-toggle[data-section="overdue"]')
+                           ).to_have_attribute("aria-expanded", "true")
+                    page.reload(wait_until="domcontentloaded")
+                    expect(page.locator('.section-toggle[data-section="overdue"]')
+                           ).to_have_attribute("aria-expanded", "true", timeout=15000)
+                    expect(page.locator("#task-13")).to_be_visible()
+                finally:
+                    safe_close(context)
+            finally:
+                browser.close()
+
+    def test_about_panel_coffee_contributors_and_subnav_scroll(self) -> None:
+        """关于面板：咖啡入口可打开/返回、贡献只有头像、左导航可自滚动。"""
+        from playwright.sync_api import expect
+
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
+            try:
+                context = browser.new_context(viewport={"width": 1280, "height": 520})
+                page = context.new_page()
+                try:
+                    # 头像外网请求打桩成本地 1x1，避免 CI 无网时等超时；
+                    # 降级路径由静态测试锁定 onerror 换首字母圆。
+                    page.route("https://github.com/uaftkmao.png", lambda route: route.fulfill(
+                        status=200, content_type="image/png",
+                        body=bytes.fromhex(
+                            "89504e470d0a1a0a0000000d4948445200000001000000010806000000"
+                            "1f15c4890000000a49444154789c63000100000500010d0a2db4000000"
+                            "0049454e44ae426082")))
+                    self._open_settings(context, page)
+                    # 矮视口：左导航 overflow-y auto 且底部项滚得到。
+                    nav = page.evaluate("""() => {
+                        const el = document.querySelector('.settings-subnav');
+                        const last = el.querySelector('[data-goto="about"]');
+                        el.scrollTop = el.scrollHeight;
+                        const nr = el.getBoundingClientRect(), lr = last.getBoundingClientRect();
+                        return {overflowY: getComputedStyle(el).overflowY,
+                                scrollable: el.scrollHeight > el.clientHeight,
+                                lastVisible: lr.bottom <= nr.bottom + 1 && lr.top >= nr.top - 1,
+                                hasSupport: !!el.querySelector('[data-goto="support"]')};
+                    }""")
+                    self.assertEqual(nav["overflowY"], "auto", nav)
+                    self.assertTrue(nav["scrollable"], nav)
+                    self.assertTrue(nav["lastVisible"], nav)
+                    self.assertFalse(nav["hasSupport"], nav)
+                    page.locator('[data-goto="about"]').click()
+                    about = page.locator('[data-setting-anchor="about"]')
+                    expect(about.locator("#coffee-open")).to_be_visible()
+                    expect(about).to_contain_text("数据仅存本地")
+                    expect(about).to_contain_text("MIT License")
+                    avatars = about.locator("#contributor-avatars .contributor-avatar")
+                    expect(avatars.first).to_have_class(re.compile(r"is-main"))
+                    main_box = avatars.first.bounding_box()
+                    self.assertGreaterEqual(main_box["width"], 56, main_box)
+                    # 咖啡入口打开单独视图，返回恢复。
+                    about.locator("#coffee-open").click()
+                    expect(about.locator("#coffee-view")).to_be_visible()
+                    expect(about.locator("#coffee-view")).to_contain_text("金额随意")
+                    expect(about.locator("#about-main")).to_be_hidden()
+                    about.locator("#coffee-back").click()
+                    expect(about.locator("#about-main")).to_be_visible()
+                    expect(about.locator("#coffee-view")).to_be_hidden()
+                finally:
+                    safe_close(context)
+            finally:
+                browser.close()
+
     def test_agent_hints_removed_and_settings_groups_visible(self) -> None:
         """agent 提示与弹窗已删除；设置页三组常展开，左侧分组标题明显大于子项并有分隔线。"""
         from playwright.sync_api import expect
@@ -5311,7 +5460,7 @@ class QrViewportBrowserTest(unittest.TestCase):
                     expect(page.locator("#tab-settings .settings-group")).to_have_count(3)
                     expect(page.locator("#tab-settings details.settings-group")).to_have_count(0)
                     heads = page.locator("#tab-settings .settings-group-heading")
-                    self.assertEqual(heads.all_inner_texts(), ["消息源", "整理与提醒", "设置"])
+                    self.assertEqual(heads.all_inner_texts(), ["消息源", "运行", "维护", "外观与关于"])
                     quick = page.locator(".quick-settings [data-quick-goto]").evaluate_all(
                         "els => els.map(e => e.dataset.quickGoto)")
                     self.assertEqual(quick, ["qq", "wechat", "health"])

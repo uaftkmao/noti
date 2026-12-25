@@ -165,6 +165,7 @@ function showQqMissingGuide() {
   recheck.textContent = '重新检测';
   recheck.onclick = function () { recheck.disabled = true; recheck.textContent = '正在检测…'; checkSetup(); window.setTimeout(function () { recheck.disabled = false; recheck.textContent = '重新检测'; }, 1500); };
   var manual = document.createElement('details');
+  manual.className = 'fold';
   var summary = document.createElement('summary');
   summary.textContent = '已经装了 QQ 还是提示找不到？';
   var hint = document.createElement('p');
