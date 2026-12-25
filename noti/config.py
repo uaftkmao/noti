@@ -316,6 +316,8 @@ class Settings:
     chaoxing_scan_interval_seconds: int = 1800
     wechat_enabled: bool = False
     wechat_group_whitelist: tuple[str, ...] = ()
+    # 选群弹窗里用户手动置顶的微信群（.env: NOTI_WECHAT_PINNED_GROUPS）：只影响排序。
+    wechat_pinned_groups: tuple[str, ...] = ()
     wechat_scan_interval_seconds: int = 300
     wechat_group_aliases: Mapping[str, str] = field(default_factory=dict)
     # 手填的微信数据库 raw key（.env: NOTI_WECHAT_KEY=<64 位十六进制>）：

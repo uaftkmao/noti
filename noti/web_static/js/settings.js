@@ -627,11 +627,11 @@ function isIdLikeName(name, id) {
   var lower = text.toLowerCase();
   if (rawId && lower === rawId) return true;
   if (/@chatroom$/i.test(text)) return true;
-  if (/^\d{4,}$/.test(text)) return true;
+  // 纯数字也可能是真群名（如「2023」）；等于群号的已在上面挡掉。
   if (/^wxid_/i.test(text)) return true;
   if (/^[0-9a-f]{16,}$/i.test(text)) return true;
   if (/^(null|undefined|none|nan)$/i.test(lower)) return true;
-  if (!/[\u4e00-\u9fffA-Za-z0-9]/.test(text)) return true;
+  if (!/[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(text)) return true;
   return false;
 }
 function displayName() {
@@ -661,7 +661,7 @@ var GROUP_PICKER_DIALOGS = {
   dingtalk: {dialog: 'dt-picker-dialog', box: 'dt-groups', opener: 'dt-open-groups', close: 'dt-picker-close', cancel: 'dt-picker-cancel', save: 'dt-selection-save', result: 'dt-picker-result', message: 'dt-picker-message'},
   cx: {dialog: 'cx-picker-dialog', box: 'cx-courses', opener: 'cx-open-courses', close: 'cx-picker-close', cancel: 'cx-picker-cancel', save: 'cx-selection-save', result: 'cx-picker-result', message: 'cx-picker-message'}
 };
-var wxSelected = [], wxAliases = {}, wxSavedSelected = [], wxSavedAliases = {}, wxLoaded = false, wxLastPayload = null, wxNames = Object.create(null);
+var wxSelected = [], wxAliases = {}, wxSavedSelected = [], wxSavedAliases = {}, wxSavedPinned = [], wxLoaded = false, wxLastPayload = null, wxNames = Object.create(null);
 var dtSelected = [], dtSavedSelected = [], dtLoaded = false, dtLastPayload = null, dtNames = Object.create(null);
 var cxLoaded=false,cxSelected=[];
 var cxSavedSelected = [], cxLastRows = null, cxNames = Object.create(null);
@@ -791,6 +791,11 @@ function groupRowNode(kind, row, checked) {
   name.className = 'group-name';
   name.textContent = shown;
   meta.appendChild(name);
+  if (kind === 'wechat' && (row.pinned || row.manual_pinned)) {
+    var wxPinBadge = document.createElement('span');
+    wxPinBadge.className = 'pin-badge'; wxPinBadge.textContent = '置顶';
+    meta.appendChild(wxPinBadge);
+  }
   appendRecommendation(meta,row);
   label.appendChild(input); label.appendChild(meta);
   wrap.appendChild(label);
@@ -802,6 +807,15 @@ function groupRowNode(kind, row, checked) {
     alias.setAttribute('aria-label', shown + ' 的别名');
     alias.value = aliasValue;
     wrap.appendChild(alias);
+    var wxPin = document.createElement('button');
+    wxPin.type = 'button'; wxPin.className = 'group-pin wx-pin';
+    wxPin.dataset.pinGroup = id;
+    var wxPinned = !!(row.pinned || row.manual_pinned);
+    wxPin.setAttribute('aria-pressed', wxPinned ? 'true' : 'false');
+    wxPin.setAttribute('aria-label', (wxPinned ? '取消置顶 ' : '置顶 ') + shown);
+    wxPin.title = wxPinned ? '取消手动置顶' : '手动置顶这个群，排在列表最前面';
+    wxPin.textContent = wxPinned ? '已置顶' : '置顶';
+    wrap.appendChild(wxPin);
   }
   return wrap;
 }
@@ -899,7 +913,7 @@ function gselZoneNode(zone, title) {
   return section;
 }
 function gselZoneDefaultTitle(kind, zone) {
-  if (zone === 'pinned') return '我的置顶（已订阅 0）';
+  if (zone === 'pinned') return kind === 'wechat' ? '我的置顶（0）' : '我的置顶（已订阅 0）';
   return kind === 'cx' ? '全部课程（源序）' : '全部群聊（源序）';
 }
 function ensureGselZones(box, kind) {
@@ -924,6 +938,7 @@ function updateGselPinnedTitle(box, kind) {
   var title = zone.querySelector('.gsel-zone-title');
   if (!title) return;
   if (kind === 'cx') title.textContent = '我的置顶（已订阅 ' + rows.length + ' 门课程）';
+  else if (kind === 'wechat') title.textContent = '我的置顶（' + rows.length + '）';
   else title.textContent = '我的置顶（已订阅 ' + rows.length + '）';
 }
 function refreshGselZones(box) {
@@ -943,7 +958,11 @@ function syncSavedGroupRows(kind) {
   Array.prototype.forEach.call(box.querySelectorAll('input[type="checkbox"][value]'), function (input) { present[String(input.value || '')] = true; });
   var list = ensureGselZones(box, kind);
   var target = list ? list.querySelector('[data-gsel-zone-rows="pinned"]') : null;
-  savedGroupSelectedIds(kind).forEach(function (raw) {
+  var savedIds = savedGroupSelectedIds(kind).slice();
+  if (kind === 'wechat') wxSavedPinned.forEach(function (id) {
+    if (savedIds.indexOf(id) < 0) savedIds.push(id);
+  });
+  savedIds.forEach(function (raw) {
     var id = String(raw === null || raw === undefined ? '' : raw).trim();
     if (!id || present[id]) return;
     present[id] = true;
@@ -972,7 +991,8 @@ function appendSavedGroupRow(kind, box, id, target) {
   var label = document.createElement('label');
   label.className = 'preference';
   var input = document.createElement('input');
-  input.type = 'checkbox'; input.value = id; input.checked = true;
+  input.type = 'checkbox'; input.value = id;
+  input.checked = savedGroupSelectedIds(kind).indexOf(id) >= 0;
   input.setAttribute('aria-label', '订阅 ' + shown + '，群号 ' + id);
   var meta = document.createElement('span');
   meta.className = 'group-meta';
@@ -1059,6 +1079,34 @@ function bindGroupPicker(kind, box) {
   box.onclick = function (event) {
     var target = event.target;
     if (!target || !target.closest) return;
+    var wxPinBtn = kind === 'wechat' ? target.closest('.wx-pin') : null;
+    if (wxPinBtn && !wxPinBtn.disabled) {
+      var pinId = String(wxPinBtn.dataset.pinGroup || '');
+      if (!pinId) return;
+      var nextPinned = wxSavedPinned.filter(function (id) { return id !== pinId; });
+      var willPin = wxSavedPinned.indexOf(pinId) < 0;
+      if (willPin) nextPinned.push(pinId);
+      wxPinBtn.disabled = true;
+      api('/api/settings', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({wechat_pinned_groups: nextPinned})}).then(function (v) {
+        if (!v || !v.ok) throw new Error((v && v.error) || '服务端没有保存置顶');
+        wxSavedPinned = Array.isArray(v.wechat_pinned_groups) ? normalizeIdList(v.wechat_pinned_groups) : nextPinned;
+        if (wxLastPayload && Array.isArray(wxLastPayload.groups)) {
+          wxLastPayload.groups.forEach(function (row) {
+            var on = wxSavedPinned.indexOf(groupIdOf(row)) >= 0;
+            row.pinned = on; row.manual_pinned = on;
+          });
+          wxLastPayload.pinned_groups = wxSavedPinned.slice();
+          renderGroupPicker('wechat', wxLastPayload);
+        }
+        var result = document.getElementById('wx-picker-result');
+        if (result) result.textContent = willPin ? '已置顶，排在最上面。' : '已取消置顶。';
+      }).catch(function (error) {
+        wxPinBtn.disabled = false;
+        var result = document.getElementById('wx-picker-result');
+        if (result) result.textContent = '置顶保存失败：' + ((error && error.message) || error);
+      });
+      return;
+    }
     var chip = target.closest('.group-filter-chip[data-gsel-filter]');
     if (chip) {
       box.dataset.gselFilter = chip.getAttribute('data-gsel-filter') || 'all';
@@ -1120,8 +1168,27 @@ function renderGroupPicker(kind, payload) {
   box.classList.remove('setting-note');
   // 顺序只认已保存订阅快照：已保存订阅的群（我的置顶）按源序在前，其余群按源序在后；
   // 分类/建议只作徽标和筛选条件，未保存的草稿勾选不改变顺序。
+  // 接口行里的 selected/pinned 是服务端当下真相：前端快照没到或过期时以它为准，
+  // 否则已订阅群会掉出「我的置顶」甚至显示未勾选。
+  if (Array.isArray(payload.selected_groups)) {
+    if (kind === 'wechat') wxSavedSelected = normalizeIdList(payload.selected_groups);
+    else dtSavedSelected = normalizeIdList(payload.selected_groups);
+  }
+  if (kind === 'wechat' && Array.isArray(payload.pinned_groups)) {
+    wxSavedPinned = normalizeIdList(payload.pinned_groups);
+  }
+  rows.forEach(function (row) {
+    var rid = groupIdOf(row);
+    if (row.selected === true) {
+      if (kind === 'wechat' && wxSavedSelected.indexOf(rid) < 0) wxSavedSelected.push(rid);
+      if (kind === 'dingtalk' && dtSavedSelected.indexOf(rid) < 0) dtSavedSelected.push(rid);
+    }
+    if (kind === 'wechat' && (row.pinned === true || row.manual_pinned === true)
+        && wxSavedPinned.indexOf(rid) < 0) wxSavedPinned.push(rid);
+  });
   var savedMap = Object.create(null);
   savedGroupSelectedIds(kind).forEach(function (id) { savedMap[id] = true; });
+  if (kind === 'wechat') wxSavedPinned.forEach(function (id) { savedMap[id] = true; });
   var pinnedRows = rows.filter(function (row) {
     var id = groupIdOf(row);
     return !!savedMap[id] || row.pinned === true;
@@ -1143,6 +1210,10 @@ function renderGroupPicker(kind, payload) {
       : pickGroupReadableName(id, [row.name, row.title, row.remark]);
     if (readable) rememberGroupName(kind === 'wechat' ? 'wechat' : 'dingtalk', id, readable);
   });
+  if (!pickerDirty[kind]) {
+    if (kind === 'wechat') wxSelected = wxSavedSelected.slice();
+    else dtSelected = dtSavedSelected.slice();
+  }
   var selected = groupSelectedIds(kind);
   var aiDown = payload.suggest_source !== 'llm';
   var root = document.createElement('div');
@@ -1437,6 +1508,7 @@ function applyGroupPickerSettingsSnapshot(kind, v) {
   v = v || {};
   if (kind === 'wechat') {
     wxSavedSelected = normalizeIdList(v.wechat_group_whitelist);
+    wxSavedPinned = normalizeIdList(v.wechat_pinned_groups);
     wxSavedAliases = copyAliasMap(v.wechat_group_aliases);
     updateGroupEntrySummary('wechat', wxSavedSelected.length);
     if (!pickerDialogOpen('wechat') || !pickerDirty.wechat) {
@@ -1883,7 +1955,32 @@ document.getElementById('wx-save').onclick=function(){var button=this;var interv
   var pushPanel = document.createElement('section');
   pushPanel.className = 'surface hosting-settings';
   pushPanel.dataset.settingAnchor = 'push';
-  pushPanel.innerHTML = '<h2 class="section-title">通知渠道</h2>' + '<fieldset class="preference-list" id="push-settings"><legend>提醒怎么送到手机</legend>' + '<details class="push-channel" data-channel="wechat"><summary>方式二：微信推送（三选一）</summary>' + '<p class="setting-note">三种都推到微信，挑一个填就行。</p>' + '<details class="push-channel" data-channel="wxpusher" open><summary>WxPusher（推荐）</summary><ol class="push-steps"><li>点「获取密钥」扫码登录。</li><li>点「应用管理」→「创建应用」，类型选「标准推送」，复制「应用密钥」贴到下面。</li><li>用接收人的微信扫码关注应用，再到「用户管理」复制 UID_ 开头的值，贴到第二格。</li></ol><label class="preference"><span><strong>应用密钥</strong><a class="push-help" data-help="wxpusher" target="_blank" rel="noreferrer">获取密钥</a></span><input id="push-wxpusher_key" type="text" autocomplete="off" spellcheck="false" aria-label="WxPusher 应用密钥"></label><label class="preference"><span><strong>我的 UID</strong><small>「用户管理」里 UID_ 开头的值，多个用逗号分隔。</small></span><input id="push-wxpusher_uids" type="text" autocomplete="off" spellcheck="false" aria-label="WxPusher UID"></label><details><summary>群发（可选）</summary><label class="preference"><span><strong>话题 ID</strong></span><input id="push-wxpusher_topic_ids" type="text" autocomplete="off" spellcheck="false" aria-label="WxPusher 话题 ID"></label></details></details>' + '<details class="push-channel" data-channel="serverchan"><summary>Server 酱（只需一个值）</summary><ol class="push-steps"><li>点「获取密钥」扫码登录。</li><li>登录后复制页面上的密钥，贴到下面。</li></ol><label class="preference"><span><strong>密钥</strong><a class="push-help" data-help="serverchan" target="_blank" rel="noreferrer">获取密钥</a></span><input id="push-serverchan_keys" type="text" autocomplete="off" spellcheck="false" aria-label="Server 酱密钥"></label></details>' + '<details class="push-channel" data-channel="pushplus"><summary>PushPlus（只需一个值）</summary><ol class="push-steps"><li>点「获取密钥」扫码登录。</li><li>进「一对一消息」页面，复制「用户密钥」贴到下面。</li></ol><label class="preference"><span><strong>用户密钥</strong><a class="push-help" data-help="pushplus" target="_blank" rel="noreferrer">获取密钥</a></span><input id="push-pushplus_key" type="text" autocomplete="off" spellcheck="false" aria-label="PushPlus 用户密钥"></label></details>' + '</details>' + '<details class="push-channel" data-channel="custom"><summary>方式三：钉钉 / 飞书 / 自己的群机器人</summary><ol class="push-steps"><li>打开要收提醒的群 → 群设置 → 群机器人 → 添加机器人，复制地址。</li><li>把地址整段贴到下面。</li><li>钉钉开了「加签」就写成「地址|SEC密钥」。</li></ol><label class="preference"><span><strong>机器人地址</strong><small>支持钉钉、飞书群机器人。</small></span><input id="push-robot-urls" type="text" autocomplete="off" spellcheck="false" aria-label="机器人地址"></label></details>' + '<div class="hosting-actions"><button id="push-save" class="btn primary" type="button">保存</button><button id="push-test" class="btn" type="button">发一条测试消息</button><button id="push-clear" class="btn" type="button">清空重填</button></div><p id="push-result" role="status" aria-live="polite"></p></fieldset>';
+  pushPanel.innerHTML = '<h2 class="section-title">通知渠道</h2>'
+    + '<div class="group-entry"><div class="group-entry-text"><strong>推送渠道</strong>'
+    + '<span id="push-entry-summary" role="status" aria-live="polite">正在读取已配置的渠道…</span></div>'
+    + '<button id="push-open-manager" class="btn primary" type="button" aria-haspopup="dialog" aria-controls="push-manager-dialog">管理推送渠道</button></div>'
+    + '<p id="push-result" role="status" aria-live="polite"></p>'
+    + '<div id="push-manager-dialog" class="group-picker-dialog" role="dialog" aria-modal="true" aria-labelledby="push-manager-title" hidden>'
+    + '<section class="group-picker-card push-manager-card" aria-labelledby="push-manager-title">'
+    + '<div class="group-picker-head"><div class="panel-heading"><h2 id="push-manager-title">管理推送渠道</h2></div>'
+    + '<button id="push-manager-close" class="btn" type="button" aria-label="关闭推送渠道管理">关闭</button></div>'
+    + '<p class="setting-note">提醒怎么送到手机。已配置的渠道在下面管理；添加新渠道时选一种填好保存。</p>'
+    + '<div id="push-configured"></div>'
+    + '<div class="push-tabs" role="tablist" aria-label="选择要添加或编辑的渠道">'
+    + '<button type="button" class="push-tab" role="tab" data-push-tab="wecom" aria-selected="true">企业微信机器人（推荐）</button>'
+    + '<button type="button" class="push-tab" role="tab" data-push-tab="wxpusher" aria-selected="false">WxPusher</button>'
+    + '<button type="button" class="push-tab" role="tab" data-push-tab="serverchan" aria-selected="false">Server 酱</button>'
+    + '<button type="button" class="push-tab" role="tab" data-push-tab="pushplus" aria-selected="false">PushPlus</button>'
+    + '<button type="button" class="push-tab" role="tab" data-push-tab="custom" aria-selected="false">钉钉 / 飞书群机器人</button>'
+    + '</div>'
+    + '<fieldset class="preference-list" id="push-settings"><legend class="sr-only">提醒怎么送到手机</legend>'
+    + '<section class="push-channel" data-channel="wecom" data-push-panel="wecom"></section>'
+    + '<section class="push-channel" data-channel="wxpusher" data-push-panel="wxpusher" hidden><p class="setting-note">推到微信：点「获取密钥」扫码登录，创建应用后把应用密钥和 UID 贴到下面。</p><ol class="push-steps"><li>点「获取密钥」扫码登录。</li><li>点「应用管理」→「创建应用」，类型选「标准推送」，复制「应用密钥」贴到下面。</li><li>用接收人的微信扫码关注应用，再到「用户管理」复制 UID_ 开头的值，贴到第二格。</li></ol><label class="preference"><span><strong>应用密钥</strong><a class="push-help" data-help="wxpusher" target="_blank" rel="noreferrer">获取密钥</a></span><input id="push-wxpusher_key" type="text" autocomplete="off" spellcheck="false" aria-label="WxPusher 应用密钥"></label><label class="preference"><span><strong>我的 UID</strong><small>「用户管理」里 UID_ 开头的值，多个用逗号分隔。</small></span><input id="push-wxpusher_uids" type="text" autocomplete="off" spellcheck="false" aria-label="WxPusher UID"></label><p class="setting-note">群发（可选）</p><label class="preference"><span><strong>话题 ID</strong></span><input id="push-wxpusher_topic_ids" type="text" autocomplete="off" spellcheck="false" aria-label="WxPusher 话题 ID"></label></section>'
+    + '<section class="push-channel" data-channel="serverchan" data-push-panel="serverchan" hidden><ol class="push-steps"><li>点「获取密钥」扫码登录。</li><li>登录后复制页面上的密钥，贴到下面。</li></ol><label class="preference"><span><strong>密钥</strong><a class="push-help" data-help="serverchan" target="_blank" rel="noreferrer">获取密钥</a></span><input id="push-serverchan_keys" type="text" autocomplete="off" spellcheck="false" aria-label="Server 酱密钥"></label></section>'
+    + '<section class="push-channel" data-channel="pushplus" data-push-panel="pushplus" hidden><ol class="push-steps"><li>点「获取密钥」扫码登录。</li><li>进「一对一消息」页面，复制「用户密钥」贴到下面。</li></ol><label class="preference"><span><strong>用户密钥</strong><a class="push-help" data-help="pushplus" target="_blank" rel="noreferrer">获取密钥</a></span><input id="push-pushplus_key" type="text" autocomplete="off" spellcheck="false" aria-label="PushPlus 用户密钥"></label></section>'
+    + '<section class="push-channel" data-channel="custom" data-push-panel="custom" hidden><ol class="push-steps"><li>打开要收提醒的群 → 群设置 → 群机器人 → 添加机器人，复制地址。</li><li>把地址整段贴到下面。</li><li>钉钉开了「加签」就写成「地址|SEC密钥」。</li></ol><label class="preference"><span><strong>机器人地址</strong><small>支持钉钉、飞书群机器人。</small></span><input id="push-robot-urls" type="text" autocomplete="off" spellcheck="false" aria-label="机器人地址"></label></section>'
+    + '<div class="hosting-actions"><button id="push-save" class="btn primary" type="button">保存</button><button id="push-test" class="btn" type="button">发一条测试消息</button></div>'
+    + '</fieldset></section></div>';
   root.appendChild(pushPanel);
   var wecomPanel = document.createElement('section');
   wecomPanel.className = 'surface hosting-settings';
@@ -1895,7 +1992,12 @@ document.getElementById('wx-save').onclick=function(){var button=this;var interv
     + '<span class="wecom-badge" id="wecom-badge-kb" data-state="pending">知识库 · 读取中</span>'
     + '</div>'
     + '<p id="wecom-status" class="sr-only" role="status" aria-live="polite">正在读取状态…</p>'
-    + '<details class="wecom-sec" open><summary>接入配置</summary><div class="wecom-sec-body">'
+    + '<div class="push-tabs wecom-tabs" role="tablist" aria-label="企业微信机器人设置">'
+    + '<button type="button" class="push-tab" role="tab" data-wecom-tab="config" aria-selected="true">接入配置</button>'
+    + '<button type="button" class="push-tab" role="tab" data-wecom-tab="test" aria-selected="false">对话测试</button>'
+    + '<button type="button" class="push-tab" role="tab" data-wecom-tab="budget" aria-selected="false">检索与预算</button>'
+    + '<button type="button" class="push-tab" role="tab" data-wecom-tab="persona" aria-selected="false">人设 / 知识库 / 记忆</button></div>'
+    + '<section class="wecom-sec" data-wecom-panel="config"><div class="wecom-sec-body">'
     + '<h4 class="settings-group-title">长连接（推荐，无需公网）</h4><p class="setting-note">企业微信后台建机器人时选「使用长连接」，填机器人 ID 和密钥就行，下面的回调配置不用填。</p><div class="settings-rows">'
     + '<label class="field"><span>机器人 ID</span><input id="wecom-bot-id" type="text" autocomplete="off" spellcheck="false" placeholder="aib…" aria-label="机器人 ID"></label>'
     + '<label class="field"><span>机器人密钥</span><input id="wecom-bot-secret" type="text" autocomplete="off" spellcheck="false" placeholder="留空=不改" aria-label="机器人密钥"></label>'
@@ -1907,14 +2009,14 @@ document.getElementById('wx-save').onclick=function(){var button=this;var interv
     + '<label class="field"><span>应用 AgentId / Secret</span><input id="wecom-agent" type="text" placeholder="AgentId" aria-label="AgentId"><input id="wecom-secret" type="text" autocomplete="off" placeholder="Secret 留空=不改" aria-label="Secret"></label>'
     + '<label class="field"><span>群提醒地址</span><input id="wecom-group-url" type="text" autocomplete="off" placeholder="企业微信群机器人地址" aria-label="群提醒地址"></label>'
     + '<div class="settings-row-actions"><button id="wecom-config-save" class="btn primary" type="button">保存接入配置</button><button id="wecom-test-conn" class="btn" type="button">测试连接</button></div>'
-    + '</div></div></details>'
-    + '<details class="wecom-sec"><summary>对话测试</summary><div class="wecom-sec-body"><div class="settings-rows">'
+    + '</div></div></section>'
+    + '<section class="wecom-sec" data-wecom-panel="test" hidden><div class="wecom-sec-body"><div class="settings-rows">'
     + '<label class="field"><span>用户 ID</span><input id="wecom-user" type="text" value="test_user" aria-label="企业微信用户 ID"></label>'
     + '<label class="field"><span>群 ID（留空=私聊）</span><input id="wecom-chat" type="text" aria-label="企业微信群 ID"></label>'
     + '<label class="field"><span>消息</span><input id="wecom-text" type="text" value="我有什么待办" aria-label="测试消息"></label>'
     + '<div class="settings-row-actions"><button id="wecom-test" class="btn primary" type="button">发测试消息</button><button id="wecom-refresh" class="btn" type="button">刷新状态</button></div>'
-    + '</div></div></details>'
-    + '<details class="wecom-sec"><summary>检索与预算</summary><div class="wecom-sec-body">'
+    + '</div></div></section>'
+    + '<section class="wecom-sec" data-wecom-panel="budget" hidden><div class="wecom-sec-body">'
     + '<p class="setting-note">控制每轮对话带多少历史、记忆和知识库内容，保存后立即生效。</p><div class="settings-rows">'
     + '<label class="field"><span>历史消息条数（2–50）</span><input id="wecom-budget-context" type="number" min="2" max="50" step="1" aria-label="历史消息条数"></label>'
     + '<label class="field"><span>私有记忆条数（0–30）</span><input id="wecom-budget-mem-private" type="number" min="0" max="30" step="1" aria-label="私有记忆条数"></label>'
@@ -1924,44 +2026,81 @@ document.getElementById('wx-save').onclick=function(){var button=this;var interv
     + '<label class="field"><span>单轮输出上限（100–4000）</span><input id="wecom-budget-output" type="number" min="100" max="4000" step="50" aria-label="单轮输出上限"></label>'
     + '<label class="field"><span>工具循环次数（1–10）</span><input id="wecom-budget-tools" type="number" min="1" max="10" step="1" aria-label="工具循环次数"></label>'
     + '<div class="settings-row-actions"><button id="wecom-budget-save" class="btn primary" type="button">保存参数</button></div>'
-    + '</div></div></details>'
-    + '<details class="wecom-sec"><summary>人设 / 知识库 / 记忆</summary><div class="wecom-sec-body"><div class="settings-rows">'
+    + '</div></div></section>'
+    + '<section class="wecom-sec" data-wecom-panel="persona" hidden><div class="wecom-sec-body"><div class="settings-rows">'
     + '<label class="field"><span>人设提示词</span><input id="wecom-persona" type="text" placeholder="例如：说话像朋友，别客套" aria-label="人设提示词"></label>'
     + '<div class="settings-row-actions"><button id="wecom-persona-save" class="btn" type="button">保存人设</button><button id="wecom-memory-clear" class="btn" type="button">清空我的记忆</button></div>'
     + '<label class="field"><span>知识库标题</span><input id="wecom-kb-title" type="text" placeholder="例如：体测规定" aria-label="知识库标题"></label>'
     + '<label class="field"><span>知识库内容</span><textarea id="wecom-kb-content" rows="4" placeholder="粘贴文档内容"></textarea></label>'
     + '<div class="settings-row-actions"><button id="wecom-kb-add" class="btn" type="button">加入我的知识库</button><button id="wecom-kb-sync" class="btn" type="button">同步通知/待办</button></div>'
-    + '</div></div></details>'
+    + '</div></div></section>'
     + '<pre id="wecom-output" class="setting-note" style="white-space:pre-wrap"></pre>';
-  // 企业微信不再单开一张卡：整体并进「通知渠道」的方式一，并置顶推荐。
+  // 企业微信不再单开一张卡：放进「管理推送渠道」弹窗的企业微信页签。
   wecomPanel.removeAttribute('data-setting-anchor');
   wecomPanel.className = 'wecom-embed';
   (function embedWecomIntoPush(){
-    var box = document.getElementById('push-settings');
-    if (!box) return;
+    var slot = document.querySelector('[data-push-panel="wecom"]');
+    if (!slot) return;
     var title = wecomPanel.querySelector('.section-title');
     if (title) title.remove();
-    var channel = document.createElement('details');
-    channel.className = 'push-channel';
-    channel.dataset.channel = 'wecom';
-    channel.open = true;
-    channel.innerHTML = '<summary>方式一：企业微信机器人（推荐）</summary>';
-    channel.appendChild(wecomPanel);
-    var first = box.querySelector('.push-channel');
-    if (first) box.insertBefore(channel, first); else box.appendChild(channel);
-    function rename(key, text){ var s = box.querySelector('[data-channel="' + key + '"] > summary'); if (s) s.textContent = text; }
-    rename('wechat', '方式二：微信推送（三选一）');
-    rename('custom', '方式三：钉钉 / 飞书 / 自己的群机器人');
-    // 默认只摊开方式一；微信推送这一组收起来，免得卡片一进来就很长。
-    var wx = box.querySelector('[data-channel="wechat"]');
-    if (wx) wx.open = false;
+    slot.appendChild(wecomPanel);
   })();
+  function selectPushTab(key) {
+    document.querySelectorAll('[data-push-tab]').forEach(function (tab) {
+      var on = tab.dataset.pushTab === key;
+      tab.setAttribute('aria-selected', on ? 'true' : 'false');
+      tab.classList.toggle('is-active', on);
+    });
+    document.querySelectorAll('[data-push-panel]').forEach(function (panel) {
+      panel.hidden = panel.dataset.pushPanel !== key;
+    });
+  }
+  function selectWecomTab(key) {
+    document.querySelectorAll('[data-wecom-tab]').forEach(function (tab) {
+      var on = tab.dataset.wecomTab === key;
+      tab.setAttribute('aria-selected', on ? 'true' : 'false');
+      tab.classList.toggle('is-active', on);
+    });
+    document.querySelectorAll('[data-wecom-panel]').forEach(function (panel) {
+      panel.hidden = panel.dataset.wecomPanel !== key;
+    });
+  }
+  function openPushManager(tabKey) {
+    var dialog = document.getElementById('push-manager-dialog');
+    if (!dialog) return;
+    dialog.hidden = false;
+    document.body.classList.add('group-picker-open');
+    selectPushTab(tabKey || 'wecom');
+    var close = document.getElementById('push-manager-close');
+    if (close && typeof close.focus === 'function') close.focus({preventScroll: true});
+  }
+  function closePushManager() {
+    var dialog = document.getElementById('push-manager-dialog');
+    if (!dialog || dialog.hidden) return;
+    dialog.hidden = true;
+    if (!anyGroupPickerOpen()) document.body.classList.remove('group-picker-open');
+    var opener = document.getElementById('push-open-manager');
+    if (opener && typeof opener.focus === 'function') opener.focus({preventScroll: true});
+  }
+  document.getElementById('push-open-manager').onclick = function () { openPushManager(); };
+  document.getElementById('push-manager-close').onclick = closePushManager;
+  document.getElementById('push-manager-dialog').addEventListener('click', function (event) {
+    if (event.target === this) closePushManager();
+    var tab = event.target.closest ? event.target.closest('[data-push-tab]') : null;
+    if (tab) { selectPushTab(tab.dataset.pushTab); return; }
+    var wtab = event.target.closest ? event.target.closest('[data-wecom-tab]') : null;
+    if (wtab) selectWecomTab(wtab.dataset.wecomTab);
+  });
+  document.addEventListener('keydown', function (event) {
+    var dialog = document.getElementById('push-manager-dialog');
+    if (event.key === 'Escape' && dialog && !dialog.hidden) { event.preventDefault(); closePushManager(); }
+  });
   function wecomUserId(){var node=document.getElementById('wecom-user');return node?node.value.trim():'';}
   function fillWecomBudget(b){if(!b)return;var map={context:'context_messages','mem-private':'memory_private','mem-group':'memory_group',kb:'kb_chunks',kbchars:'kb_chunk_chars',output:'max_tokens',tools:'tool_rounds'};Object.keys(map).forEach(function(k){var el=document.getElementById('wecom-budget-'+k);if(el&&b[map[k]]!=null)el.value=b[map[k]];});}
   function wecomOut(text){var node=document.getElementById('wecom-output');if(node)node.textContent=text;}
   function wecomBadge(id,state,label){var el=document.getElementById(id);if(!el)return;el.setAttribute('data-state',state);el.textContent=label;}
   function refreshWecomStatus(){api('/api/wecom/status').then(function(v){fillWecomBudget(v.budget);var lc=v.longconn||{};var lcMap={online:['ok','已连接'],connecting:['pending','连接中'],reconnecting:['warn','重连中'],error:['bad','出错'],stopped:['warn','已停止'],idle:['warn','未启动']};var link=v.longconn_ready?(lcMap[lc.state]||['warn',lc.state||'未知']):['warn','未填'];wecomBadge('wecom-badge-link',link[0],'长连接 · '+link[1]);wecomBadge('wecom-badge-model',v.llm_configured?'ok':'bad',v.llm_configured?'对话模型 · 可用':'对话模型 · 未设置');wecomBadge('wecom-badge-kb',v.embedding_available?'ok':'warn',v.embedding_available?'知识库 · 语义检索':'知识库 · 仅关键词');var node=document.getElementById('wecom-status');if(node)node.textContent='接入方式：'+(v.mode==='longconn'?'长连接':'回调')+'；长连接：'+link[1]+(lc.error?'（'+lc.error+'）':'')+(lc.messages?'，已回复 '+lc.messages+' 条':'')+'；自建应用：'+(v.app_configured?'已设置':'未设置')+'；群提醒：'+(v.group_webhook_configured?'已设置':'未设置');}).catch(function(e){wecomBadge('wecom-badge-link','bad','长连接 · 读取失败');var node=document.getElementById('wecom-status');if(node)node.textContent='状态读取失败：'+e.message;});}
-  document.getElementById('wecom-config-save').onclick=function(){var body={wecom_ai_token:(document.getElementById('wecom-ai-secret')||{}).value||'',wecom_ai_aes_key:(document.getElementById('wecom-ai-aes')||{}).value||'',wecom_corp_id:(document.getElementById('wecom-corp')||{}).value||'',wecom_agent_id:(document.getElementById('wecom-agent')||{}).value||'',wecom_secret:(document.getElementById('wecom-secret')||{}).value||'',wecom_webhook_url:(document.getElementById('wecom-group-url')||{}).value||'',wecom_bot_id:(document.getElementById('wecom-bot-id')||{}).value||'',wecom_bot_secret:(document.getElementById('wecom-bot-secret')||{}).value||'',wecom_mode:(document.getElementById('wecom-mode')||{}).value||'auto',wecom_ai_enabled:true};api('/api/wecom/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(v){wecomOut(v.ok?(v.restart_required?'已保存，需要重启小诺生效':'已保存，立即生效'):'保存失败：'+(v.error||''));}).catch(function(e){wecomOut('保存失败：'+e.message);});};
+  document.getElementById('wecom-config-save').onclick=function(){var body={wecom_ai_token:(document.getElementById('wecom-ai-secret')||{}).value||'',wecom_ai_aes_key:(document.getElementById('wecom-ai-aes')||{}).value||'',wecom_corp_id:(document.getElementById('wecom-corp')||{}).value||'',wecom_agent_id:(document.getElementById('wecom-agent')||{}).value||'',wecom_secret:(document.getElementById('wecom-secret')||{}).value||'',wecom_webhook_url:(document.getElementById('wecom-group-url')||{}).value||'',wecom_bot_id:(document.getElementById('wecom-bot-id')||{}).value||'',wecom_bot_secret:(document.getElementById('wecom-bot-secret')||{}).value||'',wecom_mode:(document.getElementById('wecom-mode')||{}).value||'auto',wecom_ai_enabled:true};api('/api/wecom/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(v){wecomOut(v.ok?(v.restart_required?'已保存，需要重启小诺生效':'已保存，立即生效'):'保存失败：'+(v.error||''));if(v.ok&&typeof refreshPushState==='function')refreshPushState();refreshWecomStatus();}).catch(function(e){wecomOut('保存失败：'+e.message);});};
   document.getElementById('wecom-refresh').onclick=refreshWecomStatus;
   document.getElementById('wecom-test-conn').onclick=function(){var button=this;button.disabled=true;wecomOut('正在用当前填写的凭证连接…');api('/api/wecom/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bot_id:(document.getElementById('wecom-bot-id')||{}).value||'',bot_secret:(document.getElementById('wecom-bot-secret')||{}).value||''})}).then(function(v){var a=v.auth||{};wecomOut(a.ok?'连接成功，凭证可用。':'连接失败：'+(a.error||'未知原因'));refreshWecomStatus();}).catch(function(e){wecomOut('测试失败：'+e.message);}).then(function(){button.disabled=false;});};
   document.getElementById('wecom-test').onclick=function(){var button=this;button.disabled=true;api('/api/wecom/chat/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:wecomUserId(),chat_id:(document.getElementById('wecom-chat')||{}).value||'',text:(document.getElementById('wecom-text')||{}).value||''})}).then(function(v){wecomOut(v.reply||JSON.stringify(v));}).catch(function(e){wecomOut('测试失败：'+e.message);}).then(function(){button.disabled=false;});};
@@ -2037,14 +2176,73 @@ document.getElementById('wx-save').onclick=function(){var button=this;var interv
   var pushFields=[['wxpusher_app_token','push-wxpusher_key'],['wxpusher_uids','push-wxpusher_uids'],['wxpusher_topic_ids','push-wxpusher_topic_ids'],['serverchan_keys','push-serverchan_keys'],['pushplus_tokens','push-pushplus_key'],['webhook_urls','push-robot-urls']];
   function pushInput(pair){return document.getElementById(pair[1]);}
   // 通道 id 是内部标识符，给用户看的必须是服务名。
-  var PUSH_CHANNEL_NAMES={wxpusher:'WxPusher',serverchan:'Server酱',pushplus:'PushPlus',webhook:'Webhook','qq-bot':'QQ 机器人'};
-  function pushChannelName(id){return PUSH_CHANNEL_NAMES[id]||String(id||'未知通道');}
-  function applyPushState(state,channels){if(!state)return;pushFields.forEach(function(pair){var input=pushInput(pair);var item=state[pair[0]];if(!input)return;input.placeholder=(item&&item.set)?('已配置：'+item.masked.join('、')+'（留空不修改）'):'还没设置';});var list=(channels||[]).map(pushChannelName);document.getElementById('push-result').textContent='当前通知渠道：'+(list.join('、')||'还没设置 · 在上面选一个渠道填好密钥')+'。';}
-  function savePushSettings(all){var values={};pushFields.forEach(function(pair){var input=pushInput(pair);if(!input)return;var text=input.value.trim();if(text||all)values[pair[0]]=text;});var resultBox=document.getElementById('push-result');if(!Object.keys(values).length){resultBox.textContent='没有要保存的内容：留空的项不会修改，清空请用「清空重填」。';return;}resultBox.textContent='正在保存…';api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(values)}).then(function(result){if(!result.ok)throw new Error(result.error||'服务端未保存设置');pushFields.forEach(function(pair){var input=pushInput(pair);if(input)input.value='';});applyPushState(result.push, result.channels);resultBox.textContent='已保存，当前通知渠道：'+(((result.channels||[]).map(pushChannelName)).join('、')||'还没设置 · 在上面选一个渠道填好密钥')+'。';showFeedback('通知渠道已保存','success');}).catch(function(error){resultBox.textContent='保存失败：'+error.message;showFeedback('通知渠道未保存：'+error.message,'error',function(){savePushSettings(all);});});}
-  document.getElementById('push-save').onclick=function(){savePushSettings(false);};
-  document.getElementById('push-clear').onclick=function(){if(!window.confirm('确定清空全部通知渠道配置吗？清空后「截止提醒」将发不出去。'))return;savePushSettings(true);};
+  var PUSH_CHANNEL_NAMES={wecom:'企业微信',wxpusher:'WxPusher',serverchan:'Server酱',pushplus:'PushPlus',webhook:'群机器人','qq-bot':'QQ 机器人'};
+  var PUSH_CHANNEL_TABS={wecom:'wecom',wxpusher:'wxpusher',serverchan:'serverchan',pushplus:'pushplus',webhook:'custom'};
+  var PUSH_CHANNEL_FIELDS={wxpusher:['wxpusher_app_token','wxpusher_uids','wxpusher_topic_ids'],serverchan:['serverchan_keys'],pushplus:['pushplus_tokens'],webhook:['webhook_urls']};
+  function pushChannelName(id){return PUSH_CHANNEL_NAMES[id]||String(id||'未知渠道');}
+  function renderConfiguredChannels(channels){
+    var box=document.getElementById('push-configured');
+    var summary=document.getElementById('push-entry-summary');
+    var opener=document.getElementById('push-open-manager');
+    var list=(channels||[]).slice();
+    if(summary)summary.textContent=list.length?('已配置 '+list.length+' 个：'+list.map(pushChannelName).join('、')):'还没配置，推荐先加企业微信机器人';
+    if(opener)opener.textContent=list.length?'管理推送渠道':'添加推送渠道';
+    if(!box)return;
+    box.textContent='';
+    if(!list.length){
+      var empty=document.createElement('p');empty.className='setting-note';
+      empty.textContent='还没有已配置的渠道。在下面选一种，填好后保存。';
+      box.appendChild(empty);return;
+    }
+    var title=document.createElement('h3');title.className='settings-group-title';title.textContent='已配置的渠道';
+    box.appendChild(title);
+    list.forEach(function(id){
+      var row=document.createElement('div');row.className='push-configured-row';
+      var name=document.createElement('span');name.className='push-configured-name';name.textContent=pushChannelName(id);
+      row.appendChild(name);
+      var tab=PUSH_CHANNEL_TABS[id];
+      if(tab){
+        var edit=document.createElement('button');edit.type='button';edit.className='btn';edit.textContent='编辑';
+        edit.setAttribute('aria-label','编辑'+pushChannelName(id));
+        edit.onclick=function(){selectPushTab(tab);};
+        row.appendChild(edit);
+        var remove=document.createElement('button');remove.type='button';remove.className='btn';remove.textContent='移除';
+        remove.setAttribute('aria-label','移除'+pushChannelName(id));
+        remove.onclick=function(){removePushChannel(id,remove);};
+        row.appendChild(remove);
+      }else{
+        var note=document.createElement('span');note.className='setting-note';note.textContent='由 QQ 接入提供';
+        row.appendChild(note);
+      }
+      box.appendChild(row);
+    });
+  }
+  function refreshPushState(){
+    return api('/api/meta').then(function(data){applyPushState(data.push,data.push_channel_ids||data.channels);}).catch(function(){});
+  }
+  function removePushChannel(id,button){
+    if(!window.confirm('确定移除「'+pushChannelName(id)+'」吗？移除后截止提醒不会再发到这个渠道。'))return;
+    if(button)button.disabled=true;
+    var resultBox=document.getElementById('push-result');
+    var request=id==='wecom'
+      ? api('/api/wecom/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({wecom_clear:true})})
+      : api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.fromEntries((PUSH_CHANNEL_FIELDS[id]||[]).map(function(field){return [field,''];})))});
+    request.then(function(result){
+      if(!result||!result.ok)throw new Error((result&&result.error)||'服务端没有移除');
+      if(id==='wecom'){refreshWecomStatus();return refreshPushState();}
+      applyPushState(result.push,result.channels);
+    }).then(function(){
+      resultBox.textContent='已移除'+pushChannelName(id)+'。';
+      showFeedback('已移除'+pushChannelName(id),'success');
+    }).catch(function(error){
+      resultBox.textContent='移除失败：'+error.message;
+      if(button)button.disabled=false;
+    });
+  }
+  function applyPushState(state,channels){if(!state)return;pushFields.forEach(function(pair){var input=pushInput(pair);var item=state[pair[0]];if(!input)return;input.placeholder=(item&&item.set)?('已配置：'+item.masked.join('、')+'（留空不修改）'):'还没设置';});var list=(channels||[]).map(pushChannelName);renderConfiguredChannels(channels||[]);document.getElementById('push-result').textContent='当前通知渠道：'+(list.join('、')||'还没设置')+'。';}
+  function savePushSettings(all){var values={};pushFields.forEach(function(pair){var input=pushInput(pair);if(!input)return;var text=input.value.trim();if(text||all)values[pair[0]]=text;});var resultBox=document.getElementById('push-result');if(!Object.keys(values).length){resultBox.textContent='没有要保存的内容：留空的项不会修改，移除渠道请在「已配置的渠道」里点移除。';return;}resultBox.textContent='正在保存…';api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(values)}).then(function(result){if(!result.ok)throw new Error(result.error||'服务端未保存设置');pushFields.forEach(function(pair){var input=pushInput(pair);if(input)input.value='';});applyPushState(result.push, result.channels);resultBox.textContent='已保存，当前通知渠道：'+(((result.channels||[]).map(pushChannelName)).join('、')||'还没设置')+'。';showFeedback('通知渠道已保存','success');}).catch(function(error){resultBox.textContent='保存失败：'+error.message;showFeedback('通知渠道未保存：'+error.message,'error',function(){savePushSettings(all);});});}
   function applyPushHelp(map){if(!map)return;var links=document.querySelectorAll('a.push-help[data-help]');for(var i=0;i<links.length;i++){var url=safeUrl(map[links[i].getAttribute('data-help')]);if(url){links[i].href=url;links[i].rel='noreferrer';}}}
-  function testPush(){var box=document.getElementById('push-result');box.textContent='正在发送测试消息…';return api('/api/settings/test-push',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(function(result){var list=result.results||[];if(!list.length){box.textContent=result.error||'还没有配置任何通知渠道：先在上面填好并保存。';return;}var text=list.map(function(item){return (item.ok?'收到：':'失败：')+item.channel+(item.ok?'':(' · '+(item.error||'原因不明')));}).join('；');box.textContent=result.ok?('测试消息已发出——'+text):('有的通道没发成功——'+text);if(result.ok)showFeedback('测试消息已发出','success');}).catch(function(error){box.textContent='测试失败：'+error.message;});}
+  function testPush(){var box=document.getElementById('push-result');box.textContent='正在发送测试消息…';return api('/api/settings/test-push',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(function(result){var list=result.results||[];if(!list.length){box.textContent=result.error||'还没有配置任何通知渠道：先选一个渠道填好并保存。';return;}var text=list.map(function(item){return (item.ok?'收到：':'失败：')+item.channel+(item.ok?'':(' · '+(item.error||'原因不明')));}).join('；');box.textContent=result.ok?('测试消息已发出——'+text):('有的通道没发成功——'+text);if(result.ok)showFeedback('测试消息已发出','success');}).catch(function(error){box.textContent='测试失败：'+error.message;});}
   document.getElementById('push-test').onclick=function(){testPush();};
   restoreSettingsInputs(settingsUnsaved);
   root.querySelectorAll('[data-setting-anchor]').forEach(function (panel) {
@@ -2059,7 +2257,7 @@ document.getElementById('wx-save').onclick=function(){var button=this;var interv
   api('/api/meta').then(function (data) {
     if (renderSeq !== settingsRenderSeq) return;
     applyPushHelp(data.push_help);
-    applyPushState(data.push, data.channels);
+    applyPushState(data.push, data.push_channel_ids || data.channels);
     // 运行信息/纠错提示原来是散在 .settings-body 里的一堆兄弟节点，
     // 既不能定位也不能被搜索命中：各自包成一块带锚点的面板。
     var runtimeBox = el('section', 'surface hosting-settings');

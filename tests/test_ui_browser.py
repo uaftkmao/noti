@@ -2386,7 +2386,7 @@ class QrViewportBrowserTest(unittest.TestCase):
             page.route("**/api/engine/groups*", json_route({"ok": True, "groups": groups}))
 
     def test_qq_picker_orders_pinned_and_active_first_and_pin_persists(self) -> None:
-        """选群顺序：只认手动置顶 → 其余严格按 QQ 返回顺序；最近活跃只作徽标/筛选，不提到置顶区。"""
+        """选群顺序：手动置顶+已保存订阅进「我的置顶」→ 其余严格按 QQ 返回顺序；活跃只作徽标。"""
         with sync_playwright() as runner:
             browser = runner.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
             context = browser.new_context(viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
@@ -2415,10 +2415,11 @@ class QrViewportBrowserTest(unittest.TestCase):
             try:
                 self._open_qq_picker(context, page)
                 page.wait_for_selector("#groups .group-row", timeout=20000)
-                self.assertEqual(page.evaluate(order_js), ["105", "101", "102", "103", "104"],
-                                 "置顶群在前，其余严格按 QQ 返回顺序（不能按活跃时间或类别重排）")
-                self.assertEqual(page.evaluate(pinned_js), ["105"], "置顶区只能放手动置顶的群")
-                self.assertEqual(page.evaluate(all_js), ["101", "102", "103", "104"], "其余群进全部群聊区")
+                self.assertEqual(page.evaluate(order_js), ["103", "105", "101", "102", "104"],
+                                 "手动置顶与已订阅群在前，其余严格按 QQ 返回顺序")
+                self.assertEqual(page.evaluate(pinned_js), ["103", "105"],
+                                 "已订阅但不在手动置顶配置里的群也要进置顶区")
+                self.assertEqual(page.evaluate(all_js), ["101", "102", "104"], "其余群进全部群聊区")
                 self.assertFalse(page.locator(
                     '#groups [data-group-section="pinned"] .group-row[data-group-id="104"]').count(),
                     "活跃群不能混进「我的置顶」")
@@ -2430,24 +2431,22 @@ class QrViewportBrowserTest(unittest.TestCase):
                     '#groups .group-row[data-group-id="104"]').get_attribute("data-active"), "true")
                 self.assertEqual(page.locator('#groups .group-row[data-group-id="105"] .pin-badge').count(), 1)
                 self.assertEqual(page.locator('#groups .group-row[data-group-id="103"]').get_attribute("data-pinned"), "false")
-                self.assertIn("我的置顶（1）", page.locator("#groups").inner_text())
-                self.assertIn("全部群聊（QQ 返回顺序）（4）", page.locator("#groups").inner_text())
+                self.assertIn("我的置顶（2）", page.locator("#groups").inner_text())
+                self.assertIn("全部群聊（QQ 返回顺序）（3）", page.locator("#groups").inner_text())
                 self.assertEqual(page.evaluate("() => document.getElementById('qq-pin-hint').hidden"), False,
                                  "选群弹窗要保留置顶说明")
                 self.assertIn("读不到 QQ 客户端置顶", page.locator("#qq-pin-hint").inner_text())
-                self.assertIn("订阅群会自动进「我的置顶」", page.locator("#qq-pin-hint").inner_text())
-                self.assertIn("手动取消或置顶", page.locator("#qq-pin-hint").inner_text())
+                self.assertIn("「我的置顶」放手动置顶和已保存订阅的群", page.locator("#qq-pin-hint").inner_text())
                 visible_text = page.locator("#groups").inner_text()
                 self.assertNotIn("101", visible_text, "可见文本不该出现裸群号：%r" % visible_text)
                 self.assertNotIn("（101）", visible_text)
 
                 page.click('#groups .group-pin[data-pin-group="101"]')
-                page.wait_for_function("() => document.querySelector('#groups .group-row').dataset.groupId === '101' && "
-                                       "document.querySelectorAll('#groups .group-row')[1].dataset.groupId === '105'")
+                page.wait_for_function("() => document.querySelector('#groups .group-row').dataset.groupId === '101'")
                 self.assertEqual(posted, [{"pinned": ["105", "101"]}], "置顶只提交 pinned，不顺手提交未保存的勾选")
-                self.assertEqual(page.evaluate(order_js), ["101", "105", "102", "103", "104"],
-                                 "新置顶的群进置顶区，置顶之间按 QQ 顺序排")
-                self.assertEqual(page.evaluate(pinned_js), ["101", "105"])
+                self.assertEqual(page.evaluate(order_js), ["101", "103", "105", "102", "104"],
+                                 "新置顶的群进置顶区，置顶区内按 QQ 顺序排")
+                self.assertEqual(page.evaluate(pinned_js), ["101", "103", "105"])
                 self.assertEqual(page.locator('#groups .group-pin[data-pin-group="101"]').inner_text(), "已置顶")
                 self.assertEqual(page.locator('#result').inner_text(), "已置顶，排在最上面。")
 
@@ -2458,16 +2457,15 @@ class QrViewportBrowserTest(unittest.TestCase):
                 self.assertIn("磁盘只读", page.locator("#result").inner_text())
                 self.assertEqual(page.locator('#groups .group-pin[data-pin-group="102"]').get_attribute("aria-pressed"), "false")
                 self.assertFalse(page.locator('#groups .group-pin[data-pin-group="102"]').is_disabled())
-                self.assertEqual(page.evaluate(order_js), ["101", "105", "102", "103", "104"], "失败后顺序不能变")
+                self.assertEqual(page.evaluate(order_js), ["101", "103", "105", "102", "104"], "失败后顺序不能变")
 
                 # 手动取消置顶：回到「全部群聊」区，仍按 QQ 返回顺序。
                 mode["fail_next"] = False
                 page.click('#groups .group-pin[data-pin-group="101"]')
-                page.wait_for_function("() => document.querySelector('#groups .group-row').dataset.groupId === '105' && "
-                                       "document.querySelectorAll('#groups .group-row')[1].dataset.groupId === '101'")
+                page.wait_for_function("() => document.querySelector('#groups .group-row').dataset.groupId === '103'")
                 self.assertEqual(posted[-1], {"pinned": ["105"]},
                                  "取消置顶也要只提交 pinned")
-                self.assertEqual(page.evaluate(order_js), ["105", "101", "102", "103", "104"])
+                self.assertEqual(page.evaluate(order_js), ["103", "105", "101", "102", "104"])
                 self.assertEqual(page.locator('#groups .group-pin[data-pin-group="101"]').inner_text(), "置顶")
                 self.assertEqual(page.locator('#result').inner_text(), "已取消置顶。")
             finally:
@@ -3032,7 +3030,7 @@ class QrViewportBrowserTest(unittest.TestCase):
                 page.wait_for_selector("#wx-picker-dialog", state="visible", timeout=10000)
                 before = page.evaluate(self._PICKER_ZONE_STATE, cfg)
                 self.assertEqual(before["pinnedIds"], ["wx-a", "wx-d"], before)
-                self.assertEqual(before["zoneTitles"], ["我的置顶（已订阅 2）"], before)
+                self.assertEqual(before["zoneTitles"], ["我的置顶（2）"], before)
                 self.assertTrue(before["names"][0].startswith("未命名群聊（尾号 "),
                                 "无名称缓存时用尾号兜底：%s" % before["names"])
                 self.assertEqual(before["names"][1], "班委群", "已保存别名应直接显示")
@@ -3045,7 +3043,7 @@ class QrViewportBrowserTest(unittest.TestCase):
                 self.assertEqual(loaded["pinnedIds"], ["wx-a", "wx-d"], loaded)
                 self.assertEqual(loaded["allIds"], ["wx-b", "wx-c", "wx-e"], loaded)
                 self.assertEqual(loaded["ids"], ["wx-a", "wx-d", "wx-b", "wx-c", "wx-e"], loaded)
-                self.assertEqual(loaded["zoneTitles"], ["我的置顶（已订阅 2）", "全部群聊（源序）"], loaded)
+                self.assertEqual(loaded["zoneTitles"], ["我的置顶（2）", "全部群聊（源序）"], loaded)
                 self.assertEqual(loaded["names"], ["高等数学A(1) 2025级", "班委群", "大学物理实验",
                                                    "校园马拉松志愿者", "老乡群（山东）"], loaded)
                 self.assertEqual(loaded["checked"], ["wx-a", "wx-d"])
@@ -3097,7 +3095,7 @@ class QrViewportBrowserTest(unittest.TestCase):
                                  "保存后勾选的订阅群自动进「我的置顶」区（源序）：%s" % saved)
                 self.assertEqual(saved["allIds"], ["wx-a", "wx-b", "wx-e"], saved)
                 self.assertEqual(saved["ids"], ["wx-c", "wx-d", "wx-a", "wx-b", "wx-e"], saved)
-                self.assertEqual(saved["zoneTitles"], ["我的置顶（已订阅 2）", "全部群聊（源序）"])
+                self.assertEqual(saved["zoneTitles"], ["我的置顶（2）", "全部群聊（源序）"])
                 self.assertEqual(saved["checked"], ["wx-c", "wx-d"])
                 self.assertEqual(saved["names"][0], "马拉松", "保存后的别名要显示在可读名上")
                 page.click("#wx-picker-cancel")
@@ -3552,14 +3550,22 @@ class QrViewportBrowserTest(unittest.TestCase):
                 page.route("**/api/settings", settings_stub)
                 try:
                     self._open_settings(context, page)
-                    # 有的通道默认折叠着：先全部展开，让 fill 能点到真实可见的输入框。
-                    page.evaluate(
-                        "() => document.querySelectorAll('#push-settings details')"
-                        ".forEach((box) => { box.open = true; })")
+                    # 推送配置收在「管理推送渠道」弹窗里，渠道用页签切换。
+                    page.click("#push-open-manager")
+                    page.wait_for_selector("#push-manager-dialog:not([hidden])", timeout=15000)
+                    self.assertEqual(
+                        page.locator("#push-settings details").count(), 0,
+                        "推送区不该再用折叠三角")
                     # 走真实输入路径（fill 会派发 input/change 事件、写进元素的 value），
                     # 不用 evaluate 直接赋 value：那样赋值后一旦发生一次重渲染，值会被清空，
                     # 点保存就走进 savePushSettings 的「没有要保存的内容」分支，压根不发请求。
+                    tab_of = {
+                        "push-wxpusher_key": "wxpusher", "push-wxpusher_uids": "wxpusher",
+                        "push-wxpusher_topic_ids": "wxpusher", "push-serverchan_keys": "serverchan",
+                        "push-pushplus_key": "pushplus", "push-robot-urls": "custom",
+                    }
                     for element_id, value in values.items():
+                        page.click('[data-push-tab="%s"]' % tab_of[element_id])
                         page.fill("#" + element_id, value, timeout=15000)
                         # 填完立刻读回：CI 慢机上偶发某格 fill 落空（拿到的是重建前的旧节点，
                         # 值写进了已经脱离文档的那个节点）。落空就再填一次——被测的契约是

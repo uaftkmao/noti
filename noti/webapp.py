@@ -48,7 +48,7 @@ from .wechat_receiver import clear_storage_cache as wechat_clear_storage_cache
 from .wechat_receiver import LOCATE_CACHE_SECONDS as WECHAT_LOCATE_CACHE_SECONDS
 from .wechat_receiver import _LOCATE_CACHE_KEY as WECHAT_LOCATE_CACHE_KEY
 from .config_audit import audit_config
-from .group_names import clean_group_name, display_group_name, first_valid_name, valid_group_name
+from .group_names import clean_group_name, display_group_name, first_valid_name, trusted_group_name, valid_group_name
 from . import lab
 from .settings_api import MAX_BODY_BYTES, PUSH_HELP_LINKS, SettingsPostMixin, _PUSH_SETTING_ENV_KEYS, _clean_chaoxing_cookie, _invalidate_update_cache, _llm_setting_state, _llm_setting_updates, _llm_test_error, _push_setting_state, _push_setting_values
 from . import routes
@@ -3325,9 +3325,15 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
                 "member_count": group.get("member_count", 0),
                 "selected": gid in whitelist,
                 "pinned": gid in pinned,
+                "manual_pinned": gid in pinned,
                 "last_active_at": group_last_active(self.server.settings, gid),  # type: ignore[attr-defined]
             })
-        self._json(200, {"ok": True, "groups": groups})
+        self._json(200, {
+            "ok": True,
+            "groups": groups,
+            "pinned_groups": list(getattr(self.server.settings, "qq_pinned_groups", ()) or ()),
+            "selected_groups": list(whitelist or ()),
+        })
         return
 
     # GET /api/sync/info
@@ -3686,7 +3692,12 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
             ]
         groups = []
         valid_names: dict[str, str] = {}
-        for entry in entries:
+        pinned = set(getattr(settings, "wechat_pinned_groups", ()) or ())
+        try:
+            cached_names = self.server.store.group_names_for_source("wechat")
+        except Exception:  # noqa: BLE001
+            cached_names = {}
+        for index, entry in enumerate(entries):
             if not isinstance(entry, dict):
                 continue
             gid = str(entry.get("id") or entry.get("group_id") or "")
@@ -3695,10 +3706,15 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
             resolved_raw = entry.get("name")
             remark_raw = entry.get("remark")
             nick_raw = entry.get("nick_name")
-            chosen = first_valid_name(resolved_raw, remark_raw, nick_raw, group_id=gid)
-            name = display_group_name(
-                resolved_raw, remark_raw, nick_raw, group_id=gid, fallback="未命名群聊"
+            # contact 里的名字是可信群名（纯数字/纯 emoji 也是真名）；本次读不到时
+            # 用历史缓存名兜底，不要直接掉成「未命名群聊」。
+            chosen = (
+                trusted_group_name(resolved_raw, group_id=gid)
+                or trusted_group_name(remark_raw, group_id=gid)
+                or trusted_group_name(nick_raw, group_id=gid)
+                or trusted_group_name(cached_names.get(gid), group_id=gid)
             )
+            name = chosen or display_group_name(group_id=gid, fallback="未命名群聊")
             if chosen:
                 valid_names[gid] = chosen
             groups.append({
@@ -3706,7 +3722,10 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
                 "name": name,
                 "alias": aliases.get(gid, ""),
                 "selected": gid in whitelist,
-                "remark": valid_group_name(remark_raw, group_id=gid),
+                "pinned": gid in pinned,
+                "manual_pinned": gid in pinned,
+                "source_index": index,
+                "remark": trusted_group_name(remark_raw, group_id=gid),
             })
         if valid_names:
             try:
@@ -3714,7 +3733,7 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
             except Exception:  # noqa: BLE001
                 LOGGER.warning("微信群名缓存写入失败", exc_info=True)
         groups, suggest_source, suggest_error = _suggest_external_groups(settings, self.server.store, "wechat", groups)
-        payload: dict[str, Any] = {"ok": True, "groups": groups, "suggest_source": suggest_source, "suggest_error": suggest_error}
+        payload: dict[str, Any] = {"ok": True, "groups": groups, "pinned_groups": list(getattr(settings, "wechat_pinned_groups", ()) or ()), "selected_groups": list(settings.wechat_group_whitelist or ()), "suggest_source": suggest_source, "suggest_error": suggest_error}
         if not names:
             # 0 个群时把原因一起交给前端：否则页面只剩「没有解析到群。」，用户无从下手。
             payload["error"] = read_error
@@ -3760,7 +3779,7 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
             settings = self.server.settings  # type: ignore[attr-defined]
             cookie = str(settings.chaoxing_cookie or "")
             cx_status = chaoxing_status(settings, self.store)
-            prefs.update({"dingtalk_enabled": bool(settings.dingtalk_enabled), "dingtalk_group_whitelist": list(settings.dingtalk_group_whitelist), "chaoxing_enabled": bool(settings.chaoxing_enabled), "chaoxing_group_whitelist": list(settings.chaoxing_group_whitelist), "chaoxing_scan_interval_seconds": int(settings.chaoxing_scan_interval_seconds), "chaoxing_cookie": {"has_cookie": bool(cookie)}, "chaoxing_status": cx_status, "last_sync_at": cx_status["last_sync_at"], "expired": cx_status["expired"], "has_cookie": bool(cookie), "wechat_enabled": bool(settings.wechat_enabled), "wechat_group_whitelist": list(settings.wechat_group_whitelist), "wechat_group_aliases": dict(settings.wechat_group_aliases), "wechat_scan_interval_seconds": int(settings.wechat_scan_interval_seconds), "lab_rules": bool(settings.lab_rules), "manual_key": bool(str(getattr(settings, "wechat_key", "") or "").strip()), "wechat_dir": str(getattr(settings, "wechat_dir", "") or "")})
+            prefs.update({"dingtalk_enabled": bool(settings.dingtalk_enabled), "dingtalk_group_whitelist": list(settings.dingtalk_group_whitelist), "chaoxing_enabled": bool(settings.chaoxing_enabled), "chaoxing_group_whitelist": list(settings.chaoxing_group_whitelist), "chaoxing_scan_interval_seconds": int(settings.chaoxing_scan_interval_seconds), "chaoxing_cookie": {"has_cookie": bool(cookie)}, "chaoxing_status": cx_status, "last_sync_at": cx_status["last_sync_at"], "expired": cx_status["expired"], "has_cookie": bool(cookie), "wechat_enabled": bool(settings.wechat_enabled), "wechat_group_whitelist": list(settings.wechat_group_whitelist), "wechat_pinned_groups": list(getattr(settings, "wechat_pinned_groups", ()) or ()), "wechat_group_aliases": dict(settings.wechat_group_aliases), "wechat_scan_interval_seconds": int(settings.wechat_scan_interval_seconds), "lab_rules": bool(settings.lab_rules), "manual_key": bool(str(getattr(settings, "wechat_key", "") or "").strip()), "wechat_dir": str(getattr(settings, "wechat_dir", "") or "")})
             self._json(200, prefs)
         except Exception as error:  # noqa: BLE001
             self._json(200, {"ok": False, "error": str(error)})
@@ -3889,6 +3908,9 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
             "web_port": int(settings.web_port),
             "web_port_source": web_port_source(settings.env_file),
             "push": _push_setting_state(settings),
+            # channels 是给人看的渠道名（运行信息用）；已配置列表要按 id 给
+            # 编辑/移除按钮，名字对不上 id 时按钮会全部消失，所以单独给一份 id。
+            "push_channel_ids": list(settings.push_channels()),
             "push_help": PUSH_HELP_LINKS,
             "llm": _llm_setting_state(settings),
             "providers": LLM_PROVIDERS,
@@ -4073,6 +4095,13 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
             "wecom_mode",
         }
         updates: dict[str, str] = {}
+        if payload.get("wecom_clear") is True:
+            # 移除企微渠道：密钥类字段平时留空=不改，这里显式清空全部接入配置，
+            # 否则只清机器人 ID 时密钥还留在 .env 里，重新填 ID 就复活。
+            for field, env_name in mapping.items():
+                updates[env_name] = "0" if field == "wecom_ai_enabled" else ""
+            payload = dict(payload)
+            payload.update({field: False if field == "wecom_ai_enabled" else "" for field in mapping})
         for field, env_name in mapping.items():
             if field not in payload:
                 continue
@@ -4081,7 +4110,7 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
                 text = "1" if value else "0"
             else:
                 text = str(value or "").strip()
-            if field in {"wecom_ai_token", "wecom_ai_aes_key", "wecom_secret", "wecom_bot_secret"} and not text:
+            if field in {"wecom_ai_token", "wecom_ai_aes_key", "wecom_secret", "wecom_bot_secret"} and not text and payload.get("wecom_clear") is not True:
                 continue
             updates[env_name] = text
         for name, env_name in budget_env.items():

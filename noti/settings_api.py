@@ -281,7 +281,7 @@ class SettingsPostMixin:
         llm_keys = {"llm_provider", "llm_api_key", "llm_model", "llm_endpoint"}.intersection(payload)
         chaoxing_keys = {"chaoxing_enabled", "chaoxing_cookie", "chaoxing_group_whitelist", "chaoxing_clear_cookie"}.intersection(payload)
         dingtalk_keys = {"dingtalk_enabled", "dingtalk_group_whitelist"}.intersection(payload)
-        wechat_keys = {"wechat_enabled", "wechat_group_whitelist", "wechat_group_aliases", "wechat_scan_interval_seconds", "wechat_key", "wechat_dir"}.intersection(payload)
+        wechat_keys = {"wechat_enabled", "wechat_group_whitelist", "wechat_group_aliases", "wechat_scan_interval_seconds", "wechat_key", "wechat_dir", "wechat_pinned_groups"}.intersection(payload)
         lab_keys = {"lab_rules"}.intersection(payload)
         update_channel_keys = {"update_channel"}.intersection(payload)
         patch_keys = {"patch_auto"}.intersection(payload)
@@ -428,6 +428,12 @@ class SettingsPostMixin:
             if not isinstance(raw_groups, list) or any(not isinstance(x, str) or not x.strip() for x in raw_groups):
                 raise ValueError("wechat_group_whitelist 必须是文本列表")
             groups = tuple(dict.fromkeys(x.strip() for x in raw_groups))
+        pinned = tuple(getattr(settings, "wechat_pinned_groups", ()) or ())
+        if "wechat_pinned_groups" in payload:
+            raw_pinned = payload["wechat_pinned_groups"]
+            if not isinstance(raw_pinned, list) or any(not isinstance(x, str) or not x.strip() for x in raw_pinned):
+                raise ValueError("wechat_pinned_groups 必须是文本列表")
+            pinned = tuple(dict.fromkeys(x.strip() for x in raw_pinned))
         aliases = dict(settings.wechat_group_aliases or {})
         if "wechat_group_aliases" in payload:
             raw_aliases = payload["wechat_group_aliases"]
@@ -475,6 +481,8 @@ class SettingsPostMixin:
             updates["NOTI_WECHAT_ENABLED"] = "1" if enabled else "0"
         if "wechat_group_whitelist" in payload:
             updates["NOTI_WECHAT_GROUP_WHITELIST"] = ",".join(groups)
+        if "wechat_pinned_groups" in payload:
+            updates["NOTI_WECHAT_PINNED_GROUPS"] = ",".join(pinned)
         if "wechat_group_aliases" in payload:
             updates["NOTI_WECHAT_GROUP_ALIASES"] = ",".join(f"{key}={value}" for key, value in aliases.items())
         if "wechat_scan_interval_seconds" in payload:
@@ -490,6 +498,7 @@ class SettingsPostMixin:
             raise ValueError(result.get("error") or ".env 写入失败")
         settings.wechat_enabled = enabled
         settings.wechat_group_whitelist = groups
+        settings.wechat_pinned_groups = pinned
         settings.wechat_group_aliases = aliases
         settings.wechat_scan_interval_seconds = interval
         if "wechat_key" in payload:
@@ -509,7 +518,7 @@ class SettingsPostMixin:
         reload_reader = getattr(self.server, "reload_wechat", None)
         if callable(reload_reader): reload_reader()
         # 密钥只回「有没有」，不把原文带回页面（与 /api/wechat/status 口径一致）；目录回显是安全的。
-        self._json(200, {"ok": True, "wechat_enabled": bool(settings.wechat_enabled), "wechat_group_whitelist": list(settings.wechat_group_whitelist), "wechat_group_aliases": dict(settings.wechat_group_aliases), "wechat_scan_interval_seconds": int(settings.wechat_scan_interval_seconds), "manual_key": bool(str(getattr(settings, "wechat_key", "") or "").strip()), "wechat_dir": str(getattr(settings, "wechat_dir", "") or "")})
+        self._json(200, {"ok": True, "wechat_enabled": bool(settings.wechat_enabled), "wechat_group_whitelist": list(settings.wechat_group_whitelist), "wechat_pinned_groups": list(getattr(settings, "wechat_pinned_groups", ()) or ()), "wechat_group_aliases": dict(settings.wechat_group_aliases), "wechat_scan_interval_seconds": int(settings.wechat_scan_interval_seconds), "manual_key": bool(str(getattr(settings, "wechat_key", "") or "").strip()), "wechat_dir": str(getattr(settings, "wechat_dir", "") or "")})
         return
 
     def _save_dingtalk_settings(self, payload: dict[str, Any]) -> None:

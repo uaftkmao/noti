@@ -71,6 +71,26 @@ def valid_group_name(value: Any, group_id: Any = "") -> str:
     return cleaned
 
 
+def trusted_group_name(value: Any, group_id: Any = "") -> str:
+    """可信来源（微信 contact.nick_name/remark）的群名。
+
+    这类字段本身就是群名，不是拿 ID 冒充的名字，所以纯数字（「2023」）、
+    纯 emoji、日韩文等真实群名要保留；只拒绝真正像内部 ID 的形态。
+    """
+    cleaned = clean_group_name(value)
+    if not cleaned:
+        return ""
+    gid = clean_group_name(group_id)
+    if gid and cleaned.casefold() == gid.casefold():
+        return ""
+    lowered = cleaned.casefold()
+    if _CHATROOM_ID_RE.search(lowered) or lowered.startswith("wxid_"):
+        return ""
+    if _HEX_RE.fullmatch(cleaned) or lowered in _ID_LIKE_WORDS:
+        return ""
+    return cleaned
+
+
 def first_valid_name(*candidates: Any, group_id: Any = "") -> str:
     """按传入顺序取第一个清洗后有效的可读名字。"""
     for candidate in candidates:

@@ -220,6 +220,11 @@ class ConfigTest(unittest.TestCase):
         legacy_v2 = Settings.from_env(env={"NOTICEHUB_QQ_PINNED_GROUPS": "790"})
         self.assertEqual(legacy_v2.qq_pinned_groups, ("790",))
 
+    def test_wechat_pinned_groups_parse_from_env_and_default_empty(self) -> None:
+        self.assertEqual(Settings().wechat_pinned_groups, ())
+        settings = Settings.from_env(env={"NOTI_WECHAT_PINNED_GROUPS": " a@chatroom, ,b@chatroom ,a@chatroom, "})
+        self.assertEqual(settings.wechat_pinned_groups, ("a@chatroom", "b@chatroom"))
+
     def test_accepts_group(self) -> None:
         only = Settings(group_whitelist=("g1",))
         self.assertTrue(only.accepts_group("g1"))

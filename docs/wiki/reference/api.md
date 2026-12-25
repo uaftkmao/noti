@@ -71,7 +71,7 @@ key 格式错误返回 `400 {"ok": false, "error": "Idempotency-Key 格式无效
 | 方法 | 路径 | 鉴权 | 参数 | 返回 |
 |---|---|---|---|---|
 | `GET` | `/api/overview` | 需要 | — | `{ok, sources}`，`sources` 键：`qq`、`engine`、`wechat`、`dingtalk`、`chaoxing`、`funnel`、`push`，每项 `{state, label, detail, action}` |
-| `GET` | `/api/meta` | 需要 | — | `{groups, channels, insights, reminders, started_at, push_budget, quiet_hours, channel, web_port, web_port_source, push, push_help, llm, providers, stats}`，共 15 键，**不带 `ok`** |
+| `GET` | `/api/meta` | 需要 | — | `{groups, channels, insights, reminders, started_at, push_budget, quiet_hours, channel, web_port, web_port_source, push, push_channel_ids, push_help, llm, providers, stats}`，共 16 键，**不带 `ok`** |
 | `GET` | `/api/setup/status` | 需要 | — | `{ok, platforms}`，`platforms` 键：`qq`、`wechat`、`dingtalk`、`chaoxing`、`push`、`llm`；每项含 `configured`、`status`，另按平台带 `headline`/`action`（下一步该点什么），`qq` 另有 `engine_state`、`login_state`，`push` 另有 `channels`，`llm` 另有 `provider` |
 | `GET` | `/api/selfcheck` | 需要 | — | `{ok, items[], checking, cached, last_push_at}`，`items[]` 每项 `{key, label, state, value, hint}` |
 | `GET` | `/api/health` | **公开** | — | `200/503 {ok, service, database, receivers{dingtalk,wechat,chaoxing}, last_push_at, update_source, channels}` |
@@ -238,7 +238,7 @@ curl.exe -s -X POST "http://127.0.0.1:8766/api/lab/events?token=<token>" -H "Con
 |---|---|---|---|---|
 | `GET` | `/api/engine/status` | 需要 | — | `{ok, phase, stage, installed, running, engine_up, online, user_id, nickname, qq_exe, qq_running, engine_dir, webui_port, version, error}` |
 | `GET` | `/api/engine/doctor` | 需要 | — | `{ok, steps[], broken, hint, error}` |
-| `GET` | `/api/engine/groups` | 需要 | — | `{ok, groups[{group_id, name, remark, group_name, source_index, member_count, selected, pinned, last_active_at}]}`；保持 QQ 返回顺序 |
+| `GET` | `/api/engine/groups` | 需要 | — | `{ok, groups[{group_id, name, remark, group_name, source_index, member_count, selected, pinned, manual_pinned, last_active_at}], pinned_groups[], selected_groups[]}`；保持 QQ 返回顺序 |
 | `GET` | `/api/groups/suggest` | 需要 | — | `{ok, source, groups[], counts, error}`；保持 QQ 返回顺序，每项带 `name/group_name/group_remark` 与 `category/suggested/reason/source` |
 | `GET` | `/api/qq/groups/status` | 需要 | — | `{ok, group_count, is_fetching, last_attempt_at, last_success_at, last_error, next_run_at}` |
 | `GET` | `/api/engine/install/status` | 需要 | — | `{ok, running, stage, done, total, note, result, downloaded_bytes, total_bytes, extracted, entries}` |
@@ -297,7 +297,7 @@ curl.exe -s -X POST "http://127.0.0.1:8766/api/dingtalk/scan?token=<token>"
 | 方法 | 路径 | 鉴权 | 参数 | 返回 |
 |---|---|---|---|---|
 | `GET` | `/api/wechat/status` | 需要 | — | `{ok, enabled, running, available, groups, state, hint, manual_key, storage_dir, interval_seconds, last_read_at, last_read_seconds, last_error, error_category, error_hint, scan_state, scan_stage, scan_started_at, scan_elapsed_seconds}` |
-| `GET` | `/api/wechat/groups` | 需要 | — | `{ok, groups[{id, name, alias, selected, remark}], suggest_source, suggest_error, error?, error_category?, error_hint?}`；保持微信数据库顺序，`name` 已清洗/兜底，并带 `category/suggested/reason/source` |
+| `GET` | `/api/wechat/groups` | 需要 | — | `{ok, groups[{id, name, alias, selected, pinned, manual_pinned, source_index, remark}], pinned_groups[], selected_groups[], suggest_source, suggest_error, error?, error_category?, error_hint?}`；保持微信数据库顺序，`name` 已清洗/兜底，并带 `category/suggested/reason/source` |
 | `GET` | `/api/wechat/connect/status` | 需要 | — | `{ok, job{state, stage, detail, error, hint, error_category, started_at, finished_at, key_saved}}`；`state` 为 `idle` / `running` / `succeeded` / `failed`，任务不存在时 `{ok: false, error, job: null}` |
 | `POST` | `/api/wechat/connect` | 需要 | 无（请求体忽略） | `{ok, started, already_running, job}`；已有任务在跑时 `started: false, already_running: true`，不会重复开扫；启动失败 `{ok: false, error, job?}` |
 | `POST` | `/api/wechat/scan` | 需要 | — | 同钉钉 `/scan` 的形状，`source: "wechat"` |

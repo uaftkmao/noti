@@ -228,12 +228,13 @@ class SetupGuidanceTests(unittest.TestCase):
             "wxpusher:'WxPusher'",
             "serverchan:'Server酱'",
             "pushplus:'PushPlus'",
-            "webhook:'Webhook'",
+            "wecom:'企业微信'",
+            "webhook:'群机器人'",
             "'qq-bot':'QQ 机器人'",
         ):
             self.assertIn(pair, PAGE_SOURCE)
         self.assertIn("function pushChannelName(id)", PAGE_SOURCE)
-        self.assertIn("还没设置 · 在上面选一个渠道填好密钥", PAGE_SOURCE)
+        self.assertIn("还没配置，推荐先加企业微信机器人", PAGE_SOURCE)
 
 
 _RACE_HARNESS_JS = r"""

@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator, Mapping, Sequence
 
-from noti.group_names import clean_group_name, is_id_like_name
+from noti.group_names import clean_group_name, is_id_like_name, trusted_group_name
 from noti.timeutil import iso, now_local, parse_iso
 
 LOGGER = logging.getLogger("noti.store")
@@ -1817,16 +1817,16 @@ class Store:
             ).fetchall()
             for row in rows:
                 gid = str(row["group_id"] or "")
-                name = clean_group_name(row["group_name"])
-                if gid and name and not is_id_like_name(name, group_id=gid):
+                name = trusted_group_name(row["group_name"], group_id=gid) if key == "wechat" else clean_group_name(row["group_name"])
+                if gid and name and (key == "wechat" or not is_id_like_name(name, group_id=gid)):
                     names[gid] = name
             for row in connection.execute(
                 "SELECT group_id, name FROM group_names WHERE source = ? ORDER BY rowid",
                 (key,),
             ).fetchall():
                 gid = str(row["group_id"] or "")
-                name = clean_group_name(row["name"])
-                if gid and name and not is_id_like_name(name, group_id=gid):
+                name = trusted_group_name(row["name"], group_id=gid) if key == "wechat" else clean_group_name(row["name"])
+                if gid and name and (key == "wechat" or not is_id_like_name(name, group_id=gid)):
                     names[gid] = name
         return names
 
@@ -1837,8 +1837,14 @@ class Store:
         cleaned: dict[str, str] = {}
         for key, value in dict(names or {}).items():
             group_id = str(key or "").strip()
-            label = clean_group_name(value)
-            if not group_id or not label or is_id_like_name(label, group_id=group_id):
+            label = (
+                trusted_group_name(value, group_id=group_id)
+                if source_name == "wechat"
+                else clean_group_name(value)
+            )
+            if not group_id or not label:
+                continue
+            if source_name != "wechat" and is_id_like_name(label, group_id=group_id):
                 continue
             cleaned[group_id] = label
         if not cleaned:

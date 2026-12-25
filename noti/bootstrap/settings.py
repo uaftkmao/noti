@@ -124,6 +124,7 @@ def build_settings(
         ),
         wechat_enabled=parse_bool(env_value(source, "WECHAT_ENABLED", "0"), False),
         wechat_group_whitelist=split_list(env_value(source, "WECHAT_GROUP_WHITELIST")),
+        wechat_pinned_groups=tuple(dict.fromkeys(split_list(env_value(source, "WECHAT_PINNED_GROUPS")))),
         wechat_scan_interval_seconds=max(
             30, parse_int(env_value(source, "WECHAT_SCAN_INTERVAL_SECONDS", "300"), 300)
         ),

@@ -513,10 +513,10 @@ class PageStructureTest(unittest.TestCase):
     def test_push_channel_has_its_own_panel(self) -> None:
         # 通知渠道（原「推送通道」）原来塞在「托管设置」里，导航里那一项是死链；现在独立成面板。
         self.assertIn("dataset.settingAnchor = 'push'", PAGE_SOURCE)
-        self.assertIn("'<h2 class=\"section-title\">通知渠道</h2>' +", PAGE_SOURCE)
+        self.assertIn("'<h2 class=\"section-title\">通知渠道</h2>'", PAGE_SOURCE)
         self.assertNotIn("推送通道", PAGE_SOURCE)
         # 推送相关的交互 id 一个都不能丢。
-        for element_id in ("push-save", "push-test", "push-clear", "push-result", "push-settings"):
+        for element_id in ("push-save", "push-test", "push-open-manager", "push-manager-dialog", "push-configured", "push-result", "push-settings"):
             self.assertIn(element_id, PAGE_SOURCE)
 
     def test_agent_hints_are_removed_from_settings_and_pages(self) -> None:
@@ -6376,6 +6376,7 @@ class TaskApiTest(unittest.TestCase):
                                            "remark": "", "group_name": "学院通知群",
                                            "source_index": 0, "member_count": 40,
                                            "selected": False, "pinned": False,
+                                           "manual_pinned": False,
                                            "last_active_at": ""}])
 
     def test_engine_groups_exposes_pinned_and_recent_activity(self) -> None:
@@ -6423,6 +6424,42 @@ class TaskApiTest(unittest.TestCase):
         self.assertEqual(second["pinned"], ["9", "3", "g2"])
         self.assertEqual(self.settings.qq_pinned_groups, ("9", "3", "g2"))
         self.assertIn("NOTI_QQ_PINNED_GROUPS=9,3,g2", env_path.read_text(encoding="utf-8"))
+
+    def test_wecom_clear_removes_credentials_from_env_and_settings(self) -> None:
+        env_path = Path(self.tmp.name) / "wecom.env"
+        env_path.write_text(
+            "NOTI_WECOM_BOT_ID=aib123\nNOTI_WECOM_BOT_SECRET=shh\nKEEP=yes\n",
+            encoding="utf-8",
+        )
+        self.settings.env_file = str(env_path)
+        self.settings.wecom_ai_enabled = True
+        self.settings.wecom_bot_id = "aib123"
+        self.settings.wecom_bot_secret = "shh"
+        result = self._post("/api/wecom/config", {"wecom_clear": True})
+        self.assertTrue(result["ok"], result)
+        self.assertFalse(self.settings.wecom_ai_enabled)
+        self.assertEqual(self.settings.wecom_bot_id, "")
+        self.assertEqual(self.settings.wecom_bot_secret, "")
+        text = env_path.read_text(encoding="utf-8")
+        self.assertNotIn("shh", text)
+        self.assertNotIn("aib123", text)
+        self.assertIn("KEEP=yes", text)
+        self.assertNotIn("wecom", self.settings.push_channels())
+
+    def test_wechat_pinned_groups_saved_via_settings(self) -> None:
+        env_path = Path(self.tmp.name) / "wxpin.env"
+        env_path.write_text("KEEP=yes\n", encoding="utf-8")
+        self.settings.env_file = str(env_path)
+        result = self._post(
+            "/api/settings", {"wechat_pinned_groups": ["a@chatroom", "b@chatroom", "a@chatroom"]}
+        )
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["wechat_pinned_groups"], ["a@chatroom", "b@chatroom"])
+        self.assertEqual(self.settings.wechat_pinned_groups, ("a@chatroom", "b@chatroom"))
+        self.assertIn(
+            "NOTI_WECHAT_PINNED_GROUPS=a@chatroom,b@chatroom",
+            env_path.read_text(encoding="utf-8"),
+        )
 
     def test_subscriptions_rejects_bad_pinned_without_touching_env(self) -> None:
         env_path = Path(self.tmp.name) / "subs-bad.env"
@@ -7351,7 +7388,8 @@ class TaskApiTest(unittest.TestCase):
             'id="push-pushplus_key"',
             'id="push-robot-urls"',
             'id="push-save"',
-            'id="push-clear"',
+            'id="push-open-manager"',
+            'id="push-manager-dialog"',
             # 键名（发给后端的契约）与元素 id（页面上的输入框）必须成对写在一张表里：
             # 早先用 'push-'+name 拼 id，元素改名后 getElementById 返回 null、被静默跳过，
             # 输入值根本发不出去（六格里坏了三格，而测试全绿）。这里把表的两端逐个锁死。
@@ -7471,6 +7509,10 @@ class TaskApiTest(unittest.TestCase):
         self.assertEqual(masked_token[0].count("*"), len("AT_abcdefgh1234") - 4)
         meta = self._get("/api/meta", "secret")
         self.assertIn("push", meta)
+        # 已配置列表按 id 渲染编辑/移除；channels 是展示名，不能拿来当 id 用
+        self.assertEqual(
+            meta["push_channel_ids"], ["wxpusher", "serverchan", "pushplus", "webhook"]
+        )
         self.assertNotIn("AT_abcdefgh1234", json.dumps(meta))
         # 留空的项不动，清除必须显式提交空串
         cleared = self._post("/api/settings", {"webhook_urls": ""})
@@ -7529,9 +7571,10 @@ class TaskApiTest(unittest.TestCase):
             self.assertIn(marker, PAGE_SOURCE)
         # 新手引导：每种渠道都有分步说明，说明里不出现接口术语
         self.assertIn("提醒怎么送到手机", PAGE_SOURCE)
-        self.assertIn("方式一：企业微信机器人", PAGE_SOURCE)
-        self.assertIn("方式二：微信推送（三选一）", PAGE_SOURCE)
-        self.assertIn("方式三：钉钉 / 飞书 / 自己的群机器人", PAGE_SOURCE)
+        self.assertIn("企业微信机器人（推荐）", PAGE_SOURCE)
+        self.assertIn('data-push-tab="wxpusher"', PAGE_SOURCE)
+        self.assertIn("钉钉 / 飞书群机器人", PAGE_SOURCE)
+        self.assertNotIn('<details class="push-channel"', PAGE_SOURCE)
         self.assertIn("<ol class=\"push-steps\">", PAGE_SOURCE)
         self.assertIn("data-help=\"wxpusher\"", PAGE_SOURCE)
         self.assertIn("data-help=\"serverchan\"", PAGE_SOURCE)

@@ -14,6 +14,7 @@ var groupsLoaded = false;
 var groupsLoading = false;
 var groupsRequestSeq = 0;
 var groupPinned = Object.create(null);
+var groupPinnedOrder = [];
 var groupLastRows = null;
 var groupSaved = Object.create(null);
 var groupRenderSelection = null;
@@ -256,11 +257,11 @@ function isIdLikeName(name, id) {
   var lower = text.toLowerCase();
   if (rawId && lower === rawId) return true;
   if (/@chatroom$/i.test(text)) return true;
-  if (/^\d{4,}$/.test(text)) return true;
+  // 纯数字也可能是真群名（如「2023」）；等于群号的已在上面挡掉。
   if (/^wxid_/i.test(text)) return true;
   if (/^[0-9a-f]{16,}$/i.test(text)) return true;
   if (/^(null|undefined|none|nan)$/i.test(lower)) return true;
-  if (!/[\u4e00-\u9fffA-Za-z0-9]/.test(text)) return true;
+  if (!/[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(text)) return true;
   return false;
 }
 function displayName() {
@@ -366,10 +367,10 @@ function addGroupRow(list, group, suggested, selected) {
   category.textContent = groupCategoryName(group.category);
   if (!group.category) category.hidden = true;
   meta.appendChild(category);
-  if (group.pinned) {
+  if (group.pinned || group.savedSelected) {
     var pinBadge = document.createElement('span');
     pinBadge.className = 'pin-badge';
-    pinBadge.textContent = '置顶';
+    pinBadge.textContent = group.pinned ? '置顶' : '已订阅';
     meta.appendChild(pinBadge);
   }
   if (group.last_active_at) {
@@ -399,7 +400,7 @@ function addGroupRow(list, group, suggested, selected) {
   pin.dataset.pinGroup = group.group_id;
   pin.setAttribute('aria-pressed', group.pinned ? 'true' : 'false');
   pin.setAttribute('aria-label', (group.pinned ? '取消置顶 ' : '置顶 ') + group.name);
-  pin.title = group.pinned ? '取消置顶' : '置顶这个群，排在列表最前面';
+  pin.title = group.pinned ? '取消手动置顶' : '手动置顶这个群，排在列表最前面';
   pin.textContent = group.pinned ? '已置顶' : '置顶';
   row.appendChild(pin);
   list.appendChild(row);
@@ -484,10 +485,16 @@ function renderGroupList() {
   if (!root || !Array.isArray(groupLastRows)) return;
   root.textContent = '';
   var rows = groupLastRows.map(function (g) {
-    return Object.assign({}, g, {pinned: !!groupPinned[g.group_id]});
+    var saved = groupSaved[g.group_id];
+    return Object.assign({}, g, {
+      pinned: !!groupPinned[g.group_id],
+      savedSelected: !!(saved && saved.selected)
+    });
   });
-  var pinnedRows = rows.filter(function (g) { return g.pinned; }).sort(byQqIndex);
-  var allRows = rows.filter(function (g) { return !g.pinned; }).sort(byQqIndex);
+  // 「我的置顶」= 手动置顶 + 已保存订阅（与文档约定一致）；旧版本保存的订阅
+  // 不在置顶配置里，也要一打开就进置顶区，不能等再保存一次。
+  var pinnedRows = rows.filter(function (g) { return g.pinned || g.savedSelected; }).sort(byQqIndex);
+  var allRows = rows.filter(function (g) { return !g.pinned && !g.savedSelected; }).sort(byQqIndex);
   var pinnedSection = document.createElement('section');
   pinnedSection.className = 'group-category pinned-groups';
   pinnedSection.dataset.groupSection = 'pinned';
@@ -502,7 +509,7 @@ function renderGroupList() {
     pinnedSection.dataset.emptySection = '1';
     var pinnedEmpty = document.createElement('p');
     pinnedEmpty.className = 'group-empty';
-    pinnedEmpty.textContent = '还没手动置顶的群。点群右侧「置顶」会排到最前。';
+    pinnedEmpty.textContent = '还没置顶或订阅的群。点群右侧「置顶」，或勾选订阅后保存，就会排到最前。';
     pinnedSection.appendChild(pinnedEmpty);
   }
   root.appendChild(pinnedSection);
@@ -706,11 +713,14 @@ function loadGroups() {
     var previous = Object.create(null);
     (groupLastRows || []).forEach(function (g) { previous[g.group_id] = g; });
     var saved = Object.create(null), pinned = Object.create(null), normalized = [];
+    var pinnedOrder = Array.isArray(persisted.pinned_groups)
+      ? persisted.pinned_groups.map(function (id) { return String(id); }) : [];
+    pinnedOrder.forEach(function (id) { pinned[id] = true; });
     persisted.groups.forEach(function (g, index) {
       if (!g || g.group_id === undefined || g.group_id === null) return;
       var id = String(g.group_id);
       saved[id] = g;
-      if (g.pinned) pinned[id] = true;
+      if ((g.manual_pinned || g.pinned) && !pinned[id]) { pinned[id] = true; pinnedOrder.push(id); }
       var old = previous[id] || null;
       normalized.push({
         group_id: id,
@@ -720,13 +730,37 @@ function loadGroups() {
         category: old && old.category ? old.category : '',
         suggested: !!(old && old.suggested),
         reason: old && old.reason ? old.reason : '',
-        qqIndex: index,
+        qqIndex: (typeof g.source_index === 'number' && isFinite(g.source_index)) ? g.source_index : index,
         last_active_at: g.last_active_at ? String(g.last_active_at) : ''
       });
     });
     if (!normalized.length) throw Error('暂未读取到群组，请确认 QQ 已登录后重试。');
+    // 已订阅/已置顶但引擎这次没返回的群也要占位显示，保存时不能把它们误删。
+    var present = Object.create(null);
+    normalized.forEach(function (g) { present[g.group_id] = true; });
+    var missingIds = [];
+    (Array.isArray(persisted.selected_groups) ? persisted.selected_groups : []).forEach(function (id) {
+      id = String(id); if (!present[id] && missingIds.indexOf(id) < 0) missingIds.push(id);
+    });
+    pinnedOrder.forEach(function (id) {
+      if (!present[id] && missingIds.indexOf(id) < 0) missingIds.push(id);
+    });
+    missingIds.forEach(function (id, offset) {
+      var old = previous[id] || null;
+      var isSelected = Array.isArray(persisted.selected_groups)
+        && persisted.selected_groups.map(String).indexOf(id) >= 0;
+      saved[id] = {group_id: id, selected: isSelected, pinned: !!pinned[id], name: old ? old.name : ''};
+      normalized.push({
+        group_id: id,
+        name: (old && old.name) || displayName('', id, '未命名群聊'),
+        alias: '', remark: '', category: '', suggested: false,
+        reason: '这次没从 QQ 读到这个群，先保留订阅状态',
+        qqIndex: 900000 + offset, last_active_at: ''
+      });
+    });
     groupSaved = saved;
     groupPinned = pinned;
+    groupPinnedOrder = pinnedOrder;
     groupLastRows = normalized;
     renderGroupList(); renderGroupFilter();
     if (controls) controls.hidden = false;
@@ -764,9 +798,13 @@ function saveGroupSelection() {
     groupSaved = next;
     // 后端在保存订阅时会把本次勾选的群合并进置顶列表并返回最新 pinned；
     // 必须用返回的 pinned 重渲染，勾选的订阅群才能立刻出现在「我的置顶」区。
-    var pinnedIds = Array.isArray(payload.pinned) ? payload.pinned : Object.keys(groupPinned).concat(groups);
+    var pinnedIds = Array.isArray(payload.pinned) ? payload.pinned : groupPinnedOrder.concat(groups);
     var pinned = Object.create(null);
-    pinnedIds.forEach(function (id) { pinned[String(id)] = true; });
+    groupPinnedOrder = [];
+    pinnedIds.forEach(function (id) {
+      id = String(id);
+      if (!pinned[id]) { pinned[id] = true; groupPinnedOrder.push(id); }
+    });
     groupPinned = pinned;
     renderGroupList(); renderGroupFilter();
   }).catch(function (error) {
@@ -779,7 +817,7 @@ function onGroupPinClick(event) {
   event.preventDefault();
   var id = pin.getAttribute('data-pin-group');
   if (!id) return;
-  var next = Object.keys(groupPinned).filter(function (key) { return key !== id; });
+  var next = groupPinnedOrder.filter(function (key) { return key !== id; });
   if (!groupPinned[id]) next.push(id);
   pin.disabled = true;
   var result = document.getElementById('result');
@@ -787,9 +825,13 @@ function onGroupPinClick(event) {
     if (!payload || !payload.applied) throw Error((payload && payload.error) || '服务端没有保存置顶');
     var savedList = Array.isArray(payload.pinned) ? payload.pinned : next;
     var pinned = Object.create(null);
-    savedList.forEach(function (item) { pinned[String(item)] = true; });
+    groupPinnedOrder = [];
+    savedList.forEach(function (item) {
+      item = String(item);
+      if (!pinned[item]) { pinned[item] = true; groupPinnedOrder.push(item); }
+    });
     groupPinned = pinned;
-    renderGroupList(); renderGroupFilter();
+    rerenderGroupsPreservingDraft();
     if (result) result.textContent = pinned[id] ? '已置顶，排在最上面。' : '已取消置顶。';
     var moved = [].slice.call(document.querySelectorAll('#groups .group-pin')).filter(function (button) { return button.getAttribute('data-pin-group') === id; })[0];
     if (moved && typeof moved.focus === 'function') moved.focus({preventScroll: true});

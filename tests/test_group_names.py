@@ -15,6 +15,7 @@ from noti.group_names import (
     display_group_name,
     first_valid_name,
     is_id_like_name,
+    trusted_group_name,
     valid_group_name,
 )
 from noti.store import Store
@@ -74,6 +75,18 @@ class IdLikeNameTests(unittest.TestCase):
         self.assertEqual(valid_group_name("  课程群\u200b "), "课程群")
         self.assertEqual(valid_group_name("123456", group_id="123456"), "")
         self.assertEqual(first_valid_name("123456", "课程群"), "课程群")
+
+
+class TrustedGroupNameTests(unittest.TestCase):
+    def test_trusted_source_keeps_digit_emoji_and_other_scripts(self):
+        for name in ("2023", "😀😀", "クラス連絡", "동아리방"):
+            with self.subTest(name=name):
+                self.assertEqual(trusted_group_name(name, group_id="g1@chatroom"), name)
+
+    def test_trusted_source_still_rejects_internal_ids(self):
+        for name in ("", "g1@chatroom", "wxid_abc", "0123456789abcdef", "null"):
+            with self.subTest(name=name):
+                self.assertEqual(trusted_group_name(name, group_id="g1@chatroom"), "")
 
 
 class DisplayGroupNameTests(unittest.TestCase):
@@ -268,7 +281,10 @@ class QQBackendRouteTests(unittest.TestCase):
         self.assertNotEqual(third["name"], "222222")
         # 置顶只来自手动配置，不因活跃度/引擎字段自动注入。
         self.assertTrue(third["pinned"])
+        self.assertTrue(third["manual_pinned"])
         self.assertFalse(third["selected"])
+        self.assertEqual(data["pinned_groups"], ["222222"])
+        self.assertEqual(data["selected_groups"], ["111111"])
         self.assertEqual(
             self.store.group_names_for_source("qq"),
             {"333333": "群名", "111111": "备注课程群"},

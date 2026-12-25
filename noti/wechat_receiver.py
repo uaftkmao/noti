@@ -37,7 +37,7 @@ from typing import Any, Callable, Iterable, Mapping, Optional
 
 from . import ttl_cache
 from .dingtalk_receiver import _BCryptAES, _read_shared
-from .group_names import clean_group_name, valid_group_name
+from .group_names import trusted_group_name
 from .messages import WECHAT_DIR_NOT_FOUND
 
 LOGGER = logging.getLogger("noti.wechat_receiver")
@@ -1252,7 +1252,14 @@ def _as_text(value: Any) -> str:
         try:
             return blob.decode("utf-8")
         except UnicodeDecodeError:
-            return ""
+            pass
+        # 个别版本把文本存成 UTF-16LE BLOB：有 NUL 分隔特征时再试，避免把二进制误读成文本。
+        if len(blob) >= 4 and blob[1::2].count(0) >= max(1, len(blob) // 4):
+            try:
+                return blob.decode("utf-16le")
+            except UnicodeDecodeError:
+                return ""
+        return ""
     return str(value)
 
 
@@ -1304,7 +1311,8 @@ def parse_contact_details(db_bytes: bytes) -> list[dict[str, str]]:
             }
             if "username" not in columns or "nick_name" not in columns:
                 return []
-            select = "username, nick_name" + (", remark" if "remark" in columns else "")
+            select = "username, nick_name" + (", remark" if "remark" in columns else ", ''")
+            select += ", delete_flag" if "delete_flag" in columns else ", 0"
             try:
                 rows = connection.execute(
                     "SELECT %s FROM contact WHERE username LIKE '%%@chatroom' ORDER BY rowid"
@@ -1322,19 +1330,31 @@ def parse_contact_details(db_bytes: bytes) -> list[dict[str, str]]:
         group_id = _as_text(row[0]).strip()
         if not group_id or not group_id.endswith("@chatroom"):
             continue
+        if len(row) > 3 and str(row[3] or "").strip() not in ("", "0"):
+            continue
         nickname_raw = _as_text(row[1])
         remark_raw = _as_text(row[2]) if len(row) > 2 else ""
-        nickname = clean_group_name(nickname_raw)
-        remark = clean_group_name(remark_raw)
-        resolved = valid_group_name(nickname_raw, group_id=group_id) or valid_group_name(
-            remark_raw, group_id=group_id
-        )
-        entry = {"id": group_id, "name": resolved, "nick_name": nickname, "remark": remark}
+        # contact 里的 nick_name/remark 本身就是群名：纯数字、纯 emoji、日韩文
+        # 都是真实群名，不能按通用 ID 形态误杀。
+        nickname = trusted_group_name(nickname_raw, group_id=group_id)
+        remark = trusted_group_name(remark_raw, group_id=group_id)
         if group_id in positions:
-            details[positions[group_id]] = entry
-        else:
-            positions[group_id] = len(details)
-            details.append(entry)
+            # 重复行合并：空行不能抹掉前面已读到的有效名。
+            entry = details[positions[group_id]]
+            if nickname and not entry["nick_name"]:
+                entry["nick_name"] = nickname
+            if remark and not entry["remark"]:
+                entry["remark"] = remark
+            entry["name"] = entry["nick_name"] or entry["remark"]
+            continue
+        entry = {
+            "id": group_id,
+            "name": nickname or remark,
+            "nick_name": nickname,
+            "remark": remark,
+        }
+        positions[group_id] = len(details)
+        details.append(entry)
     return details
 
 

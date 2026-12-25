@@ -394,7 +394,7 @@ body[data-tab]:not([data-tab=tasks]) .bento{display:none}
   border:1px solid var(--line);border-radius:var(--r-full);background:transparent;color:var(--dim);
   font-family:var(--font-serif);font-size:var(--fs-2);font-weight:400;line-height:1.55;
 }
-/* 企业微信卡：卡内小节折叠 + 三枚状态徽标。徽标沿用 .count-pill 的形制，只加四态配色。 */
+/* 企业微信：页签切换小节 + 三枚状态徽标。徽标沿用 .count-pill 的形制，只加四态配色。 */
 .wecom-badges{display:flex;flex-wrap:wrap;gap:var(--space-1);margin:0 0 var(--space-3)}
 .wecom-badge{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border:1px solid var(--line);border-radius:var(--r-full);color:var(--dim);font-size:var(--fs-2);white-space:nowrap}
 .wecom-badge::before{content:'';width:6px;height:6px;flex:none;border-radius:50%;background:var(--faint)}
@@ -406,12 +406,8 @@ body[data-tab]:not([data-tab=tasks]) .bento{display:none}
 .wecom-badge[data-state=bad]::before{background:var(--bad)}
 .wecom-badge[data-state=pending]{color:var(--faint)}
 .wecom-sec{margin:0 0 var(--space-3);border:1px solid var(--line);border-radius:var(--r-2);background:transparent}
-.wecom-sec>summary{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-2) var(--space-3);cursor:pointer;list-style:none;font-weight:600;font-size:var(--fs-3);color:var(--ink)}
-.wecom-sec>summary::-webkit-details-marker{display:none}
-.wecom-sec>summary::before{content:'';width:6px;height:6px;flex:none;border-right:1.5px solid var(--faint);border-bottom:1.5px solid var(--faint);transform:rotate(45deg);margin-top:-3px;transition:transform 160ms var(--ease-out),margin 160ms var(--ease-out)}
-.wecom-sec[open]>summary::before{transform:rotate(225deg);margin-top:2px}
-.wecom-sec>summary:hover{background:var(--teal-soft)}
-.wecom-sec-body{padding:0 var(--space-3) var(--space-3)}
+.wecom-sec[hidden]{display:none}
+.wecom-sec-body{padding:var(--space-3)}
 .pinned-empty{margin:0;color:var(--faint);font-size:var(--fs-3)}
 .pinned-list{display:flex;flex-direction:column;gap:var(--space-1);margin:0;padding:0;list-style:none;overflow:auto}
 .pinned-item{display:flex;justify-content:space-between;gap:var(--space-2);padding:var(--space-1) 0;border-bottom:1px dashed var(--line);font-size:var(--fs-3)}
@@ -1437,8 +1433,16 @@ body.group-picker-open{overflow:hidden}
 .hosting-status,.hosting-actions{font-size:var(--fs-3);color:var(--dim)}
 .hosting-actions{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-top:var(--space-3)}
 .hosting-warning{margin:var(--space-2) 0 0;padding:var(--space-3);border:1px solid color-mix(in srgb,var(--warn) 40%,transparent);border-radius:var(--r-2);background:var(--amber-soft);color:var(--warn);font-size:var(--fs-3)}
-.push-channel{margin:var(--space-2) 0;padding:0 var(--space-3);border:1px solid var(--line);border-radius:var(--r-2);background:var(--paper)}
-.push-channel>summary{padding:var(--space-2) 0;font-size:var(--fs-3);font-weight:600;color:var(--text);min-height:0}
+.push-channel{margin:var(--space-2) 0;padding:var(--space-3);border:1px solid var(--line);border-radius:var(--r-2);background:var(--paper)}
+.push-channel[hidden]{display:none}
+.push-manager-card{overflow:auto}
+.push-tabs{display:flex;flex-wrap:wrap;gap:var(--space-1);margin:var(--space-3) 0 var(--space-2);padding:4px;border:1px solid var(--line);border-radius:var(--r-full);background:var(--paper-sink)}
+.push-tab{flex:1 1 auto;border:0;border-radius:var(--r-full);padding:6px 12px;background:transparent;color:var(--dim);font-size:var(--fs-3);cursor:pointer;white-space:nowrap}
+.push-tab:hover{color:var(--ink)}
+.push-tab.is-active,.push-tab[aria-selected="true"]{background:var(--paper-raise);color:var(--ink);font-weight:600;box-shadow:0 1px 4px rgba(0,0,0,.12)}
+.push-tab:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.push-configured-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);padding:var(--space-2) var(--space-3);margin:var(--space-1) 0;border:1px solid var(--line);border-radius:var(--r-2);background:var(--paper)}
+.push-configured-name{flex:1 1 auto;font-weight:600;font-size:var(--fs-3)}
 .push-steps{padding-left:var(--space-5);color:var(--ink);font-size:var(--fs-3);line-height:1.65}
 .push-help{display:inline-block;margin-left:var(--space-2);color:var(--teal);font-size:var(--fs-3)}
 .sync-card,.pair-steps,.lab-rule-card{border:1px solid var(--line);border-radius:var(--r-2);background:var(--paper);padding:var(--space-3);margin-top:var(--space-3)}
@@ -1794,7 +1798,7 @@ html[data-theme=dark] .settings-subnav button.is-active:hover{background:var(--i
     <p id="group-pull-status" class="group-pull-status" role="status" aria-live="polite">尚未拉取群列表。</p>
     <a id="groups-connect-link" class="group-empty-link" href="#connect" hidden>前往 QQ 接入</a>
     <div id="group-source" class="group-source" hidden></div>
-    <p id="qq-pin-hint" class="setting-note">小诺读不到 QQ 客户端置顶；保存后勾选的订阅群会自动进「我的置顶」，也可手动取消或置顶；其余按 QQ 返回顺序。</p>
+    <p id="qq-pin-hint" class="setting-note">小诺读不到 QQ 客户端置顶；「我的置顶」放手动置顶和已保存订阅的群，其余按 QQ 返回顺序。</p>
     <div id="groupbox-controls" class="group-picker-controls" hidden>
       <div class="group-toolbar">
         <label class="sr-only" for="group-search">搜索群组</label>

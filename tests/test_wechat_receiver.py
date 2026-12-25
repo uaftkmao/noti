@@ -228,7 +228,7 @@ class ContactNameTests(unittest.TestCase):
         self.assertEqual(list(names.items()), [
             ("g1@chatroom", "真实群名"),
             ("g2@chatroom", "备注群"),
-            ("g3@chatroom", "数字ID群"),
+            ("g3@chatroom", "123456"),  # 纯数字也是真群名，不能误杀
             ("g4@chatroom", "社团活动群"),
         ])
 
@@ -239,7 +239,10 @@ class ContactNameTests(unittest.TestCase):
                 "INSERT INTO contact (username, nick_name) VALUES (?, ?)",
                 [("g1@chatroom", "群一"), ("g2@chatroom", ""), ("g3@chatroom", "123456")],
             )
-        self.assertEqual(wr.parse_contact_names(_sqlite_bytes(build)), {"g1@chatroom": "群一"})
+        self.assertEqual(
+            wr.parse_contact_names(_sqlite_bytes(build)),
+            {"g1@chatroom": "群一", "g3@chatroom": "123456"},
+        )
 
     def test_parse_contact_details_keeps_nameless_groups_in_rowid_order(self):
         blob = build_contact_db_with_remark([
@@ -253,6 +256,38 @@ class ContactNameTests(unittest.TestCase):
         self.assertEqual(details[1]["name"], "群一")
         self.assertEqual(details[2]["name"], "备注群")
         self.assertEqual(details[2]["remark"], "备注群")
+
+    def test_parse_contact_details_merges_duplicate_rows_and_keeps_trusted_names(self):
+        blob = build_contact_db_with_remark([
+            ("g1@chatroom", "课程群", ""),
+            ("g1@chatroom", "", ""),  # 后面的空行不能抹掉已读到的群名
+            ("g2@chatroom", "", ""),
+            ("g2@chatroom", "😀😀", ""),
+            ("g3@chatroom", "クラス連絡", ""),
+            ("g4@chatroom", "2023", ""),
+        ])
+        details = wr.parse_contact_details(blob)
+        self.assertEqual(
+            [(entry["id"], entry["name"]) for entry in details],
+            [
+                ("g1@chatroom", "课程群"),
+                ("g2@chatroom", "😀😀"),
+                ("g3@chatroom", "クラス連絡"),
+                ("g4@chatroom", "2023"),
+            ],
+        )
+
+    def test_parse_contact_details_skips_deleted_rows(self):
+        def build(connection):
+            connection.execute(
+                "CREATE TABLE contact (username TEXT, nick_name TEXT, remark TEXT, delete_flag INTEGER)"
+            )
+            connection.executemany(
+                "INSERT INTO contact (username, nick_name, remark, delete_flag) VALUES (?, ?, ?, ?)",
+                [("g1@chatroom", "活群", "", 0), ("g2@chatroom", "已删群", "", 1)],
+            )
+        details = wr.parse_contact_details(_sqlite_bytes(build))
+        self.assertEqual([entry["id"] for entry in details], ["g1@chatroom"])
 
     def test_group_names_preserves_contact_rowid_order(self):
         contact = build_contact_db_with_remark([
