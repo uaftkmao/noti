@@ -60,7 +60,7 @@ python -m venv .venv
 powershell -NoProfile -ExecutionPolicy Bypass -File packaging\build.ps1
 ```
 
-构建后必须运行托盘冒烟和完整 CI。发布到 Releases 前还要核对 zip 顶层结构、SHA-256 和覆盖安装后的启动结果。
+构建后必须运行托盘冒烟和完整 CI。发布到 Releases 前还要核对 zip 顶层结构、SHA-256 和覆盖安装后的启动结果。改过 wiki 页面后，运行 [架构与开发](architecture.md) 里「同步 GitHub Wiki」一节的 `tools\wiki_sync.ps1`；脚本会复用 `nh-tmp\gh-wiki` 缓存，无变化时跳过推送。
 
 ## 安卓 App
 

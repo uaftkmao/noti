@@ -110,6 +110,7 @@ Linux 以用户级 systemd 服务运行，需要自行部署兼容的 QQ 引擎�
 - **普通用户**：从 [Releases](https://github.com/uaftkmao/noti/releases) 下载最新 `Noti.zip`，退出小诺后解压覆盖安装目录。
 - **源码运行**：备份 `.env` 与 `data/` 后执行 `git pull --ff-only`，重装依赖并重启。
 - **应用内更新**：更新器支持签名清单、受信下载域名、SHA-256 校验和回滚。仓库已公开，可匿名读取 Releases；但 `release/update-manifest.json` 仍是历史版本的已签名清单，尚无当前版本的签名条目，因此目前以手动下载 Release 为准。
+- **GitHub Wiki 镜像**：改过 `docs/wiki/` 后运行 `powershell -NoProfile -ExecutionPolicy Bypass -File tools\wiki_sync.ps1`。首次开启 Wiki、创建首页和凭据要求见 [架构与开发](docs/wiki/architecture.md) 的「同步 GitHub Wiki」。
 
 完整步骤与发布门禁见 [安装与升级](docs/wiki/install.md) 和 [架构与开发](docs/wiki/architecture.md)。
 

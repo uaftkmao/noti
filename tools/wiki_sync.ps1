@@ -4,12 +4,17 @@
 为什么要有这一步：文档以仓库里的 docs/wiki/ 为准（跟代码同版本、能 review、Gitee 也看得到），
 GitHub Wiki 只是发布出去的镜像。发版时跑一次，别指望人记着。
 
-第一次用之前，需要有人在 GitHub 仓库的 Wiki 页点一次「Create the first page」——
-GitHub 只有在 wiki 仓库被创建之后才接受 clone/push，这步脚本替不了。
+第一次用之前，仓库要先开启 Wiki 并在网页端建好首页（标题 Home）：打开
+https://github.com/uaftkmao/noti/wiki/_new ，点「Save page」。GitHub 只有在建过首页后
+才会创建 noti.wiki.git，这一步脚本替不了；仓库设置里的 Wiki 开关可以用
+gh repo edit uaftkmao/noti --enable-wiki 打开。
+
+本机需要可推送 wiki 仓库的 GitHub 凭据；装了 GitHub CLI 并 gh auth login 后，脚本会通过
+gh auth git-credential 提供凭据，不需要手动改全局 git 配置。
 
 用法：
-    powershell -File tools\wiki_sync.ps1
-    powershell -File tools\wiki_sync.ps1 -Message "同步 1.1.0-beta.16"
+    powershell -NoProfile -ExecutionPolicy Bypass -File tools\wiki_sync.ps1
+    powershell -NoProfile -ExecutionPolicy Bypass -File tools\wiki_sync.ps1 -Message "docs(wiki): 同步小诺文档（<commit>）"
 #>
 [CmdletBinding()]
 param(
@@ -24,6 +29,14 @@ $remote = 'https://github.com/uaftkmao/noti.wiki.git'
 
 # 这台机器上 ~/.gitconfig 给 github.com 单独配了代理，那条线路不通；直连可用，所以这里显式绕开。
 $gitArgs = @('-c', 'http.https://github.com.proxy=')
+# 全局 credential helper 可能指向已失效的路径；装了 gh 就显式改用 gh auth git-credential。
+$gh = Get-Command gh -ErrorAction SilentlyContinue
+if ($null -ne $gh) {
+    $gitArgs += @(
+        '-c', 'credential.https://github.com.helper=',
+        '-c', 'credential.https://github.com.helper=!gh auth git-credential'
+    )
+}
 
 if (-not (Test-Path $source)) {
     throw "找不到 $source"

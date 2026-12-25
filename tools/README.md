@@ -6,8 +6,23 @@
 | --- | --- |
 | `e2e-install.ps1` | 把发布 zip 当普通用户那样解压、首启、探活，验「包能不能装、装完能不能用」 |
 | `e2e-render.ps1` | 用无头 Edge 打开控制台页面，验「页面里的 JS 真的跑起来了、真的渲染了数据」 |
+| `wiki_sync.ps1` | 把 `docs/wiki/` 同步到 GitHub Wiki 镜像 |
 
 `e2e-render.ps1` 补的是状态码看不出来的那一类故障：`webapp.PAGE_HTML` 里一个 JS 语法错误就能让整个仪表盘脚本死掉，页面永远停在静态占位符，而所有 `/api/*` 照样返回 200。
+
+## wiki_sync.ps1
+
+把仓库里的 `docs/wiki/` 同步到 `https://github.com/uaftkmao/noti.wiki.git`。在仓库根目录直接运行：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\wiki_sync.ps1
+# 指定 wiki 仓库的提交说明
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\wiki_sync.ps1 -Message "docs(wiki): 同步小诺文档（<commit>）"
+```
+
+- 需要本机已 `gh auth login`（账号有仓库写权限）。脚本会绕开本机不通的 GitHub 代理，并通过 `gh auth git-credential` 取凭据。
+- 本地缓存是 `nh-tmp\gh-wiki`；`docs/wiki/README.md` 会映射为 `Home.md`，指向 `README.md` 的链接改成 `Home`。没有变化时只输出「wiki 没有变化，无需推送」。
+- 首次使用或 clone 报 `Repository not found`：先开启 Wiki（`gh repo edit uaftkmao/noti --enable-wiki`，或仓库 Settings → Features 勾选 Wikis），再用浏览器打开 `https://github.com/uaftkmao/noti/wiki/_new`，保留标题 `Home` 点「Save page」建首页，然后重跑脚本。完整说明见 [架构与开发](../docs/wiki/architecture.md) 的「同步 GitHub Wiki」。
 
 ## 前置
 

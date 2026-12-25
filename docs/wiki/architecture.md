@@ -108,6 +108,24 @@ $env:TMP = $env:TEMP
 
 发布前还要运行 `tools/gate.ps1`。在没有公开清单时，只能将 `-SkipManifestCheck` 用于非发布的本地代码门禁；它不能证明发布资产可用。
 
+### 同步 GitHub Wiki
+
+`docs/wiki/` 是源，GitHub Wiki 是镜像。改完并提交 wiki 页面后，在仓库根目录运行：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\wiki_sync.ps1
+# 需要指定 wiki 仓库的提交说明时：
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\wiki_sync.ps1 -Message "docs(wiki): 同步小诺文档（<commit>）"
+```
+
+脚本会拉取或复用 `nh-tmp\gh-wiki` 缓存，把 `docs/wiki/` 的 Markdown 复制进去：`README.md` 映射为 `Home.md`，指向 `README.md` 的链接改成 `Home`。没有变化时输出「wiki 没有变化，无需推送」，有变化就提交并推到 `https://github.com/uaftkmao/noti.wiki.git`。本机需要已有 `gh auth login` 登录且账号有仓库写权限；装了 GitHub CLI 时脚本会用 `gh auth git-credential` 取凭据，并绕开本机不通的 GitHub 代理。
+
+首次同步或 clone 提示 `Repository not found` 时，先开启 Wiki 并建好首页：
+
+1. 开启 Wiki：`gh repo edit uaftkmao/noti --enable-wiki`，或在仓库 Settings → Features 勾选 Wikis。
+2. 用已登录该仓库的浏览器打开 `https://github.com/uaftkmao/noti/wiki/_new`，保留标题 `Home`，点「Save page」。GitHub 只有在建过首页后才会创建 `noti.wiki.git`，这一步脚本不能代做。
+3. 重新运行 `tools\wiki_sync.ps1`，再到 `https://github.com/uaftkmao/noti/wiki` 抽查首页、更新日志和专题页能否打开。
+
 ## 八、当前已知边界
 
 - macOS 未适配；保留脚本不等于已支持。
