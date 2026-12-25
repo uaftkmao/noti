@@ -2,7 +2,7 @@
 
 小诺（Noti）把订阅群里的通知整理为本地待办与日历事件。QQ 通过 SnowLuma 引擎接入，也支持 Windows 上的钉钉、微信和学习通来源。消息、任务和附件默认留在运行服务的电脑上。
 
-> 当前仓库是公开的 [uaftkmao/noti](https://github.com/uaftkmao/noti)，版本为 `1.4.0`。Windows 安装包发布在本仓库的 [Releases](https://github.com/uaftkmao/noti/releases)；安卓 APK 暂未发布。
+> 当前仓库是公开的 [uaftkmao/noti](https://github.com/uaftkmao/noti)，版本为 `1.5.0`。Windows 安装包发布在本仓库的 [Releases](https://github.com/uaftkmao/noti/releases)；安卓 APK 暂未发布。
 
 ## 从这里开始
 

@@ -7402,7 +7402,7 @@ class TaskApiTest(unittest.TestCase):
             "function pushInput(pair){return document.getElementById(pair[1]);}",
             "function applyPushState(",
             "function savePushSettings(all)",
-            "applyPushState(data.push, data.channels);",
+            "applyPushState(data.push, data.push_channel_ids || data.channels);",
             "api('/api/settings',{method:'POST'",
         ):
             self.assertIn(marker, PAGE_SOURCE)
@@ -7566,7 +7566,7 @@ class TaskApiTest(unittest.TestCase):
             "function applyPushHelp(map)",
             "applyPushHelp(data.push_help);",
             "applyPushHelp(data.push_help);",
-            "applyPushState(data.push, data.channels);",
+            "applyPushState(data.push, data.push_channel_ids || data.channels);",
         ):
             self.assertIn(marker, PAGE_SOURCE)
         # 新手引导：每种渠道都有分步说明，说明里不出现接口术语

@@ -2507,14 +2507,14 @@ class QrViewportBrowserTest(unittest.TestCase):
             try:
                 self._open_qq_picker(context, page)
                 page.wait_for_selector("#groups .group-row", timeout=20000)
-                self.assertEqual(page.evaluate(order_js), ["105", "101", "102", "103", "104"])
+                self.assertEqual(page.evaluate(order_js), ["103", "105", "101", "102", "104"])
                 self.assertTrue(page.is_checked('#groups .group-row[data-group-id="103"] input[type=checkbox]'),
                                 "已订阅状态要先勾上 103")
                 page.check('#groups .group-row[data-group-id="102"] input[type=checkbox]')
                 page.click("#save")
                 page.wait_for_function(
                     "() => document.getElementById('result').textContent.includes('订阅已保存并生效')")
-                self.assertEqual(posted[0], {"groups": ["102", "103"]},
+                self.assertEqual(posted[0], {"groups": ["103", "102"]},
                                  "保存订阅提交当前勾选的群")
                 self.assertEqual(page.evaluate(order_js), ["102", "103", "105", "101", "104"],
                                  "保存后勾选的订阅群要立刻进「我的置顶」区：%s" % page.evaluate(order_js))
@@ -2578,7 +2578,7 @@ class QrViewportBrowserTest(unittest.TestCase):
                 self._open_qq_picker(context, page)
                 page.wait_for_selector("#groups .group-row", timeout=20000)
                 page.wait_for_function("() => document.getElementById('group-source').dataset.source === 'heuristic'")
-                self.assertEqual(page.evaluate(order_js), ["105", "101", "102", "103", "104", "106", "107"])
+                self.assertEqual(page.evaluate(order_js), ["103", "105", "101", "102", "104", "106", "107"])
                 self.assertEqual(page.evaluate(name_js, "101"), "普通群一",
                                  "建议名是裸群号时应退回已保存的可读名")
                 self.assertEqual(page.evaluate(name_js, "102"), "活跃群二",
@@ -2608,7 +2608,7 @@ class QrViewportBrowserTest(unittest.TestCase):
                 page.click('#qq-group-filters [data-group-filter="active"]')
                 self.assertEqual(page.evaluate(visible_js), ["102", "104", "106"],
                                  "最近有消息筛选应覆盖活跃群，且保持原顺序")
-                self.assertEqual(page.evaluate(order_js), ["105", "101", "102", "103", "104", "106", "107"],
+                self.assertEqual(page.evaluate(order_js), ["103", "105", "101", "102", "104", "106", "107"],
                                  "筛选不能改 DOM 顺序")
             finally:
                 safe_close(context)
@@ -2731,7 +2731,7 @@ class QrViewportBrowserTest(unittest.TestCase):
                 page.check('#groups .group-row[data-group-id="102"] input[type=checkbox]')
                 page.click("#save")
                 page.wait_for_function("() => document.getElementById('result').textContent.includes('订阅已保存并生效')")
-                self.assertEqual(posted[0], {"groups": ["102", "103"]})
+                self.assertEqual(posted[0], {"groups": ["103", "102"]})
             finally:
                 safe_close(context)
                 browser.close()
@@ -3150,7 +3150,7 @@ class QrViewportBrowserTest(unittest.TestCase):
                     ".map((el) => el.textContent)")
                 self.assertEqual(names, [
                     "高数通知群", "班级群", "未命名群聊（尾号 wxbg）",
-                    "未命名群聊（尾号 wxrw）", "未命名群聊（尾号 wxnx）",
+                    "20231234567890", "未命名群聊（尾号 wxnx）",
                 ], "群名清洗/兜底不对：%s" % names)
                 self.assertEqual(page.locator(
                     '#wx-groups .wx-group-row[data-group-id="wxok"] input[type=checkbox]')
