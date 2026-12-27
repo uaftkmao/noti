@@ -2004,7 +2004,9 @@ document.getElementById('wx-save').onclick=function(){var button=this;var interv
     +'<label class="theme-option"><input name="pref-theme" type="radio" value="light"><span class="theme-option-body"><strong>浅色</strong><small>始终浅色</small></span></label>'
     +'<label class="theme-option"><input name="pref-theme" type="radio" value="dark"><span class="theme-option-body"><strong>深色</strong><small>始终深色</small></span></label>'
     +'<p id="pref-theme-note" class="setting-note"></p></fieldset>'
-    +'<fieldset class="preference-list local-preferences"><legend>界面动效</legend><label class="preference"><input id="pref-motion-enabled" type="checkbox"><span><strong>轻微动效</strong><small id="pref-motion-note"></small></span></label></fieldset>'
+    +'<label class="field">概览称呼<input id="pref-display-name" class="input" type="text" placeholder="同学" maxlength="12" autocomplete="off"></label>'
+    +'<fieldset class="preference-list local-preferences"><legend>界面动效</legend><label class="preference"><input id="pref-motion-enabled" type="checkbox"><span><strong>轻微动效</strong><small id="pref-motion-note"></small></span></label>'
+    +'<label class="preference"><input id="pref-campus-intro" type="checkbox"><span><strong>校园开场动画</strong><small>每次打开或刷新首页时播放。关闭轻微动效或系统开启减少动态效果时不播放。</small></span></label></fieldset>'
     +'<fieldset id="pref-accent" class="theme-choice-list"><legend>强调色</legend>'
     +'<div class="accent-swatches" role="radiogroup" aria-label="强调色">'
     +'<button type="button" class="accent-swatch" role="radio" aria-checked="true" data-accent="#2358C8" data-accent-soft="rgba(35,88,200,.12)" aria-label="晴空蓝" title="晴空蓝" style="background:#2358C8"></button>'
@@ -2189,6 +2191,21 @@ document.getElementById('wx-save').onclick=function(){var button=this;var interv
    var motionToggle = document.getElementById('pref-motion-enabled');
   motionToggle.checked = !motionPreferencePaused;
   motionToggle.addEventListener('change', function () { setMotionPreference(motionToggle.checked); });
+  var introToggle = document.getElementById('pref-campus-intro');
+  var displayName = document.getElementById('pref-display-name');
+  try { displayName.value = localStorage.getItem('noti.displayName') || ''; }
+  catch (_) { displayName.disabled = true; }
+  displayName.onchange = function () {
+    try { localStorage.setItem('noti.displayName', displayName.value.trim()); }
+    catch (_) { showFeedback('浏览器未能保存称呼', 'error'); }
+    if (window.NotiBoard) window.NotiBoard.updateDate();
+  };
+  try { introToggle.checked = localStorage.getItem('noti.intro') !== 'off'; }
+  catch (_) { introToggle.disabled = true; }
+  introToggle.onchange = function () {
+    try { localStorage.setItem('noti.intro', introToggle.checked ? 'on' : 'off'); }
+    catch (_) { introToggle.checked = !introToggle.checked; showFeedback('浏览器未能保存开场偏好', 'error'); }
+  };
   updateMotionNote();
   // 桌面浮球开关：勾选即存（POST /api/settings {floatball_enabled}），存进本机 .env 并热生效。
   // 契约归后端（webapp.py 的 settings 路由），这里只按字段名读写；不进 preferenceNames 批处理

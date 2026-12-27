@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="theme-color" content="#E6EEF0">
-<script>try{var t=localStorage.getItem('nh_theme');var auto=(t===null||t===''||t==='auto');var dark=t==='dark'||(auto&&window.matchMedia&&window.matchMedia('(prefers-color-scheme:dark)').matches);document.documentElement.dataset.theme=dark?'dark':'light';var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',dark?'#101D24':'#E6EEF0');var a=localStorage.getItem('nh_accent');if(a){var pa=JSON.parse(a);if(pa&&pa.a){document.documentElement.style.setProperty('--teal',pa.a);document.documentElement.style.setProperty('--teal-soft',pa.s||pa.a);}}var n=localStorage.getItem('nh_notice_tint');if(n){document.documentElement.style.setProperty('--notice-tint',n);}var fw=localStorage.getItem('nh_feed_width');document.documentElement.dataset.feedWidth=(fw==='narrow'||fw==='wide'||fw==='full')?fw:'standard';var fs=localStorage.getItem('nh_font_scale');document.documentElement.dataset.fontScale=(fs==='large'||fs==='xlarge')?fs:'default';}catch(e){document.documentElement.dataset.theme='light';}</script>
+<script>try{var t=localStorage.getItem('nh_theme')||'light';var auto=(t===null||t===''||t==='auto');var dark=t==='dark'||(auto&&window.matchMedia&&window.matchMedia('(prefers-color-scheme:dark)').matches);document.documentElement.dataset.theme=dark?'dark':'light';var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',dark?'#101D24':'#E6EEF0');var a=localStorage.getItem('nh_accent');if(a){var pa=JSON.parse(a);if(pa&&pa.a){document.documentElement.style.setProperty('--teal',pa.a);document.documentElement.style.setProperty('--teal-soft',pa.s||pa.a);}}var n=localStorage.getItem('nh_notice_tint');if(n){document.documentElement.style.setProperty('--notice-tint',n);}var fw=localStorage.getItem('nh_feed_width');document.documentElement.dataset.feedWidth=(fw==='narrow'||fw==='wide'||fw==='full')?fw:'standard';var fs=localStorage.getItem('nh_font_scale');document.documentElement.dataset.fontScale=(fs==='large'||fs==='xlarge')?fs:'default';}catch(e){document.documentElement.dataset.theme='light';}</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20512%20512'%3E%3Cdefs%3E%3ClinearGradient%20id='g'%20x1='0'%20y1='0'%20x2='1'%20y2='1'%3E%3Cstop%20offset='0'%20stop-color='%233A6FE0'/%3E%3Cstop%20offset='1'%20stop-color='%232358C8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect%20width='512'%20height='512'%20rx='120'%20fill='url%28%23g%29'/%3E%3Crect%20x='8'%20y='8'%20width='496'%20height='496'%20rx='112'%20fill='none'%20stroke='%23FFFFFF'%20stroke-opacity='.16'%20stroke-width='4'/%3E%3Cpath%20d='M172%20112%20L332%20112%20A84%2084%200%200%201%20416%20196%20L416%20282%20A84%2084%200%200%201%20332%20366%20L238%20366%20C208%20366%20167.794%20405.447%20156.794%20424.5%20A9%209%200%200%201%20141.206%20424.5%20C126.206%20398.519%2088%20328%2088%20280%20L88%20196%20A84%2084%200%200%201%20172%20112%20Z'%20fill='%23F8FBFF'/%3E%3Cpath%20d='M182%20238%20L236%20292%20L324%20198'%20fill='none'%20stroke='%23112E37'%20stroke-width='46'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3Ccircle%20cx='408'%20cy='104'%20r='62'%20fill='%23F8FBFF'/%3E%3Ccircle%20cx='408'%20cy='104'%20r='42'%20fill='%238CE3D2'/%3E%3C/svg%3E" type="image/svg+xml">
@@ -1816,6 +1816,22 @@ html[data-theme=dark] .settings-subnav button.is-active:hover{background:var(--i
 
 <!--CHANNEL_LOGO-->
 </style>
+<script src="js/campus-style.js"></script>
+<script>
+(() => {
+  // A normal launch or reload starts the whole sequence. Deep links retain
+  // their scroll position. A token hand-off reloads into the authenticated page.
+  const params=new URLSearchParams(location.search);
+  if (location.hash || params.get('nowiz')==='1' || params.get('token') ||
+      matchMedia('(prefers-reduced-motion: reduce)').matches || !window.NotiSkin) return;
+  try {
+    if (localStorage.getItem('nh_motion')==='paused' || localStorage.getItem('noti.intro')==='off') return;
+  } catch (_) {}
+  document.documentElement.classList.add('launch');
+  window.notiSafety=setTimeout(()=>document.documentElement.classList.remove('launch'),8500);
+  NotiSkin.load('campus-film');
+})();
+</script>
 </head>
 <body>
 <div id="token-hint" class="token-hint" role="alert" hidden></div>
@@ -1828,18 +1844,86 @@ html[data-theme=dark] .settings-subnav button.is-active:hover{background:var(--i
   </div>
 </div>
 <div id="onboarding" hidden style="position:fixed;inset:0;z-index:1200;background:rgba(10,20,18,.72);display:flex;align-items:center;justify-content:center;padding:20px"><section role="dialog" aria-modal="true" aria-labelledby="onboarding-title" style="position:relative;max-width:620px;max-height:90vh;overflow:auto;background:var(--paper);color:var(--ink);padding:var(--space-4);border-radius:var(--r-3);box-shadow:0 16px 40px rgba(0,0,0,.3)"><button id="onboarding-close" class="btn" type="button" aria-label="关闭" style="position:absolute;top:10px;right:10px">×</button><h2 id="onboarding-title">欢迎使用小诺</h2><p>它把群里的通知挑出来，变成待办。</p><ol><li>在「消息源」里接入 QQ、微信、学习通或钉钉</li><li>登录对应账号</li><li>勾选要订阅的群或课程</li><li>在「通知渠道」里配置提醒方式</li></ol><div role="note" style="padding:12px;margin:12px 0;background:var(--amber-soft);border-left:3px solid var(--amber)"><strong>风险提示</strong><p>QQ 接入由第三方运行时 SnowLuma 完成，用它登录 QQ 可能触发平台风控，存在被限制或封号的风险。小诺只读群消息，不发言、不改群设置、不主动加好友。请遵守 QQ 用户协议，风险自负。</p><p><strong>如果登录后很快就被踢下线</strong>（刚登录几分钟就掉、反复登录反复掉、手机上收到安全提醒），这通常说明该账号已被腾讯的风控识别为第三方客户端登录。<strong>这时请停止反复登录</strong>——每次重连都是一次新的识别样本，连续重试只会让判定更重。先停几个小时到一两天，期间用手机上的官方 QQ 正常使用，确认账号本身没有被限制，再回来试一次。</p></div><div role="note" style="padding:12px;margin:12px 0;background:var(--amber-soft);border-left:3px solid var(--amber)"><strong>微信（默认关闭）</strong><p>打开微信接入后，小诺会读取这台电脑上微信自己的聊天数据库，用来把微信群消息变成待办。它只读：不会替你发消息、不发送好友申请、不改群设置。微信的数据库是加密的，程序需要从微信进程内存里取出解密密钥，这种做法可能被微信判定为异常，存在触发风控甚至封号的风险。默认关闭，需要你自己在设置里手动打开，风险自负。</p></div><div role="note"><strong>数据说明</strong><p>消息、待办和附件都存在这台电脑的 SQLite 里，不上传到任何服务器。只有你自己配置了通知渠道时，内容才会发给你选的那家服务商。</p></div><p>本软件按 MIT 许可「按原样」提供，不提供任何担保。</p><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button id="onboarding-accept" class="btn primary" type="button">我知道了，开始使用</button></div><p id="onboarding-error" role="alert" hidden style="margin:8px 0 0"></p></section></div>
+<svg class="campus-symbols" aria-hidden="true" width="0" height="0"><symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></symbol>
+<symbol id="i-box" viewBox="0 0 24 24"><path d="M21 11v7a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h10M8 11l4 4L21 4"/></symbol>
+<symbol id="i-cal-grid" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 17.5h.01M12 17.5h.01"/></symbol>
+<symbol id="i-inbox" viewBox="0 0 24 24"><path d="M2 13l3.6-8A2 2 0 0 1 7.4 4h9.2a2 2 0 0 1 1.8 1l3.6 8v5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2ZM2 13h6l2 3h4l2-3h6"/></symbol>
+<symbol id="i-sort" viewBox="0 0 24 24"><path d="M6 4v16m-3-3 3 3 3-3M11 6h10m-10 5h7m-7 5h4"/></symbol>
+<symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+<symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="m3 11 9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M9 20v-6h6v6"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></symbol>
+<symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></symbol>
+<symbol id="i-next" viewBox="0 0 24 24"><path d="M5 5l10 7-10 7zM19 5v14"/></symbol>
+<symbol id="i-panel" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M9 5v14"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14-5.3L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14 5.3L20 16"/><path d="M20 20v-4h-4"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.9v14.2L19 12Z" fill="currentColor"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 6v12M16 6v12" stroke-width="4"/></symbol>
+<symbol id="i-replay" viewBox="0 0 24 24"><path d="M4 5v5h5M4.5 9a8 8 0 1 1 .5 7"/><path d="m11 9 4 3-4 3z" fill="currentColor" stroke-width="1.2"/></symbol>
+<symbol id="i-focus" viewBox="0 0 24 24"><circle cx="12" cy="14" r="8"/><path d="M10 2h4m-2 1v3m6 2 2-2m-8 4v4l2 1"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+<symbol id="i-clipboard" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2.5"/><path d="M9 4V3h6v1"/><path d="m9 12 2 2 4-4"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+<symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></symbol></svg>
+<div id="curtain" aria-hidden="true"></div>
+<div id="splash" aria-label="小诺开场">
+  <div id="splashSky" class="sky"></div>
+  <canvas id="campusStage" aria-hidden="true"></canvas>
+  <div id="splashTag">把群消息变成今日待办</div>
+  <button id="skip">跳过开场 <svg class="ic"><use href="#i-next"/></svg></button>
+</div>
+<div id="shell">
 <header class="top-shell" role="banner">
   <div class="masthead-row">
-    <button type="button" id="brand-home" class="brand" aria-label="回到页面顶部"><span class="brand-logo" id="brand-mark" aria-hidden="true"><svg class="brand-mark" viewBox="0 0 512 512" aria-hidden="true" focusable="false"><rect width="512" height="512" rx="120" fill="var(--brand-ink,#112E37)"/><rect x="8" y="8" width="496" height="496" rx="112" fill="none" stroke="var(--brand-cut,#F0F5F5)" stroke-opacity=".16" stroke-width="4"/><path d="M172 112 L332 112 A84 84 0 0 1 416 196 L416 282 A84 84 0 0 1 332 366 L238 366 C208 366 167.794 405.447 156.794 424.5 A9 9 0 0 1 141.206 424.5 C126.206 398.519 88 328 88 280 L88 196 A84 84 0 0 1 172 112 Z" fill="var(--brand-cut,#F0F5F5)"/><path d="M182 238 L236 292 L324 198" fill="none" stroke="var(--brand-ink,#112E37)" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/><circle cx="408" cy="104" r="62" fill="var(--brand-cut,#F0F5F5)"/><circle cx="408" cy="104" r="42" fill="var(--brand-accent,#3A6FE0)"/></svg></span><span class="brand-text"><strong>小诺</strong></span></button>
-    <span class="island-sep" aria-hidden="true"></span>
+    <button type="button" id="scrim" aria-label="收起侧栏" tabindex="-1" hidden></button>
+    <aside id="rail" aria-label="工作空间">
+      <div id="brandSlot">
+    <button type="button" id="brand-home" class="brand" aria-label="回到页面顶部"><span class="brand-logo" id="brand-mark" aria-hidden="true"><svg class="brand-mark" viewBox="0 0 512 512" aria-hidden="true" focusable="false"><rect width="512" height="512" rx="120" fill="var(--brand-ink,#112E37)"/><rect x="8" y="8" width="496" height="496" rx="112" fill="none" stroke="var(--brand-cut,#F0F5F5)" stroke-opacity=".16" stroke-width="4"/><path d="M172 112 L332 112 A84 84 0 0 1 416 196 L416 282 A84 84 0 0 1 332 366 L238 366 C208 366 167.794 405.447 156.794 424.5 A9 9 0 0 1 141.206 424.5 C126.206 398.519 88 328 88 280 L88 196 A84 84 0 0 1 172 112 Z" fill="var(--brand-cut,#F0F5F5)"/><path d="M182 238 L236 292 L324 198" fill="none" stroke="var(--brand-ink,#112E37)" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/><circle cx="408" cy="104" r="62" fill="var(--brand-cut,#F0F5F5)"/><circle cx="408" cy="104" r="42" fill="var(--brand-accent,#3A6FE0)"/></svg><img data-sky="mark" alt=""></span><span class="brand-text"><strong>小诺 <span>Noti</span></strong></span></button>
+      </div>
+      <span class="island-sep" aria-hidden="true"></span>
   <nav class="tabs" aria-label="主导航" role="tablist">
-    <button id="tab-tasks-button" data-tab="tasks" class="active" aria-current="page" role="tab" aria-selected="true" tabindex="0" aria-controls="tab-tasks" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v14H5zM8 12l2.5 2.5L16 9"/></svg><span>待办</span></button>
-    <button id="tab-inbox-button" data-tab="inbox" role="tab" aria-selected="false" tabindex="-1" aria-controls="tab-inbox" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 13h4l2 3h4l2-3h4"/></svg><span>收件箱</span></button>
+    <button id="tab-tasks-button" data-tab="tasks" class="active" aria-current="page" role="tab" aria-selected="true" tabindex="0" aria-controls="tab-tasks" type="button"><svg class="ic" aria-hidden="true"><use href="#i-grid"/></svg><span>今日概览</span></button>
+    <button id="tab-inbox-button" data-tab="inbox" role="tab" aria-selected="false" tabindex="-1" aria-controls="tab-inbox" type="button"><svg class="ic" aria-hidden="true"><use href="#i-inbox"/></svg><span>收件箱</span></button>
     <button id="tab-notices-button" data-tab="notices" role="tab" aria-selected="false" tabindex="-1" aria-controls="tab-notices" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span>最近推送</span></button>
     <button id="tab-settings-button" data-tab="settings" role="tab" aria-selected="false" tabindex="-1" aria-controls="tab-settings" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m19 13 2 1-2 4-2-1-2 1v2H9v-2l-2-1-2 1-2-4 2-1v-2l-2-1 2-4 2 1 2-1V4h6v2l2 1 2-1 2 4-2 1z"/></svg><span>设置</span></button>
   </nav>
+      <button type="button" class="nav-item" data-view="list"><svg class="ic" aria-hidden="true"><use href="#i-box"/></svg>待办事项 <span id="nav-count"></span></button>
+      <button type="button" class="nav-item" data-view="calendar"><svg class="ic" aria-hidden="true"><use href="#i-cal-grid"/></svg>日历</button>
+      <div class="smart-lists">
+        <h2>我的清单</h2>
+        <button type="button" data-list="academic">课程学习</button>
+        <button type="button" data-list="urgent">紧急事项</button>
+        <button type="button" data-list="info">通知提醒</button>
+        <button type="button" data-list="pinned">置顶日程</button>
+      </div>
+      <section id="focus-clock" aria-label="专注时钟">
+        <div><svg class="ic" aria-hidden="true"><use href="#i-focus"/></svg>专注时钟<button type="button" id="clock-reset" title="重置" aria-label="重置倒计时"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg></button></div>
+        <div><button type="button" id="clock-time" title="更改专注时长" aria-label="更改专注时长">25:00</button><button type="button" id="clock-play" aria-label="开始专注"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg></button></div>
+        <div class="clock-track"><i></i></div>
+      </section>
+    </aside>
+  </div>
+  <div class="campus-top">
+    <button type="button" id="menu" aria-label="切换侧栏" aria-controls="rail" aria-expanded="true"><svg class="ic" aria-hidden="true"><use href="#i-panel"/></svg></button>
+    <div id="mobileSlot"></div>
+    <strong id="title">今日概览</strong>
+      <div id="crewLane" hidden>
+        <div class="crew-route">
+          <button type="button" id="crewBuddy" data-act="companion" aria-label="和小诺打招呼" aria-controls="crew-card" aria-expanded="false">
+            <svg class="crew-art" viewBox="-88 -40 176 80" aria-hidden="true"></svg>
+            <span class="crew-lift" aria-hidden="true"><span class="crew-film"></span></span>
+          </button>
+          <span id="crewTip" aria-hidden="true"></span>
+        </div>
+      </div>
+    <button type="button" id="campus-search" aria-label="搜索待办和消息" aria-keyshortcuts="Control+k Meta+k"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span>搜索待办、消息…</span><kbd>Ctrl K</kbd></button>
     <span class="island-sep" aria-hidden="true"></span>
     <div class="masthead-tools"><button id="announce-bell" class="announce-bell" type="button" aria-label="通知与公告" aria-haspopup="dialog" aria-controls="announce-panel" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg><span id="announce-bell-badge" class="announce-bell-badge" aria-hidden="true" hidden></span></button></div>
+    <button type="button" id="campus-profile" title="外观与偏好" aria-label="外观与偏好"><img data-sky="profile" alt="" width="36" height="36"><b id="username">同学</b><svg class="ic" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
   </div>
   <div id="top-banner-row" class="top-banner-row">
     <!-- 服务公告全部走右上角悬浮通知（NHNotify），这里不再留公告横幅的坑位。 -->
@@ -1967,25 +2051,50 @@ html[data-theme=dark] .settings-subnav button.is-active:hover{background:var(--i
   <div id="action-feedback" class="action-feedback" data-state="success" hidden><span id="feedback-message" role="status" aria-live="polite" aria-atomic="true"></span><button id="feedback-retry" type="button" hidden>重试</button></div>
   <!-- 今日概览：只在「待办」页签出现（原型里它是 pane-tasks 的第一块，不是全站抬头） -->
   <section id="overview" class="summary" aria-labelledby="headline">
-    <div class="ov-top">
-      <div class="ov-lead">
-        <span class="eyebrow">今日概览</span>
-        <h1 id="headline">加载中…</h1>
-        <p id="subline"></p>
-      </div>
-      <div class="ov-side"><div class="pct" id="progressLabel">0%</div><div class="cap">今日已完成</div></div>
-    </div>
-    <div class="ov-rule" aria-hidden="true"></div>
-    <section id="upcoming-carousel" class="upcoming-carousel" aria-label="今日概览：最近到期与正在进行" aria-live="off" hidden>
-      <div class="upcoming-main"><div class="upcoming-mode" role="group" aria-label="今日概览显示内容"><button id="upcoming-mode-due" class="upcoming-mode-btn is-active" type="button" aria-pressed="true">最近到期</button><button id="upcoming-mode-now" class="upcoming-mode-btn" type="button" aria-pressed="false">正在进行</button></div><h2 id="upcoming-date"></h2><ul id="upcoming-tasks" class="upcoming-tasks"></ul></div>
-      <div class="upcoming-controls"><span id="upcoming-count" class="upcoming-count"></span><button id="upcoming-prev" class="mini-btn" type="button" aria-label="更早日期" title="更早日期"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button id="upcoming-next" class="mini-btn" type="button" aria-label="更晚日期" title="更晚日期"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>
+        <div class="hero" id="hero">
+          <div class="sky" aria-hidden="true"></div>
+          <div class="hello">
+            <div class="today"><svg class="ic"><use href="#i-cal"/></svg><span id="date"></span></div>
+            <h2><span id="greet"></span><svg class="sun" viewBox="0 0 42 42" aria-hidden="true">
+              <defs><linearGradient id="sunny" x1="0" y1="0" x2=".5" y2="1"><stop stop-color="#ffdf59"/><stop offset="1" stop-color="#ff9b20"/></linearGradient></defs>
+              <g stroke="#ffa82e" stroke-width="3.3" stroke-linecap="round"><path d="M21 3v3m0 30v3M3 21h3m30 0h3M8 8l2.5 2.5m21 21L34 34M8 34l2.5-2.5m21-21L34 8"/></g>
+              <circle cx="21" cy="21" r="10.9" fill="url(#sunny)"/>
+            </svg></h2>
+            <p id="day-brief"></p>
+            <h1 id="headline">正在读取待办…</h1><p id="subline"></p>
+          </div>
+          <div id="flightSlot">
+            <div id="flight">
+              <svg class="glider" aria-hidden="true" viewBox="0 0 500 200">
+                <path d="M8 149C89 147 166 100 113 89S94 185 218 117S369 115 424 65" stroke="white" stroke-dasharray="4 6" stroke-linecap="round" stroke-width="1.8" opacity=".87" fill="none"/>
+                <path d="M405 43L479 23 436 79 429 57Z" fill="#6293ed"/>
+                <path d="M405 43L479 23 433 53Z" fill="#fff"/>
+                <path d="M433 53L479 23 437 61 436 79Z" fill="#90b6ff"/>
+                <path d="M436 79L449 68 437 61Z" fill="#4776d2"/>
+                <path d="M437 61L479 23 462 73Z" fill="#f6fbff"/>
+                <g fill="white"><path d="M0 -10Q1 -1 9 0Q1 1 0 10Q-1 1 -9 0Q-1 -1 0 -10" transform="translate(163 40)"/><path d="M0 -11Q1 -1 10 0Q1 1 0 11Q-1 1 -10 0Q-1 -1 0 -11" transform="translate(380 115)"/><circle cx="142" cy="57" r="2.4"/><circle cx="370" cy="56" r="3"/><circle cx="70" cy="121" r="2.6"/></g>
+              </svg>
+              <img data-sky="star" alt="" class="starlet">
+              <img data-sky="star" alt="" class="starlet small">
+              <button class="model" id="mascot" title="和小诺打个招呼" aria-label="和小诺打个招呼"><img data-sky="mascot" alt=""></button>
+            </div>
+          </div>
+          <button class="replay icon" data-act="replay" title="重播开场动画" aria-label="重播开场动画"><svg class="ic"><use href="#i-replay"/></svg></button>
+        </div>
+    <section id="stats" aria-label="任务统计">
+      <button type="button" class="metric" data-filter="open"><span>待办事项<b>–</b></span><img data-sky="plan" alt=""></button>
+      <button type="button" class="metric" data-filter="soon" title="已逾期或未来 8 小时内到期"><span>即将截止<b>–</b></span><img data-sky="time" alt=""></button>
+      <button type="button" class="metric" data-filter="candidate"><span>待确认消息<b>–</b></span><img data-sky="chat" alt=""></button>
+      <button type="button" class="metric" data-filter="done"><span>已完成<b>–</b></span><img data-sky="done" alt=""></button>
     </section>
-    <div class="ov-foot"><div class="bar" role="progressbar" aria-label="待办完成进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="progress"></i></div><button id="tasks-clear-done" class="link-btn" type="button" aria-label="清空已完成、已忽略、已过期的任务">清空已完成</button></div>
   </section>
+  <div class="dash">
+    <div class="campus-feed">
   <div class="bento" aria-label="概览与快捷面板">
     <section id="rail-actions" class="rail-panel" aria-label="待办操作">
       <div class="rail-actions">
-        <button id="rail-new-task" class="btn primary" type="button" aria-expanded="false" aria-controls="rail-new-form">新建待办</button>
+        <h2 id="board-title">待办事项</h2><span id="board-count" class="count-pill"></span>
+        <button id="rail-new-task" class="btn primary" type="button" aria-expanded="false" aria-controls="rail-new-form"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>新建待办</button>
         <details class="rail-more">
           <summary class="btn">更多操作</summary>
           <div class="rail-actions">
@@ -2007,6 +2116,19 @@ html[data-theme=dark] .settings-subnav button.is-active:hover{background:var(--i
       </form>
       <p id="rail-actions-note" class="connect-hint" role="status" aria-live="polite"></p>
     </section>
+    <div class="board-tools" role="group" aria-label="待办筛选">
+      <button type="button" data-filter="all" aria-pressed="true">全部</button>
+      <button type="button" data-filter="open">待完成</button>
+      <button type="button" data-filter="soon">即将截止</button>
+      <button type="button" data-filter="candidate">待确认</button>
+      <button type="button" data-filter="done">已完成</button>
+      <label class="board-sort" title="组内排序"><svg class="ic" aria-hidden="true"><use href="#i-sort"/></svg><select id="board-order" aria-label="组内排序">
+        <option value="time">按时间</option><option value="pin">星标优先</option>
+        <option value="name">按名称</option><option value="default">默认顺序</option>
+      </select></label>
+      <button type="button" id="board-density" aria-label="紧凑视图" aria-pressed="false" title="切换紧凑视图"><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg></button>
+    </div>
+    <p id="board-empty" class="empty" role="status" hidden>当前筛选下没有事项</p>
     <section id="pinned-panel" class="pinned-panel" aria-labelledby="pinned-title">
       <div class="panel-heading"><h2 id="pinned-title">置顶日程</h2><span class="panel-index" id="pinned-count" hidden></span></div>
       <p id="pinned-empty" class="pinned-empty" role="status" aria-live="polite">还没有置顶日程。点待办卡片上的「置顶」就能添加。</p>
@@ -2154,13 +2276,42 @@ html[data-theme=dark] .settings-subnav button.is-active:hover{background:var(--i
           </section>
       </section>
     </div>
+  </div>
+      <button id="show-all-tasks" type="button">查看全部待办 <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+    </div>
+    <aside id="agenda" aria-label="日历和近期日程">
     <section id="calendar-panel" class="surface calendar-panel" aria-labelledby="calendar-title">
        <div class="panel-heading"><div><span class="eyebrow">SCHEDULE</span><h2 id="calendar-title">月历</h2></div><div class="month-controls"><button id="calendar-toggle" class="btn calendar-toggle" type="button" aria-expanded="false" aria-controls="calendar">查看月历</button><button id="cal-prev" class="mini-btn" type="button" aria-label="上一月" title="上一月"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><button id="cal-next" class="mini-btn" type="button" aria-label="下一月" title="下一月"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button><button id="cal-today" class="btn tinted sm" type="button">今天</button></div></div><div class="weekday-row" aria-hidden="true"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div>
        <div id="calendar" aria-label="任务月历"></div>
        <div id="calendar-detail" class="calendar-detail" role="region" aria-live="polite" aria-label="当天全部事项" hidden></div>
      </section>
+    <section id="upcoming-carousel" class="upcoming-carousel" aria-label="今日概览：最近到期与正在进行" aria-live="off" hidden>
+      <div class="upcoming-main"><div class="upcoming-mode" role="group" aria-label="今日概览显示内容"><button id="upcoming-mode-due" class="upcoming-mode-btn is-active" type="button" aria-pressed="true">最近到期</button><button id="upcoming-mode-now" class="upcoming-mode-btn" type="button" aria-pressed="false">正在进行</button></div><h2 id="upcoming-date"></h2><ul id="upcoming-tasks" class="upcoming-tasks"></ul></div>
+      <div class="upcoming-controls"><span id="upcoming-count" class="upcoming-count"></span><button id="upcoming-prev" class="mini-btn" type="button" aria-label="更早日期" title="更早日期"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button id="upcoming-next" class="mini-btn" type="button" aria-label="更晚日期" title="更晚日期"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>
+    </section>
+    <section class="board-progress" aria-label="待办进度与清理">
+      <div class="ov-side"><span class="cap">完成进度</span> <span class="pct" id="progressLabel">0%</span></div>
+      <div class="ov-foot"><div class="bar" role="progressbar" aria-label="待办完成进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="progress"></i></div><button id="tasks-clear-done" class="link-btn" type="button" aria-label="清空已完成、已忽略、已过期的任务">清空已完成</button></div>
+    </section>
+    </aside>
   </div>
 </main>
+<div id="crew-card" role="region" aria-labelledby="crew-heading" hidden>
+  <h2 id="crew-heading"></h2><p></p><div></div>
+</div>
+<dialog id="finder" aria-labelledby="finder-title">
+  <form method="dialog"><h2 id="finder-title">搜索待办和消息</h2><button aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></form>
+  <input type="search" autocomplete="off" aria-label="输入关键词" placeholder="输入任务、群名或消息关键词" maxlength="200">
+  <div id="found-items"></div>
+</dialog>
+<dialog id="timer-dialog" aria-labelledby="timer-title">
+  <form method="dialog">
+    <h2 id="timer-title">专注时长</h2>
+    <label>分钟<input type="number" required min="1" max="180" value="25"></label>
+    <div><button value="cancel" class="btn" formnovalidate>取消</button> <button value="save" class="btn primary">保存</button></div>
+  </form>
+</dialog>
+</div>
 
 <script>
 // 全站统一的「滚到卡片」判据，guide.js / settings.js / 页面各处共用：
@@ -2443,7 +2594,7 @@ function initAccentPreference() {
     var found = buttons.filter(function (b) { return b.getAttribute('data-accent') === saved.a; })[0];
     if (found) initial = found;
   }
-  if (initial) apply(initial, false);
+  if (initial && saved) apply(initial, false);
   buttons.forEach(function (button) {
     button.addEventListener('click', function () { apply(button, true); });
     button.addEventListener('keydown', function (event) {
@@ -2483,7 +2634,7 @@ function initNoticeTintPreference() {
 function initThemePreference() {
   var fieldset = document.getElementById('pref-theme');
   if (!fieldset) return;
-  var saved = 'auto';
+  var saved = 'light';
   try { var stored = localStorage.getItem('nh_theme'); if (stored === 'light' || stored === 'dark' || stored === 'auto') saved = stored; } catch (error) {}
   fieldset.querySelectorAll('input[name="pref-theme"]').forEach(function (input) {
     input.checked = input.value === saved;
@@ -2499,8 +2650,8 @@ function initThemePreference() {
   if (window.matchMedia) {
     var media = window.matchMedia('(prefers-color-scheme:dark)');
     var onSchemeChange = function () {
-      var current = 'auto';
-      try { current = localStorage.getItem('nh_theme') || 'auto'; } catch (error) {}
+      var current = 'light';
+      try { current = localStorage.getItem('nh_theme') || 'light'; } catch (error) {}
       if (current === 'auto') setThemePreference('auto');
     };
     if (media.addEventListener) media.addEventListener('change', onSchemeChange);
@@ -2990,15 +3141,15 @@ function taskNode(task) {
   var taskSource = String(task.source || 'qqbot');
   var sourceLabel = SOURCE_LABELS[taskSource];
   var sourceGroup = task.groups && task.groups.length ? task.groups.join('、') : '';
-  if (task.deadline_text) addChip(overdue ? 'hot' : 'soon', task.deadline_text);
+  if (task.deadline_text) addChip(overdue ? 'hot task-time' : 'soon task-time', task.deadline_text);
   if (overdue) addChip('hot', '已逾期');
-  if (task.effective_urgent) addChip('hot', '紧急');
+  if (task.effective_urgent && category !== 'urgent') addChip('hot', '紧急');
   if (task.pinned) addChip('ok', '已置顶');
   if (task.done) addChip('ok', '已完成');
   if (candidate) addChip('soon', '待确认');
-  addChip('', CATEGORY_LABELS[category]);
-  if (sourceLabel) addChip('', sourceLabel + ' · ' + (sourceGroup || '未知群'));
-  else if (sourceGroup) addChip('', sourceGroup);
+  addChip(category === 'urgent' ? 'hot task-category' : 'task-category', CATEGORY_LABELS[category]);
+  if (sourceLabel) addChip('task-from', sourceLabel + ' · ' + (sourceGroup || '未知群'));
+  else if (sourceGroup) addChip('task-from', sourceGroup);
   if (task.snoozed) addChip('', '稍后 ' + (task.snooze_text || ''));
   if (task.duplicate_summary) addChip('', '与「' + task.duplicate_summary + '」重复');
   body.appendChild(chips);
@@ -3606,6 +3757,7 @@ function render(data) {
   renderPinned(data);
   renderRailSummary(data);
   var todayBlock = section('今天', dueToday);
+  if (todayBlock) todayBlock.dataset.period = 'today';
   var overdueBlock = section('已过期', overdue, {className: 'overdue', collapsed: true});
   var weekBlock = section('本周', data.week || []);
   var candidateBlock = section('待确认', data.candidates || []);
@@ -3656,8 +3808,11 @@ function render(data) {
     if (date) kept.deadline = date.value;
   });
   root.textContent = '';
-  if (!taskBlocks.length) root.appendChild(el('div', 'empty', '今天没有需要处理的事项'));
-  blocks.forEach(function (block) { root.appendChild(block); });
+  if (!taskBlocks.length && !overdueBlock) root.appendChild(el('div', 'empty', '今天没有需要处理的事项'));
+  blocks.forEach(function (block) {
+    if (block !== calendarPanel || !window.NotiBoard || window.NotiBoard.inlineCalendar()) root.appendChild(block);
+  });
+  if (window.NotiBoard) window.NotiBoard.render(data);
   if (!motionIsPaused()) {
     Array.prototype.forEach.call(root.querySelectorAll('li.task'), function (card) {
       var before = beforeRects[card.id];
@@ -4994,8 +5149,7 @@ function downloadFirewallScript(port){
  window.syncCalendarTasks=function(data){calendarTasks=[].concat(data.today||[],data.week||[],data.later||[],data.done||[],data.candidates||[]);renderCalendar();};
  document.getElementById('cal-prev').onclick=function(){cursor.setMonth(cursor.getMonth()-1);renderCalendar(-1);}; document.getElementById('cal-next').onclick=function(){cursor.setMonth(cursor.getMonth()+1);renderCalendar(1);}; document.getElementById('cal-today').onclick=function(){var now=new Date();var dir=(now.getFullYear()*12+now.getMonth())-(cursor.getFullYear()*12+cursor.getMonth());cursor=new Date(now.getFullYear(),now.getMonth(),1);renderCalendar(dir>0?1:(dir<0?-1:0));}; renderCalendar();
   // 手机端（≤480px）默认折起月历：42px 宽的单日格放不下带时刻的日程，先只留一行「查看月历」。
-  // 折叠只隐藏面板内部（星期行/网格/说明/当天详情），标题行与按钮始终在 —— 因为 #calendar-panel 会被
-  // taskSurface.appendChild(calendarPanel) 整个搬进「待办」标签页，按钮必须在面板里面才不会被落下。
+  // 折叠只隐藏面板内部，标题行与按钮始终可操作。
   (function(){var panel=document.getElementById('calendar-panel'), toggle=document.getElementById('calendar-toggle'); if(!panel||!toggle)return;
    function mobile(){return window.matchMedia('(max-width:480px)').matches;}
    function label(){var collapsed=panel.classList.contains('calendar-collapsed'); toggle.textContent=collapsed?'查看月历':'收起月历'; toggle.setAttribute('aria-expanded',collapsed?'false':'true');}
@@ -5030,6 +5184,7 @@ document.querySelectorAll('.tabs button[role="tab"]').forEach(function (button) 
     });
     // bento 只在待办页签出现（b-integrated 版面顺序：概览 → bento → 分组）
     document.body.dataset.tab = tab;
+    if (window.NotiBoard) window.NotiBoard.tab(tab);
     if (tab === 'notices') loadNotices();
     if (tab === 'inbox') loadInboxTab();
     if (tab === 'settings' && oldTab !== 'settings') loadSettings(settingsScrollY);
@@ -5051,9 +5206,9 @@ document.querySelectorAll('.tabs button[role="tab"]').forEach(function (button) 
 }
 
 var taskSurface=document.getElementById('tab-tasks');
+taskSurface.appendChild(calendarPanel);
 taskSurface.addEventListener('pointerover',function(event){if(!matchMedia('(hover:hover) and (pointer:fine)').matches)return;var card=event.target.closest('.task');if(card&&taskSurface.contains(card)&&!card.contains(event.relatedTarget))card.classList.add('is-focused');});
 taskSurface.addEventListener('pointerout',function(event){var card=event.target.closest('.task');if(card&&(!event.relatedTarget||!card.contains(event.relatedTarget)))card.classList.remove('is-focused');});
-taskSurface.appendChild(calendarPanel);
 loadTasks();
 
 // 置顶日程面板：手动拖高（用户希望把不要紧的 QQ 接入面板挤下去）。
@@ -5384,5 +5539,14 @@ window.setInterval(refreshGroupPull, 15000);
     </div>
   </div>
 </div>
+<script>
+if(window.NotiSkin)document.querySelectorAll('img[data-sky]').forEach(img=>{
+  img.src=NotiSkin.images[img.dataset.sky];
+});
+</script>
+<script src="js/companions.js"></script>
+<script src="js/board.js"></script>
+<script src="js/campus.js"></script>
+<script src="js/intro.js"></script>
 </body>
 </html>
