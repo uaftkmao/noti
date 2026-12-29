@@ -23,7 +23,7 @@
 
 程序默认运行在你自己的电脑上：消息、待办和附件保存在本机 SQLite 数据库，只有你主动配置的大模型或推送服务会收到相关内容。
 
-当前版本：`1.5.0`。Windows 安装包与版本说明见 [Releases](https://github.com/uaftkmao/noti/releases)。
+当前版本：`2.0.0`。Windows 安装包与版本说明见 [Releases](https://github.com/uaftkmao/noti/releases)。
 
 ## 主要功能
 
@@ -159,6 +159,6 @@ Linux 以用户级 systemd 服务运行，需要自行部署兼容的 QQ 引擎�
 
 **Noti** turns selected group notifications into local tasks and calendar events. It supports QQ via SnowLuma (OneBot v11), DingTalk, WeChat and Chaoxing, while keeping its SQLite data on your own machine by default.
 
-The current version is `1.5.0`. Windows packages are published on the repository's [Releases](https://github.com/uaftkmao/noti/releases) page. Extracting a new `Noti.zip` over the install directory keeps `data\` and `.env`.
+The current version is `2.0.0`. Windows packages are published on the repository's [Releases](https://github.com/uaftkmao/noti/releases) page. Extracting a new `Noti.zip` over the install directory keeps `data\` and `.env`.
 
 See [installation](docs/wiki/install.md), [daily use](docs/wiki/use.md), [API reference](docs/wiki/reference/api.md), and [architecture](docs/ARCHITECTURE.md). Licensed under the [MIT License](LICENSE).

@@ -29,13 +29,13 @@ function applyEngineQrState(running) {
 var QQ_CONNECT_BUTTON_IDS = ['auto-setup', 'go', 'open-qq', 'restart-engine'];
 function applyQQConnectState(state, accountLabel, statusOwnsMessage) {
   var plans = {
-    pending: { primary: null, secondary: null, engine: '正在检查 QQ 引擎…', nextStep: '' },
-    engine_missing: { primary: ['auto-setup', '安装引擎'], secondary: null, engine: '还没装 QQ 引擎。', nextStep: '点「安装引擎」，装好会自动启动。' },
-    installed_not_running: { primary: ['go', '启动引擎'], secondary: null, engine: '引擎已安装，还没启动。', nextStep: '点「启动引擎」，启动后再登录 QQ。' },
-    starting: { primary: null, secondary: ['restart-engine', '重启引擎'], engine: '引擎正在启动…', nextStep: '等几秒；一直不动就点「重启引擎」。' },
-    waiting_qq: { primary: ['open-qq', '打开 QQ'], secondary: ['restart-engine', '重启引擎'], engine: '引擎已就绪，等待 QQ 登录。', nextStep: '点「打开 QQ」登录；保持登录，退出后消息会停。' },
-    running_online: { primary: null, secondary: ['restart-engine', '重启引擎'], engine: 'QQ 已接入。', nextStep: '已接入：' + (accountLabel || '当前账号') + '；保持登录，退出后消息会停。' },
-    error: { primary: ['restart-engine', '重启引擎'], secondary: null, engine: '引擎状态异常。', nextStep: '点「重启引擎」；还不行就看引擎日志。' }
+    pending: { primary: null, secondary: null, engine: '', nextStep: '' },
+    engine_missing: { primary: ['auto-setup', '一键接入 QQ'], secondary: null, engine: '尚未初始化 QQ 连接服务', nextStep: '' },
+    installed_not_running: { primary: ['go', '一键接入 QQ'], secondary: null, engine: '连接服务未启动', nextStep: '' },
+    starting: { primary: null, secondary: ['restart-engine', '重新连接'], engine: '正在启动连接服务…', nextStep: '' },
+    waiting_qq: { primary: ['open-qq', '打开 QQ 登录'], secondary: ['restart-engine', '重新连接'], engine: '等待电脑端 QQ 登录', nextStep: '' },
+    running_online: { primary: null, secondary: ['restart-engine', '重新连接'], engine: '当前账号：' + (accountLabel || '已登录') + '（保持 QQ 在线以持续接收）', nextStep: '' },
+    error: { primary: ['restart-engine', '重新连接'], secondary: null, engine: '连接服务异常，请重试或查看运行日志', nextStep: '' }
   };
   var plan = plans[state] || plans.pending;
   QQ_CONNECT_BUTTON_IDS.forEach(function (id) {
@@ -49,9 +49,13 @@ function applyQQConnectState(state, accountLabel, statusOwnsMessage) {
     else button.classList.remove('primary');
   });
   var engineNote = document.getElementById('engine-status');
-  if (engineNote) engineNote.textContent = plan.engine;
+  if (engineNote) { engineNote.textContent = plan.engine; engineNote.hidden = !plan.engine; }
   var nextStep = document.getElementById('qq-next-step');
   if (nextStep) { nextStep.textContent = plan.nextStep; nextStep.hidden = !plan.nextStep || !!statusOwnsMessage; }
+  var statusPill = document.getElementById('status');
+  if (statusPill) {
+    statusPill.dataset.state = state === 'running_online' ? 'ok' : (state === 'error' ? 'bad' : (state === 'waiting_qq' || state === 'starting' ? 'warn' : 'idle'));
+  }
 }
 function updateColdStartGuide() {
   var bar = document.getElementById('coldstart-guide');
@@ -95,8 +99,9 @@ var setupPollInFlight = false;
 function holdSetupStatus() { setupStatusHoldUntil = Date.now() + 30000; }
 function showFingerprintConfirm() { /* 本地安装包，不再需要确认指纹 */ }
 function describeQQStatus(x) {
-  if (x.online) return 'QQ 已连接：' + (x.nickname || '在线');
-  if (x.ok === false || x.phase === 'error') return x.error || '引擎状态异常';
+  if (x.online) return '已接入 · ' + (x.nickname || '在线');
+  if (x.ok === false || x.phase === 'error') return x.error || '连接异常';
+  if (x.running) return '待登录';
   return '未接入';
 }
 function checkSetup() {
@@ -291,8 +296,8 @@ function groupPickerOpen() { var dialog = groupPickerDialog(); return !!(dialog 
 function updateGroupSummary(count) {
   var summary = document.getElementById('group-entry-summary');
   if (!summary) return;
-  if (typeof count !== 'number' || !isFinite(count)) { summary.textContent = '还没选择要订阅的群'; return; }
-  summary.textContent = count > 0 ? ('已订阅 ' + count + ' 个群') : '还没选择要订阅的群';
+  if (typeof count !== 'number' || !isFinite(count)) { summary.textContent = '未选择订阅群'; return; }
+  summary.textContent = count > 0 ? ('已订阅 ' + count + ' 个群') : '未选择订阅群';
 }
 function refreshGroupSummary() {
   if (typeof setupApi !== 'function') return;
@@ -510,7 +515,7 @@ function renderGroupList() {
     pinnedSection.dataset.emptySection = '1';
     var pinnedEmpty = document.createElement('p');
     pinnedEmpty.className = 'group-empty';
-    pinnedEmpty.textContent = '还没置顶或订阅的群。点群右侧「置顶」，或勾选订阅后保存，就会排到最前。';
+    pinnedEmpty.textContent = '暂无置顶或已订阅群聊';
     pinnedSection.appendChild(pinnedEmpty);
   }
   root.appendChild(pinnedSection);
@@ -518,7 +523,7 @@ function renderGroupList() {
   allSection.className = 'group-category all-groups';
   allSection.dataset.groupSection = 'all';
   var allHeading = document.createElement('h3');
-  allHeading.textContent = '全部群聊（QQ 返回顺序）（' + allRows.length + '）';
+  allHeading.textContent = '全部群聊（' + allRows.length + '）';
   allSection.appendChild(allHeading);
   var allList = document.createElement('div');
   allList.className = 'group-list';
@@ -792,7 +797,7 @@ function saveGroupSelection() {
   if (result) result.textContent = '正在保存…';
   setupApi('/api/subscriptions', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({groups: groups})}).then(function (payload) {
     if (!payload || !payload.applied) throw Error((payload && payload.error) || '服务端未保存订阅');
-    if (result) result.textContent = '订阅已保存并生效：勾选的订阅群会自动进「我的置顶」，也可手动取消或置顶。';
+    if (result) result.textContent = '已保存订阅（共 ' + groups.length + ' 个群）。';
     updateGroupSummary(groups.length);
     var next = Object.create(null);
     (groupLastRows || []).forEach(function (g) { next[g.group_id] = {selected: groups.indexOf(g.group_id) >= 0, name: g.name, last_active_at: g.last_active_at}; });

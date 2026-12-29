@@ -426,7 +426,7 @@ function notifyWxConnectSettled(job, live) {
 function renderWxConnectJob(job, resumed) {
   var button = document.getElementById('wx-connect');
   if (!job || !job.state || job.state === 'idle') {
-    if (button && button.disabled) { button.disabled = false; button.textContent = '一键接入电脑微信'; }
+    if (button && button.disabled) { button.disabled = false; button.textContent = '一键接入微信'; }
     return 'idle';
   }
   if (job.state === 'running') {
@@ -439,19 +439,19 @@ function renderWxConnectJob(job, resumed) {
     return 'running';
   }
   stopWxConnectPolling();
-  if (button) { button.disabled = false; button.textContent = job.state === 'succeeded' ? '重新接入' : '一键接入电脑微信'; }
+  if (button) { button.disabled = false; button.textContent = job.state === 'succeeded' ? '重新接入' : '一键接入微信'; }
   if (job.state === 'succeeded') {
     var live = wxConnectWasRunning || !resumed;
     wxConnectWasRunning = false;
     var enabled = document.getElementById('wx-enabled');
     if (enabled) enabled.checked = true;
-    setWxConnectStatus('已接入：密钥已保存并开启微信。', 'ok');
+    setWxConnectStatus('微信已接入。', 'ok');
     notifyWxConnectSettled(job, live);
     return 'succeeded';
   }
   wxConnectWasRunning = false;
   var hint = String(job.hint || '').trim();
-  setWxConnectStatus('接入没有完成：' + (job.error || '未知原因') + (hint ? ' ' + hint : ''), 'error');
+  setWxConnectStatus('接入失败：' + (job.error || '请确认电脑端微信已登录') + (hint ? ' ' + hint : ''), 'error');
   notifyWxConnectSettled(job, false);
   return 'failed';
 }
@@ -464,12 +464,11 @@ function pollWxConnect(resumed) {
     var message = String((error && error.message) || error || '未知原因');
     var button = document.getElementById('wx-connect');
     if (button && button.disabled) {
-      // 后台任务可能还在跑：一次网络抖动不能把进度丢下，隔几秒再问。
       wxConnectTimer = setTimeout(function () { pollWxConnect(false); }, 3000);
-      setWxConnectStatus('读取接入进度失败，正在重试：' + message, 'error');
+      setWxConnectStatus('接入状态同步重试中：' + message, 'error');
       return;
     }
-    setWxConnectStatus('读取接入进度失败：' + message + '。点「一键接入电脑微信」重试。', 'error');
+    setWxConnectStatus('接入状态读取失败：' + message, 'error');
   });
 }
 function connectWechat() {
@@ -477,15 +476,15 @@ function connectWechat() {
   wxConnectWasRunning = false;
   var button = document.getElementById('wx-connect');
   if (button) { button.disabled = true; button.textContent = '正在接入…'; }
-  setWxConnectStatus('正在开始接入…', '');
+  setWxConnectStatus('正在接入本机微信…', '');
   return api('/api/wechat/connect', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'}).then(function (v) {
-    if (!v || !v.ok) throw new Error((v && v.error) || '没能开始接入');
+    if (!v || !v.ok) throw new Error((v && v.error) || '无法启动接入');
     renderWxConnectJob(v.job, false);
   }).catch(function (error) {
     var message = String((error && error.message) || error || '未知原因');
-    if (button) { button.disabled = false; button.textContent = '一键接入电脑微信'; }
+    if (button) { button.disabled = false; button.textContent = '一键接入微信'; }
     stopWxConnectPolling();
-    setWxConnectStatus('接入没有完成：' + message + '。再点一次「一键接入电脑微信」重试。', 'error');
+    setWxConnectStatus('接入失败：' + message, 'error');
   });
 }
 // W6：cURL 粘贴提取与手动保存需要在全局（loadSettings 属于第一个 script 的全局作用域）。
@@ -512,13 +511,13 @@ function handleCurlPaste(event){
   var parsed=extractCookieFromCurl(text);
   if(!parsed.looksLikeCurl)return;
   if(event&&event.preventDefault)event.preventDefault();
-  if(!parsed.found){result.textContent='这段内容里没有登录凭证，没能提取。请按 F12 → Network → 右键任意 chaoxing.com 请求 → Copy → Copy as cURL 后再粘贴。';return;}
+  if(!parsed.found){result.textContent='未在粘贴内容中识别到有效登录凭证，请重新复制后粘贴。';return;}
   var current=String(input.value||'').replace(/^\s+|\s+$/g,'');
-  if(current&&current!==parsed.cookie){result.textContent='输入框里已经有登录凭证了，没有自动覆盖：要换成 cURL 里的，请先清空输入框再粘贴。';return;}
+  if(current&&current!==parsed.cookie){result.textContent='输入框已有内容，请先清空后再粘贴新凭证。';return;}
   input.value=parsed.cookie;
-  result.textContent='已从 cURL 中提取出登录凭证，请确认后保存。';
+  result.textContent='已自动提取登录凭证，点击保存即可生效。';
 }
-function cxManualNextStep(){return '按 F12 → Network → 选任意 chaoxing.com 请求 → 右键 Copy → Copy as cURL → 粘贴到下方「手动粘贴登录凭证」，粘贴时会自动提取。';}
+function cxManualNextStep(){return '展开下方「手动填入凭证」，从浏览器开发者工具的网络请求头中复制登录凭证粘贴保存。';}
 
 // —— 装载列表的统一规则：响应回来时不能吞掉用户刚做的编辑 ——
 // 用户在响应回来之前点了「新增」或改过某行时，把这些行先摘出来，
@@ -840,8 +839,8 @@ function updateGroupEntrySummary(kind, count) {
   var node = document.getElementById(id);
   if (!node) return;
   var has = typeof count === 'number' && isFinite(count) && count > 0;
-  if (kind === 'cx') node.textContent = has ? ('已订阅 ' + count + ' 门课程') : '还没选择要订阅的课程';
-  else node.textContent = has ? ('已订阅 ' + count + ' 个群') : '还没选择要订阅的群';
+  if (kind === 'cx') node.textContent = has ? ('已订阅 ' + count + ' 门课程') : '未选择订阅课程';
+  else node.textContent = has ? ('已订阅 ' + count + ' 个群') : '未选择订阅群';
 }
 function groupEmptyNode(kind, payload) {
   var wrap = document.createElement('div');
@@ -1305,7 +1304,7 @@ function openWxPicker() {
   pickerDirty.wechat = false;
   var message = document.getElementById('wx-picker-message');
   var result = document.getElementById('wx-picker-result');
-  if (message) message.textContent = '点「拉取我的群」读取微信群。';
+  if (message) message.textContent = '';
   if (result) result.textContent = '';
   var box = document.getElementById('wx-groups');
   if (box) { box.textContent = ''; box.dataset.gselFilter = 'all'; box.classList.remove('setting-note'); }
@@ -1317,7 +1316,7 @@ function openWxPicker() {
     if (box) {
       var hint = document.createElement('p');
       hint.className = 'setting-note';
-      hint.textContent = '还没拉取微信群。点上面的「拉取我的群」读取。';
+      hint.textContent = '点击「读取群列表」获取本机微信群聊。';
       box.appendChild(hint);
     }
     syncSavedGroupRows('wechat');
@@ -1337,7 +1336,7 @@ function openDtPicker() {
   pickerDirty.dingtalk = false;
   var message = document.getElementById('dt-picker-message');
   var result = document.getElementById('dt-picker-result');
-  if (message) message.textContent = '点「拉取我的群」读取钉钉群。';
+  if (message) message.textContent = '';
   if (result) result.textContent = '';
   var box = document.getElementById('dt-groups');
   if (box) { box.textContent = ''; box.dataset.gselFilter = 'all'; box.classList.remove('setting-note'); }
@@ -1349,7 +1348,7 @@ function openDtPicker() {
     if (box) {
       var hint = document.createElement('p');
       hint.className = 'setting-note';
-      hint.textContent = '还没拉取钉钉群。点上面的「拉取我的群」读取。';
+      hint.textContent = '点击「读取群列表」获取本机钉钉群聊。';
       box.appendChild(hint);
     }
     syncSavedGroupRows('dingtalk');
@@ -1491,10 +1490,10 @@ function openCxPicker() {
   var box = document.getElementById('cx-courses');
   if (box) { box.textContent = ''; box.classList.remove('setting-note'); }
   if (cxLoaded && Array.isArray(cxLastRows)) {
-    if (message) message.textContent = '勾选要订阅的课程后点「保存选择」。';
+    if (message) message.textContent = '';
     renderCxCourses(cxLastRows);
   } else {
-    if (message) message.textContent = '还没拉取课程。点「拉取我的课程」读取。';
+    if (message) message.textContent = '点击「读取课程列表」获取学习通课程。';
     syncSavedCourseRows();
   }
   showGroupPickerDialog('cx');
@@ -1712,13 +1711,31 @@ function loadSettings(restoreScroll) {
   var updateCard = el('section', 'surface update-card');
   updateCard.id = 'update-card';
   updateCard.dataset.settingAnchor = 'update';
-   updateCard.innerHTML = '<div class="section-head"><h2 class="section-title">版本更新</h2><span id="update-current" class="count-pill">读取中…</span></div><p id="update-checked" class="setting-note" role="status" aria-live="polite"></p><fieldset class="login-choice"><legend>更新通道</legend><label><input type="radio" name="update-channel" value="stable"> 正式版（稳定）</label><label><input type="radio" name="update-channel" value="beta"> 测试版（尝鲜）</label></fieldset><label class="preference"><input id="patch-auto" type="checkbox"><span><strong>自动下载更新包</strong><small>新版本和同版本修复包都会在后台下好，不会自己重启；关掉仍可手动检查</small></span></label><p id="patch-auto-result" class="setting-note" role="status" aria-live="polite"></p><p id="update-channel-result" class="setting-note" role="status" aria-live="polite"></p><div class="update-actions"><button id="update-check" class="btn" type="button">检查更新</button><button id="update-apply" class="btn primary" type="button" hidden>下载更新包</button><button id="update-abandon" class="btn" type="button" hidden>放弃本次下载</button><button id="update-rollback" class="btn" type="button" hidden>回到上一版</button></div><p id="update-rollback-result" class="setting-note" role="status" aria-live="polite"></p><div id="update-latest" class="update-latest" hidden><p id="update-latest-title" class="update-latest-title"></p><div id="update-notes" class="update-notes"></div><p id="update-size" class="setting-note"></p><p id="update-pending-note" class="setting-note" hidden>更新包已就绪。点右下角托盘图标 →『重启并更新』，约 10–30 秒后会自动换好并重开。</p><p class="setting-note">更新包下载好后不会自己装；点托盘『重启并更新』才换新版，数据不会丢。</p><a id="update-link" class="setting-note" target="_blank" rel="noopener noreferrer" hidden>查看完整更新说明 ↗</a></div><p id="update-status" class="update-status" role="status" aria-live="polite"></p>';
+   updateCard.innerHTML = '<div class="section-head"><h2 class="section-title">版本更新</h2><span id="update-current" class="count-pill">读取中…</span></div><p id="update-checked" class="setting-note" role="status" aria-live="polite"></p><fieldset class="login-choice"><legend>更新通道</legend><label><input type="radio" name="update-channel" value="stable"> 正式版</label><label><input type="radio" name="update-channel" value="beta"> 测试版</label></fieldset><label class="preference"><input id="patch-auto" type="checkbox"><span><strong>自动下载更新包</strong><small>后台静默下载</small></span></label><p id="patch-auto-result" class="setting-note" role="status" aria-live="polite"></p><p id="update-channel-result" class="setting-note" role="status" aria-live="polite"></p><div class="update-actions"><button id="update-check" class="btn" type="button">检查更新</button><button id="update-apply" class="btn primary" type="button" hidden>下载更新包</button><button id="update-abandon" class="btn" type="button" hidden>放弃下载</button><button id="update-rollback" class="btn" type="button" hidden>回到上一版</button></div><p id="update-rollback-result" class="setting-note" role="status" aria-live="polite"></p><div id="update-latest" class="update-latest" hidden><p id="update-latest-title" class="update-latest-title"></p><div id="update-notes" class="update-notes"></div><p id="update-size" class="setting-note"></p><p id="update-pending-note" class="setting-note" hidden>更新包已就绪，请通过托盘「重启并更新」完成安装。</p><a id="update-link" class="setting-note" target="_blank" rel="noopener noreferrer" hidden>查看更新日志 ↗</a></div><p id="update-status" class="update-status" role="status" aria-live="polite"></p>';
   root.appendChild(updateCard);
   setupUpdateCard();
+   var accountSummaryCard = el('section', 'surface acct-setting-card');
+   accountSummaryCard.id = 'account-setting-card';
+   accountSummaryCard.dataset.settingAnchor = 'profile';
+   accountSummaryCard.innerHTML = '<div class="acct-setting-row">'
+     + '<div class="acct-setting-user">'
+     + '<span id="settings-acct-avatar" class="acct-setting-avatar" aria-hidden="true"></span>'
+     + '<div class="acct-setting-meta"><strong id="settings-acct-name">小诺用户</strong><span id="settings-acct-sub" class="setting-note">未登录</span></div>'
+     + '</div>'
+     + '<div class="acct-setting-actions">'
+     + '<button id="settings-acct-login" class="btn primary" type="button">登录 / 注册</button>'
+     + '<button id="settings-acct-profile" class="btn" type="button" hidden>编辑资料</button>'
+     + '<button id="settings-acct-password" class="btn" type="button" hidden>修改密码</button>'
+     + '</div></div>';
+   root.appendChild(accountSummaryCard);
+   document.getElementById('settings-acct-login').onclick = function () { if (window.NotiAccount) window.NotiAccount.open('login'); };
+   document.getElementById('settings-acct-profile').onclick = function () { if (window.NotiAccount) window.NotiAccount.open('profile'); };
+   document.getElementById('settings-acct-password').onclick = function () { if (window.NotiAccount) window.NotiAccount.open('password'); };
+   if (window.NotiAccount && typeof window.NotiAccount.syncSettingsCard === 'function') window.NotiAccount.syncSettingsCard();
    var backupCard=el('section','surface hosting-settings');
    backupCard.id='backup-card';
    backupCard.dataset.settingAnchor='backup';
-   backupCard.innerHTML='<h2 class="section-title">数据备份</h2><p class="setting-note">只导出本机待办数据，不含登录凭证、配置文件和日志。</p><button id="backup-download" class="btn" type="button">备份数据</button><p id="backup-result" class="setting-note" role="status" aria-live="polite"></p>';
+   backupCard.innerHTML='<div class="section-head"><h2 class="section-title">数据备份</h2><button id="backup-download" class="btn" type="button">导出备份</button></div><p class="setting-note">导出本机待办数据，不含账号与登录凭证。</p><p id="backup-result" class="setting-note" role="status" aria-live="polite"></p>';
    root.appendChild(backupCard);
    document.getElementById('backup-download').onclick=function(){
      var button=this;var result=document.getElementById('backup-result');button.disabled=true;result.textContent='正在生成备份…';
@@ -1727,14 +1744,40 @@ function loadSettings(restoreScroll) {
        return response.blob();
      }).then(function(blob){
        var now=new Date();var date=now.getFullYear()+'-'+('0'+(now.getMonth()+1)).slice(-2)+'-'+('0'+now.getDate()).slice(-2);
-       var url=URL.createObjectURL(blob);var link=document.createElement('a');link.href=url;link.download='noti-backup-'+date+'.zip';document.body.appendChild(link);link.click();link.remove();window.setTimeout(function(){URL.revokeObjectURL(url);},1000);result.textContent='备份下载已开始。';
+       var url=URL.createObjectURL(blob);var link=document.createElement('a');link.href=url;link.download='noti-backup-'+date+'.zip';document.body.appendChild(link);link.click();link.remove();window.setTimeout(function(){URL.revokeObjectURL(url);},1000);result.textContent='已开始下载备份。';
      }).catch(function(error){result.textContent='备份失败：'+error.message;}).then(function(){button.disabled=false;});
    };
-  var cxBox = el('section', 'surface hosting-settings');cxBox.id='chaoxing-settings-card';cxBox.dataset.settingAnchor='chaoxing';
-   cxBox.innerHTML='<h2 class="section-title">学习通</h2><p class="setting-note">只读课程通知，登录凭证只存在本机。</p><label class="preference"><input id="cx-enabled" type="checkbox"><span><strong>启用学习通</strong><small>只同步勾选的课程。</small></span></label><div id="cx-cred-methods"><section id="cx-auto-option" class="cx-auto-block"><div class="cx-cred-actions"><a class="btn primary" href="https://i.chaoxing.com/" target="_blank" rel="noopener noreferrer">打开学习通登录页</a><button id="cx-auto-cred" class="btn" type="button">自动获取登录凭证</button></div><p id="cx-auto-result" class="setting-note" role="status" aria-live="polite">还没获取登录凭证。</p><ul id="cx-auto-attempts" class="setting-note" aria-label="浏览器检查结果"></ul></section><details id="cx-manual-option" class="fold"><summary>自动获取失败？手动粘贴登录凭证</summary><label class="field" for="cx-manual-cred"><span>学习通登录凭证</span><textarea id="cx-manual-cred" rows="5" autocomplete="off" spellcheck="false" placeholder="粘贴登录凭证内容"></textarea></label><button id="cx-manual-cred-save" class="btn" type="button">保存并校验</button><p id="cx-manual-cred-result" class="setting-note" role="status" aria-live="polite"></p></details></div><div class="group-entry"><div class="group-entry-text"><strong>订阅课程</strong><span id="cx-group-entry-summary" role="status" aria-live="polite">还没选择要订阅的课程</span></div><button id="cx-open-courses" class="btn" type="button" aria-haspopup="dialog" aria-controls="cx-picker-dialog">选择订阅课程</button></div><button id="cx-save" class="btn primary" type="button">保存学习通设置</button><p id="cx-status" class="setting-note" role="status" aria-live="polite">正在读取状态…</p><button id="cx-validate" class="btn" type="button">校验登录凭证</button><p id="cx-cred-state" class="setting-note" role="status" aria-live="polite"></p><p id="cx-result" class="setting-note" role="status"></p>';
+  var cxBox = el('section', 'surface hosting-settings ch-card');cxBox.id='chaoxing-settings-card';cxBox.dataset.settingAnchor='chaoxing';
+   cxBox.innerHTML='<div class="ch-head">'
+     +'<div class="ch-title-wrap"><span class="ch-icon ch-icon-cx" aria-hidden="true">学</span><h2 class="section-title">学习通</h2><span class="ch-req ch-req-web">网页登录 · 无需客户端</span></div>'
+     +'<div class="ch-head-right"><span id="cx-status-pill" class="ch-status" data-state="idle">未接入</span><label class="ch-switch" title="启用学习通"><input id="cx-enabled" type="checkbox" aria-label="启用学习通"><i></i></label></div>'
+     +'</div>'
+     +'<div class="ch-steps">'
+     +'<div class="ch-step ch-step-guide" id="cx-cred-methods">'
+     +'<div class="ch-step-main"><span class="ch-step-num">1</span><div class="ch-step-body"><strong class="ch-step-title">接入</strong>'
+     +'<ol class="ch-guide-list">'
+     +'<li><span>在浏览器登录学习通网页</span><a class="ch-guide-link" href="https://i.chaoxing.com/" target="_blank" rel="noopener noreferrer">打开学习通 ↗</a></li>'
+     +'<li><span>回到本页点击「一键接入学习通」</span></li>'
+     +'</ol>'
+     +'<p id="cx-auto-result" class="ch-step-note" role="status" aria-live="polite"></p>'
+     +'<p id="cx-status" class="ch-step-note" role="status" aria-live="polite"></p>'
+     +'<p id="cx-cred-state" class="ch-step-note" role="status" aria-live="polite" hidden></p>'
+     +'<p id="cx-result" class="ch-step-note" role="status" aria-live="polite"></p>'
+     +'<ul id="cx-auto-attempts" class="ch-attempts" aria-label="浏览器检查结果"></ul>'
+     +'</div></div>'
+     +'<div class="ch-step-actions"><button id="cx-auto-cred" class="btn primary" type="button">一键接入学习通</button><button id="cx-validate" class="btn" type="button" hidden>校验凭证</button></div>'
+     +'</div>'
+     +'<div class="ch-step">'
+     +'<div class="ch-step-main"><span class="ch-step-num">2</span><div class="ch-step-body"><strong class="ch-step-title">读取</strong><span id="cx-group-entry-summary" class="ch-step-note" role="status" aria-live="polite">未选择订阅课程</span></div></div>'
+     +'<div class="ch-step-actions"><button id="cx-open-courses" class="btn" type="button" aria-haspopup="dialog" aria-controls="cx-picker-dialog">读取课程</button></div>'
+     +'</div>'
+     +'</div>'
+     +'<details id="cx-manual-option" class="ch-advanced"><summary>无法自动读取？手动填入凭证</summary>'
+     +'<div class="ch-advanced-body"><label class="field" for="cx-manual-cred"><span>登录凭证</span><textarea id="cx-manual-cred" rows="3" autocomplete="off" spellcheck="false" placeholder="粘贴学习通登录凭证内容"></textarea></label>'
+     +'<div class="ch-advanced-actions"><button id="cx-manual-cred-save" class="btn primary" type="button">保存并校验</button><p id="cx-manual-cred-result" class="setting-note" role="status" aria-live="polite"></p></div></div>'
+     +'</details>';
    root.appendChild(cxBox);
    var cxOpenButton=document.getElementById('cx-open-courses');if(cxOpenButton)cxOpenButton.onclick=openCxPicker;
-   // 手动 Cookie 区（卡片此刻才存在）：粘贴 cURL 自动提取 + 保存按钮接线。
    var manualCookieInput=document.getElementById('cx-manual-cred');
    if(manualCookieInput)manualCookieInput.addEventListener('paste',handleCurlPaste);
    var manualCookieButton=document.getElementById('cx-manual-cred-save');
@@ -1742,61 +1785,74 @@ function loadSettings(restoreScroll) {
   var input=document.getElementById('cx-manual-cred');
   var result=document.getElementById('cx-manual-cred-result');
   var cookie=String(input.value||'').replace(/\r/g,'').replace(/\n/g,'').replace(/^\s*Cookie:\s*/i,'').trim();
-  if(!cookie){result.textContent='请粘贴学习通登录凭证。';return;}
-  manualCookieButton.disabled=true;result.textContent='正在保存并校验…';
-  api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chaoxing_cookie:cookie})})
-    .then(function(saved){if(!saved.ok)throw new Error(saved.error||'登录凭证保存失败');return api('/api/chaoxing/cookie/validate',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});})
-    .then(function(validation){if(validation.ok){result.textContent='登录凭证已保存，校验通过。';input.value='';refreshChaoxingCookie();}else{result.textContent=String(validation.error||'登录凭证校验失败');}})
+  if(!cookie){result.textContent='请粘贴登录凭证内容。';return;}
+  manualCookieButton.disabled=true;result.textContent='正在校验…';
+  api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chaoxing_cookie:cookie,chaoxing_enabled:true})})
+    .then(function(saved){if(!saved.ok)throw new Error(saved.error||'保存失败');return api('/api/chaoxing/cookie/validate',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});})
+    .then(function(validation){if(validation.ok){result.textContent='已保存并通过校验。';input.value='';var en=document.getElementById('cx-enabled');if(en)en.checked=true;if(typeof refreshChaoxingCookie==='function')refreshChaoxingCookie();if(settingsRefreshHandlers.chaoxing)settingsRefreshHandlers.chaoxing();}else{result.textContent=String(validation.error||'校验失败，请确认登录未过期');}})
     .catch(function(error){result.textContent=String(error&&error.message||error);})
     .then(function(){manualCookieButton.disabled=false;});
 };
-   var dtBox=el('section','surface hosting-settings dingtalk-settings');dtBox.id='dingtalk-settings-card';dtBox.dataset.settingAnchor='dingtalk';
-    dtBox.innerHTML='<h2 class="section-title">钉钉</h2><p class="setting-note">只读本机钉钉，只同步勾选的群。</p><label class="preference"><input id="dt-enabled" type="checkbox"><span><strong>启用钉钉</strong><small>需先登录电脑版钉钉。</small></span></label><p id="dt-status" class="setting-note" role="status" aria-live="polite">正在检测…</p><div class="group-entry"><div class="group-entry-text"><strong>订阅群</strong><span id="dt-group-entry-summary" role="status" aria-live="polite">还没选择要订阅的群</span></div><button id="dt-open-groups" class="btn" type="button" aria-haspopup="dialog" aria-controls="dt-picker-dialog">选择订阅群</button></div><button id="dt-save" class="btn primary" type="button">保存钉钉设置</button><p id="dt-result" class="setting-note" role="status" aria-live="polite"></p><p id="dt-scan" class="setting-note" role="status" aria-live="polite"></p><div class="rail-actions"><button id="dt-reconnect" class="btn" type="button" hidden>重连监听</button><button id="dt-scan-now" class="btn" type="button">立即扫描一次</button></div>';
+   var dtBox=el('section','surface hosting-settings dingtalk-settings ch-card');dtBox.id='dingtalk-settings-card';dtBox.dataset.settingAnchor='dingtalk';
+    dtBox.innerHTML='<div class="ch-head">'
+      +'<div class="ch-title-wrap"><span class="ch-icon ch-icon-dt" aria-hidden="true">钉</span><h2 class="section-title">钉钉</h2><span class="ch-req">需启动电脑端钉钉</span></div>'
+      +'<div class="ch-head-right"><span id="dt-status-pill" class="ch-status" data-state="idle">未接入</span><label class="ch-switch" title="启用钉钉"><input id="dt-enabled" type="checkbox" aria-label="启用钉钉"><i></i></label></div>'
+      +'</div>'
+      +'<div class="ch-steps">'
+      +'<div class="ch-step">'
+      +'<div class="ch-step-main"><span class="ch-step-num">1</span><div class="ch-step-body"><strong class="ch-step-title">接入</strong><p id="dt-status" class="ch-step-note" role="status" aria-live="polite"></p><p id="dt-result" class="ch-step-note" role="status" aria-live="polite"></p></div></div>'
+      +'<div class="ch-step-actions"><button id="dt-connect" class="btn primary" type="button">一键接入钉钉</button><button id="dt-reconnect" class="btn" type="button" hidden>重新连接</button></div>'
+      +'</div>'
+      +'<div class="ch-step">'
+      +'<div class="ch-step-main"><span class="ch-step-num">2</span><div class="ch-step-body"><strong class="ch-step-title">读取</strong><span id="dt-group-entry-summary" class="ch-step-note" role="status" aria-live="polite">未选择订阅群</span><p id="dt-scan" class="ch-step-note" role="status" aria-live="polite"></p></div></div>'
+      +'<div class="ch-step-actions"><button id="dt-open-groups" class="btn" type="button" aria-haspopup="dialog" aria-controls="dt-picker-dialog">读取群聊</button></div>'
+      +'</div>'
+      +'</div>';
     root.appendChild(dtBox);
     var dtOpenButton=document.getElementById('dt-open-groups');if(dtOpenButton)dtOpenButton.onclick=openDtPicker;
     function renderDingtalkGroups(payload){dtLoaded=true;dtLastPayload=payload;renderGroupPicker('dingtalk',payload);}
-    api('/api/settings').then(function(v){document.getElementById('dt-enabled').checked=!!v.dingtalk_enabled;applyGroupPickerSettingsSnapshot('dingtalk',v);});
-    // 扫描启动失败的真原因不能被 1.5 秒一次的轮询冲掉：拦 30 秒（同 guide.js 的 holdSetupStatus 写法）。
+    api('/api/settings').then(function(v){var en=document.getElementById('dt-enabled');if(en)en.checked=!!v.dingtalk_enabled;applyGroupPickerSettingsSnapshot('dingtalk',v);});
     var wxScanHoldUntil=0;
-    function updateScanStatus(source){if(source==='wechat'&&Date.now()<wxScanHoldUntil)return;api('/api/'+source+'/status').then(function(v){var target=document.getElementById(source==='dingtalk'?'dt-scan':'wx-scan');if(!target)return;if(v.scan_state==='running')target.textContent='⟳ '+(v.scan_stage||'正在扫描…')+' 已用 '+Number(v.scan_elapsed_seconds||0).toFixed(1)+' 秒';else if(v.scan_state==='error'){var scanMsg=v.error_hint||v.last_error||v.scan_stage||'未知错误';if(v.detail)scanMsg+='（'+v.detail+'）';target.textContent='扫描失败：'+scanMsg;}else if(v.last_read_at)target.textContent='最近读取：'+v.last_read_at+(v.last_read_seconds?'，用时 '+Number(v.last_read_seconds).toFixed(1)+' 秒':'');else target.textContent=v.scan_state==='disabled'?'扫描未启用':'等待扫描';}).catch(function(e){var target=document.getElementById(source==='dingtalk'?'dt-scan':'wx-scan');if(target)target.textContent='状态读取失败：'+e.message;});}
- function refreshDingtalkStatus(){api('/api/dingtalk/status').then(function(v){var node=document.getElementById('dt-status');node.textContent=v.state||'状态未知';node.dataset.state=v.running?'ok':(v.enabled?'warn':'');var reconnect=document.getElementById('dt-reconnect');if(reconnect)reconnect.hidden=!(v.enabled&&!v.running&&Number(v.groups||0)>0);updateScanStatus('dingtalk');}).catch(function(e){document.getElementById('dt-status').textContent='状态读取失败：'+e.message;});}
+    function updateScanStatus(source){if(source==='wechat'&&Date.now()<wxScanHoldUntil)return;api('/api/'+source+'/status').then(function(v){var target=document.getElementById(source==='dingtalk'?'dt-scan':'wx-scan');if(!target)return;if(v.scan_state==='running'){target.textContent='正在读取：'+(v.scan_stage||'同步中…')+'（'+Number(v.scan_elapsed_seconds||0).toFixed(1)+'s）';target.dataset.state='';}else if(v.scan_state==='error'){var scanMsg=v.error_hint||v.last_error||v.scan_stage||'读取失败';if(v.detail)scanMsg+='（'+v.detail+'）';target.textContent=scanMsg;target.dataset.state='error';}else if(v.last_read_at){target.textContent='最近读取 '+v.last_read_at;target.dataset.state='';}else{target.textContent='';target.dataset.state='';}}).catch(function(e){var target=document.getElementById(source==='dingtalk'?'dt-scan':'wx-scan');if(target){target.textContent='状态读取失败：'+e.message;target.dataset.state='error';}});}
+ function refreshDingtalkStatus(){api('/api/dingtalk/status').then(function(v){var node=document.getElementById('dt-status');var pill=document.getElementById('dt-status-pill');var btn=document.getElementById('dt-connect');var reconnect=document.getElementById('dt-reconnect');var running=!!v.running, enabled=!!v.enabled;if(pill){pill.textContent=running?'已接入':(enabled?'等待连接':'未接入');pill.dataset.state=running?'ok':(enabled?'warn':'idle');}if(btn){btn.hidden=running;btn.textContent=enabled?'重新接入':'一键接入钉钉';}if(reconnect){reconnect.hidden=!running;}if(node){var detail=v.error_hint||v.last_error||(running?'':(enabled?(v.state||'等待电脑端钉钉运行'):''));node.textContent=detail;node.dataset.state=(v.last_error||v.error_hint)?'error':'';}updateScanStatus('dingtalk');}).catch(function(e){var node=document.getElementById('dt-status');if(node){node.textContent='状态读取失败：'+e.message;node.dataset.state='error';}});}
     settingsRefreshHandlers.dingtalk=refreshDingtalkStatus;
     refreshDingtalkStatus();
-    setupGroupPull({path:'/api/dingtalk/groups',boxId:'dt-groups',buttonId:'dt-load-groups',cancelButtonId:'dt-cancel-groups',idleButtonText:'拉取我的群',busyButtonText:'正在拉取…',busyCopy:'正在读取钉钉群…',longWaitCopy:function(){return '首次读取可能较久，正在扫描数据库…';},render:renderDingtalkGroups});
-     document.getElementById('dt-scan-now').onclick=function(){var button=this;button.disabled=true;api('/api/dingtalk/scan',{method:'POST',body:'{}'}).then(function(v){if(v.started===false){var box=document.getElementById('dt-scan');if(v.already_running){box.textContent=v.message||'扫描正在进行中，等这一轮跑完会自动刷新。';updateScanStatus('dingtalk');}else if(v.ok){box.textContent='未开始扫描：'+(v.error||'先勾选并保存群，或先启用钉钉');}else{box.textContent='扫描启动失败：'+(v.error||'未知原因');}return;}if(!v.ok)throw new Error(v.error||'扫描失败');updateScanStatus('dingtalk');}).catch(function(e){document.getElementById('dt-scan').textContent='扫描启动失败：'+e.message;}).then(function(){button.disabled=false;});}; dingtalkScanTimer = setInterval(function(){updateScanStatus('dingtalk');},1500);
-// 「重连监听」与「保存钉钉设置」走同一条链路：只提交已保存的配置，不拿弹窗里未保存的勾选覆盖白名单。
-function saveDingtalkSettings(){var button=document.getElementById('dt-save');var result=document.getElementById('dt-result');if(button)button.disabled=true;api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dingtalk_enabled:document.getElementById('dt-enabled').checked,dingtalk_group_whitelist:dtSelected.slice()})}).then(function(v){if(!v||!v.ok)throw new Error((v&&v.error)||'保存失败');if(result)result.textContent='已保存，正在重新连接监听…';refreshDingtalkStatus();}).catch(function(e){if(result)result.textContent='保存失败：'+((e&&e.message)||e);}).then(function(){if(button)button.disabled=false;});}
-document.getElementById('dt-save').onclick=saveDingtalkSettings;
-document.getElementById('dt-reconnect').onclick=saveDingtalkSettings;
-    var wxBox=el('section','surface hosting-settings wechat-settings');wxBox.id='wechat-settings-card';wxBox.dataset.settingAnchor='wechat';
-    wxBox.innerHTML='<h2 class="section-title">微信</h2>'
-      +'<p class="setting-note">本机微信登录后，点一下就能接入；全程只读，不会发消息。</p>'
-      +'<p class="wx-connect-row"><button id="wx-connect" class="btn primary" type="button">一键接入电脑微信</button><span id="wx-connect-status" class="setting-note" role="status" aria-live="polite">首次接入约需 3–6 分钟，可以先做别的，关掉页面也不影响。</span></p>'
-      +'<label class="preference"><input id="wx-enabled" type="checkbox"><span><strong>启用微信</strong><small>需先登录电脑版微信。</small></span></label>'
-      +'<p id="wx-status" class="setting-note" role="status" aria-live="polite">正在检测…</p>'
-      +'<p id="wx-storage-hint" class="setting-note" role="status" aria-live="polite" hidden></p>'
-      +'<p id="wx-scan" class="setting-note" role="status" aria-live="polite"></p>'
-      +'<button id="wx-scan-retry" class="btn" type="button" hidden>重试扫描</button>'
-      +'<button id="wx-scan-now" class="btn" type="button">立即扫描一次</button>'
-      +'<div class="group-entry"><div class="group-entry-text"><strong>订阅群</strong><span id="wx-group-entry-summary" role="status" aria-live="polite">还没选择要订阅的群</span></div><button id="wx-open-groups" class="btn" type="button" aria-haspopup="dialog" aria-controls="wx-picker-dialog">选择订阅群</button></div>'
+    setupGroupPull({path:'/api/dingtalk/groups',boxId:'dt-groups',buttonId:'dt-load-groups',cancelButtonId:'dt-cancel-groups',idleButtonText:'读取群列表',busyButtonText:'读取中…',busyCopy:'正在读取钉钉群…',longWaitCopy:function(){return '首次读取较慢，正在扫描本地数据…';},render:renderDingtalkGroups});
+     var dtScanBtn=document.getElementById('dt-scan-now');
+     if(dtScanBtn)dtScanBtn.onclick=function(){var button=this;button.disabled=true;api('/api/dingtalk/scan',{method:'POST',body:'{}'}).then(function(v){var box=document.getElementById('dt-scan');var pRes=document.getElementById('dt-picker-result');if(v.started===false){var msg=v.already_running?(v.message||'正在扫描中，请稍候'):(v.error||'请先勾选订阅群并启用钉钉');if(box)box.textContent=msg;if(pRes)pRes.textContent=msg;updateScanStatus('dingtalk');return;}if(!v.ok)throw new Error(v.error||'扫描失败');if(pRes)pRes.textContent='已触发扫描。';updateScanStatus('dingtalk');}).catch(function(e){var box=document.getElementById('dt-scan');var pRes=document.getElementById('dt-picker-result');if(box)box.textContent='扫描失败：'+e.message;if(pRes)pRes.textContent='扫描失败：'+e.message;}).then(function(){button.disabled=false;});}; dingtalkScanTimer = setInterval(function(){updateScanStatus('dingtalk');},1500);
+function connectDingtalk(){var button=document.getElementById('dt-connect');var reBtn=document.getElementById('dt-reconnect');var result=document.getElementById('dt-result');if(button)button.disabled=true;if(reBtn)reBtn.disabled=true;if(result){result.textContent='正在接入本机钉钉…';result.dataset.state='';}api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dingtalk_enabled:true,dingtalk_group_whitelist:dtSavedSelected.slice()})}).then(function(v){if(!v||!v.ok)throw new Error((v&&v.error)||'接入失败');var en=document.getElementById('dt-enabled');if(en)en.checked=true;if(result){result.textContent='已触发接入，请确保电脑端钉钉已登录。';result.dataset.state='ok';}refreshDingtalkStatus();}).catch(function(e){if(result){result.textContent='接入失败：'+((e&&e.message)||e);result.dataset.state='error';}}).then(function(){if(button)button.disabled=false;if(reBtn)reBtn.disabled=false;});}
+document.getElementById('dt-connect').onclick=connectDingtalk;
+document.getElementById('dt-reconnect').onclick=connectDingtalk;
+    var wxBox=el('section','surface hosting-settings wechat-settings ch-card');wxBox.id='wechat-settings-card';wxBox.dataset.settingAnchor='wechat';
+    wxBox.innerHTML='<div class="ch-head">'
+      +'<div class="ch-title-wrap"><span class="ch-icon ch-icon-wx" aria-hidden="true">微</span><h2 class="section-title">微信</h2><span class="ch-req">需启动电脑端微信</span></div>'
+      +'<div class="ch-head-right"><span id="wx-status-pill" class="ch-status" data-state="idle">未接入</span><label class="ch-switch" title="启用微信"><input id="wx-enabled" type="checkbox" aria-label="启用微信"><i></i></label></div>'
+      +'</div>'
+      +'<div class="ch-steps">'
+      +'<div class="ch-step">'
+      +'<div class="ch-step-main"><span class="ch-step-num">1</span><div class="ch-step-body"><strong class="ch-step-title">接入</strong>'
+      +'<p id="wx-connect-status" class="ch-step-note" role="status" aria-live="polite"></p>'
+      +'<p id="wx-status" class="ch-step-note" role="status" aria-live="polite"></p>'
+      +'<p id="wx-storage-hint" class="ch-step-note" role="status" aria-live="polite" hidden></p>'
+      +'<p id="wx-result" class="ch-step-note" role="status" aria-live="polite"></p>'
+      +'</div></div>'
+      +'<div class="ch-step-actions"><button id="wx-connect" class="btn primary" type="button">一键接入微信</button></div>'
+      +'</div>'
+      +'<div class="ch-step">'
+      +'<div class="ch-step-main"><span class="ch-step-num">2</span><div class="ch-step-body"><strong class="ch-step-title">读取</strong><span id="wx-group-entry-summary" class="ch-step-note" role="status" aria-live="polite">未选择订阅群</span><p id="wx-scan" class="ch-step-note" role="status" aria-live="polite"></p></div></div>'
+      +'<div class="ch-step-actions"><button id="wx-open-groups" class="btn" type="button" aria-haspopup="dialog" aria-controls="wx-picker-dialog">读取群聊</button></div>'
+      +'</div>'
+      +'</div>'
+      +'<details class="ch-advanced"><summary>高级选项</summary><div class="ch-advanced-body">'
       +'<label class="field"><span>扫描间隔（秒）</span><input id="wx-interval" type="number" min="30" step="30" inputmode="numeric"></label>'
-      +'<button id="wx-save" class="btn primary" type="button">保存微信设置</button>'
-      +'<p id="wx-result" class="setting-note" role="status" aria-live="polite"></p>'
-      +'<details id="wx-key-guide" class="fold"><summary>取不到密钥？手动填写</summary>'
-      +'<ol class="setting-note wx-key-steps"><li>用 <a href="https://github.com/search?q=wechat-dump-rs&amp;type=repositories" target="_blank" rel="noopener noreferrer">wechat-dump-rs</a> 或 <a href="https://github.com/search?q=PyWxDump&amp;type=repositories" target="_blank" rel="noopener noreferrer">PyWxDump</a> 取当前登录微信的密钥（32 字节，通常显示成 64 位十六进制）。运行前先看该工具的说明。</li><li>粘到下面，点「保存密钥」，保存即生效。</li></ol>'
-      +'<label class="field"><span>微信数据库密钥（64 位十六进制）</span><input id="wx-key" type="text" autocomplete="off" spellcheck="false" placeholder="粘贴 64 位十六进制，例如 0123456789abcdef…"></label>'
-      +'<button id="wx-key-save" class="btn" type="button">保存密钥</button>'
-      +'<p id="wx-key-status" class="setting-note" role="status" aria-live="polite">正在读取密钥状态…</p>'
-      +'<p class="setting-note">也可以在 .env 里写一行 <code>NOTI_WECHAT_KEY=&lt;64 位十六进制 raw key&gt;</code>（旧方法）。</p>'
-      +'</details>'
-      +'<label class="field"><span>微信数据目录（可选）</span><input id="wx-dir-input" type="text" autocomplete="off" spellcheck="false" placeholder="D:\\Wechat files"></label>'
-      +'<button id="wx-dir-save" class="btn" type="button">保存目录</button>'
-      +'<p class="setting-note">留空自动查找；改过存储位置时，填微信「设置 → 文件管理」里的目录。<strong>保存即生效。</strong></p>'
-      +'<p id="wx-dir-status" class="setting-note" role="status" aria-live="polite"></p>';
+      +'<div class="ch-advanced-actions"><button id="wx-save" class="btn" type="button">保存间隔</button></div>'
+      +'<label class="field"><span>数据目录（留空自动查找）</span><input id="wx-dir-input" type="text" autocomplete="off" spellcheck="false" placeholder="微信设置 → 文件管理中的路径"></label>'
+      +'<div class="ch-advanced-actions"><button id="wx-dir-save" class="btn" type="button">保存目录</button><p id="wx-dir-status" class="setting-note" role="status" aria-live="polite"></p></div>'
+      +'</div></details>';
     root.appendChild(wxBox);
     var wxOpenButton=document.getElementById('wx-open-groups');if(wxOpenButton)wxOpenButton.onclick=openWxPicker;
     function renderWechatGroups(payload){wxLoaded=true;wxLastPayload=payload;renderGroupPicker('wechat',payload);}
-    function refreshWechatStatus(){api('/api/wechat/status').then(function(v){updateScanStatus('wechat');var node=document.getElementById('wx-status');var parts=[v.state||'状态未知'];var groups=Number(v.groups||0);if(!v.running&&groups>0)parts.push('已选 '+groups+' 个群');if(v.last_read_at)parts.push('上次读取 '+v.last_read_at+'（'+v.last_read_seconds+'s）');if(v.manual_key)parts.push('已配置密钥');if(v.storage_dir)parts.push('数据目录：'+v.storage_dir);var failed=v.scan_state==='error';var hasError=!!(failed||v.last_error);if(v.error_hint&&hasError)parts.push(v.error_hint);node.textContent=parts.join(' · ');node.dataset.state=hasError||v.available===false?'error':(v.running?'ok':'');if(v.last_error)node.title='原始报错：'+v.last_error;else node.removeAttribute('title');var hintEl=document.getElementById('wx-storage-hint');if(hintEl){var hint=String(v.hint||'').trim();hintEl.hidden=!hint;hintEl.textContent=hint;}var retry=document.getElementById('wx-scan-retry');if(retry)retry.hidden=!(failed||(v.error_hint&&hasError));refreshWechatKeyStatus(!!v.manual_key);}).catch(function(e){document.getElementById('wx-status').textContent='状态读取失败：'+e.message;});}
+    function refreshWechatStatus(){api('/api/wechat/status').then(function(v){updateScanStatus('wechat');var node=document.getElementById('wx-status');var pill=document.getElementById('wx-status-pill');var failed=v.scan_state==='error';var hasError=!!(failed||v.last_error||v.available===false);if(pill){pill.textContent=v.running?'已接入':(hasError?'异常':(v.enabled?'待接入':'未接入'));pill.dataset.state=v.running?'ok':(hasError?'bad':(v.enabled?'warn':'idle'));}var parts=[];if(v.error_hint&&hasError)parts.push(v.error_hint);else if(v.last_error)parts.push(v.last_error);else if(v.storage_dir&&v.running)parts.push('数据目录：'+v.storage_dir);if(node){node.textContent=parts.join(' · ');node.dataset.state=hasError?'error':(v.running?'ok':'');if(v.last_error)node.title=v.last_error;else node.removeAttribute('title');}var hintEl=document.getElementById('wx-storage-hint');if(hintEl){var hint=String(v.hint||'').trim();hintEl.hidden=!hint;hintEl.textContent=hint;}var retry=document.getElementById('wx-scan-retry');if(retry)retry.hidden=!(failed||(v.error_hint&&hasError));refreshWechatKeyStatus(!!v.manual_key);}).catch(function(e){var node=document.getElementById('wx-status');if(node){node.textContent='状态读取失败：'+e.message;node.dataset.state='error';}});}
     settingsRefreshHandlers.wechat=refreshWechatStatus;
     // —— 微信 4.1.x 手动密钥引导：只做「校验 + 提交」，不假装成功、不回显内容 ——
     var wxKeySavedInSession = false;
@@ -1831,7 +1887,7 @@ function setWechatDirStatus(text, state) {
 }
 // 关于与支持面板底部：咖啡入口/视图、贡献头像。面板是静态的，重复绑定用 onclick 赋值覆盖。
 var CONTRIBUTORS = [
-  {name: 'uaftkmao', avatar: 'https://github.com/uaftkmao.png', main: true}
+  {name: 'uaftkmao', avatar: 'data:image/jpeg;base64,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', url: 'https://github.com/uaftkmao', main: true}
 ];
 function setupAboutExtras() {
   var open = document.getElementById('coffee-open');
@@ -1883,7 +1939,14 @@ function setupAboutExtras() {
       fallback.setAttribute('role', 'img');
       fallback.setAttribute('aria-label', person.name || '贡献者');
       fallback.title = person.name || '';
-      if (!person.avatar) { avatars.appendChild(fallback); return; }
+      var wrap = fallback;
+      if (person.url) {
+        wrap = document.createElement('a');
+        wrap.href = person.url; wrap.target = '_blank'; wrap.rel = 'noopener noreferrer';
+        wrap.setAttribute('aria-label', (person.name || '贡献者') + ' 的 GitHub 主页');
+        wrap.appendChild(fallback);
+      }
+      if (!person.avatar) { avatars.appendChild(wrap); return; }
       var img = document.createElement('img');
       img.className = 'contributor-avatar' + (person.main ? ' is-main' : '');
       img.alt = person.name || '贡献者';
@@ -1892,7 +1955,8 @@ function setupAboutExtras() {
       // 本地无网时换成首字母圆，不留破图。
       img.onerror = function () { img.replaceWith(fallback); };
       img.src = person.avatar;
-      avatars.appendChild(img);
+      if (person.url) { wrap.replaceChildren(img); avatars.appendChild(wrap); }
+      else avatars.appendChild(img);
     });
     var more = document.createElement('span');
     more.className = 'contributor-avatar is-placeholder';
@@ -1966,66 +2030,76 @@ function saveWechatKey() {
       }
     };
     pollWxConnect(true);
-    setupGroupPull({path:'/api/wechat/groups',boxId:'wx-groups',buttonId:'wx-load-groups',cancelButtonId:'wx-cancel-groups',idleButtonText:'拉取我的群',busyButtonText:'正在拉取…',busyCopy:'正在读取微信群，首次可能要 3–6 分钟，可以点「取消拉取」。',longWaitCopy:function(seconds){return '还在读取微信群（已等 '+seconds+' 秒），首次可能要 3–6 分钟，先别关窗口…';},render:renderWechatGroups,after:refreshWechatStatus});
-    // 「立即扫描一次」和「重试扫描」是同一条链路：失败了就点重试，不用自己找按钮。
-    function scanWechat(){var button=document.getElementById('wx-scan-now');var retry=document.getElementById('wx-scan-retry');if(button)button.disabled=true;if(retry)retry.disabled=true;api('/api/wechat/scan',{method:'POST',body:'{}'}).then(function(v){var box=document.getElementById('wx-scan');if(v.started===false){if(v.already_running){box.textContent=v.message||'扫描正在进行中，等这一轮跑完会自动刷新。';updateScanStatus('wechat');}else if(v.ok){wxScanHoldUntil=Date.now()+30000;box.textContent='未开始扫描：'+(v.error||'先勾选「我的群」并保存，或先启用微信');if(retry)retry.hidden=false;}else{wxScanHoldUntil=Date.now()+30000;var why=String(v.error||'未知原因');if(v.detail)why+='（'+v.detail+'）';box.textContent='扫描启动失败：'+why;if(retry)retry.hidden=false;}return;}if(!v.ok)throw new Error(v.error||'扫描失败');box.textContent='正在扫描…';updateScanStatus('wechat');}).catch(function(e){wxScanHoldUntil=Date.now()+30000;var box=document.getElementById('wx-scan');box.textContent='扫描启动失败：'+String((e&&e.message)||e);if(retry)retry.hidden=false;}).then(function(){if(button)button.disabled=false;if(retry)retry.disabled=false;refreshWechatStatus();});}
-    document.getElementById('wx-scan-now').onclick=scanWechat;
-    document.getElementById('wx-scan-retry').onclick=scanWechat; wechatScanTimer = setInterval(function(){updateScanStatus('wechat');},1500);
+    setupGroupPull({path:'/api/wechat/groups',boxId:'wx-groups',buttonId:'wx-load-groups',cancelButtonId:'wx-cancel-groups',idleButtonText:'读取群列表',busyButtonText:'读取中…',busyCopy:'正在读取微信群，首次可能耗时较长。',longWaitCopy:function(seconds){return '正在读取微信群（已耗时 '+seconds+' 秒）…';},render:renderWechatGroups,after:refreshWechatStatus});
+    function scanWechat(){var button=document.getElementById('wx-scan-now');var retry=document.getElementById('wx-scan-retry');if(button)button.disabled=true;if(retry)retry.disabled=true;api('/api/wechat/scan',{method:'POST',body:'{}'}).then(function(v){var box=document.getElementById('wx-scan');var pRes=document.getElementById('wx-picker-result');if(v.started===false){var msg='';if(v.already_running){msg=v.message||'正在扫描中，请稍候';updateScanStatus('wechat');}else if(v.ok){wxScanHoldUntil=Date.now()+30000;msg=v.error||'请先勾选订阅群并启用微信';if(retry)retry.hidden=false;}else{wxScanHoldUntil=Date.now()+30000;msg='扫描失败：'+String(v.error||'未知原因')+(v.detail?'（'+v.detail+'）':'');if(retry)retry.hidden=false;}if(box)box.textContent=msg;if(pRes)pRes.textContent=msg;return;}if(!v.ok)throw new Error(v.error||'扫描失败');if(box)box.textContent='正在扫描…';if(pRes)pRes.textContent='已触发扫描。';updateScanStatus('wechat');}).catch(function(e){wxScanHoldUntil=Date.now()+30000;var msg='扫描失败：'+String((e&&e.message)||e);var box=document.getElementById('wx-scan');var pRes=document.getElementById('wx-picker-result');if(box)box.textContent=msg;if(pRes)pRes.textContent=msg;if(retry)retry.hidden=false;}).then(function(){if(button)button.disabled=false;if(retry)retry.disabled=false;refreshWechatStatus();});}
+    var wxScanBtn=document.getElementById('wx-scan-now');if(wxScanBtn)wxScanBtn.onclick=scanWechat;
+    var wxScanRetryBtn=document.getElementById('wx-scan-retry');if(wxScanRetryBtn)wxScanRetryBtn.onclick=scanWechat;
+    wechatScanTimer = setInterval(function(){updateScanStatus('wechat');},1500);
     document.getElementById('wx-connect').onclick=connectWechat;
-    document.getElementById('wx-key-save').onclick=saveWechatKey;
-    document.getElementById('wx-key').addEventListener('keydown',function(event){if(event.key==='Enter'){event.preventDefault();saveWechatKey();}});
-document.getElementById('wx-save').onclick=function(){var button=this;var interval=parseInt(document.getElementById('wx-interval').value,10);var intervalClamped=false;if(!interval){interval=300;}if(interval<30){interval=30;intervalClamped=true;}var body={wechat_enabled:document.getElementById('wx-enabled').checked,wechat_scan_interval_seconds:interval};if(button)button.disabled=true;var result=document.getElementById('wx-result');if(result)result.textContent='正在保存…';api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(v){if(!v||!v.ok)throw new Error((v&&v.error)||'保存失败');if(result)result.textContent=intervalClamped?'已保存。扫描间隔最少 30 秒，已按 30 秒保存。':'已保存。';refreshWechatStatus();}).catch(function(e){if(result)result.textContent='保存失败：'+((e&&e.message)||e);}).then(function(){if(button)button.disabled=false;});};    // 学习通：已保存快照与弹窗状态由上面的公共选择器管理。
-    function renderChaoxingStatus(v){var status=document.getElementById('cx-status');if(!status)return;status.textContent='上次同步时间：'+(v.last_sync_at||'暂无')+' · 登录凭证状态：'+(v.expired?'已过期，需重新粘贴':(v.has_cookie?'有效':'还没设置'));} settingsRefreshHandlers.chaoxing=function(){api('/api/chaoxing/status').then(renderChaoxingStatus).catch(function(){});}; api('/api/settings').then(function(v){document.getElementById('cx-enabled').checked=!!v.chaoxing_enabled;applyGroupPickerSettingsSnapshot('cx',v);document.getElementById('cx-result').textContent=v.chaoxing_cookie&&v.chaoxing_cookie.has_cookie?'已配置（不显示内容）':'还没设置登录凭证';renderChaoxingStatus(v.chaoxing_status||v);});
-    saveEnabledToggle('cx-enabled','cx-result','chaoxing_enabled');
-    function cxFailureNote(category,source,nextStep){if(category==='decrypt_failed')return chaoxingCategoryHelp(category,source)+' 下一步：'+cxManualNextStep();return chaoxingCategoryHelp(category,source)+(nextStep?' 下一步：'+nextStep:'');}
-    function chaoxingCategoryHelp(category,source){var browser=cxBrowserName(source);if(category==='browser_locked')return browser+' 的登录凭证库和副本都读不到（可能被独占）。请先完全退出它（含托盘和后台进程），再用另一浏览器或手机重新打开小诺设置页后重试。';if(category==='no_chaoxing_cookie')return browser+' 的登录凭证库里没有 chaoxing.com 的登录记录。请先用这个浏览器登录学习通，再重试。';if(category==='decrypt_failed')return '已找到学习通登录凭证，但新版浏览器（Edge / Chrome 127+）把它加密了（App-Bound 加密保护 v20），第三方程序无法自动读取，这不是你的配置问题。请改用「复制为 cURL」方式手动粘一次。';return '没有找到 '+browser+' 可读的登录凭证库。请先安装或启动一次浏览器、登录学习通，再重试。';}
-    function renderCxAttempts(rows){var box=document.getElementById('cx-auto-attempts');box.textContent='';(rows||[]).forEach(function(row){var item=document.createElement('li');var text=cxBrowserName(row.source)+'：'+(row.ok?'已读取学习通登录凭证':(row.error||chaoxingCategoryHelp(row.category,row.source)));if(row.detail)text+='（'+row.detail+'）';var rowNextStep=row.category==='decrypt_failed'?cxManualNextStep():row.next_step;if(!row.ok&&rowNextStep)text+=' 下一步：'+rowNextStep;item.textContent=text;box.appendChild(item);});}
-    function setCxStep(step, state, text) {
-      var p = document.getElementById('cx-step-' + step + '-state');
-      if (!p) return;
-      p.textContent = text;
-      var t = { done: 'var(--teal)', error: 'var(--red)', active: 'var(--amber)' }[state];
-      p.style.color = t || '';
-      p.style.borderColor = t || '';
+    var _wks=document.getElementById('wx-key-save');if(_wks)_wks.onclick=saveWechatKey;
+    var _wk=document.getElementById('wx-key');if(_wk)_wk.addEventListener('keydown',function(event){if(event.key==='Enter'){event.preventDefault();saveWechatKey();}});
+document.getElementById('wx-save').onclick=function(){var button=this;var interval=parseInt(document.getElementById('wx-interval').value,10);var intervalClamped=false;if(!interval){interval=300;}if(interval<30){interval=30;intervalClamped=true;}var body={wechat_enabled:document.getElementById('wx-enabled').checked,wechat_scan_interval_seconds:interval};if(button)button.disabled=true;var result=document.getElementById('wx-result');if(result)result.textContent='正在保存…';api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(v){if(!v||!v.ok)throw new Error((v&&v.error)||'保存失败');if(result)result.textContent=intervalClamped?'扫描间隔已按最小值 30 秒保存。':'扫描间隔已保存。';refreshWechatStatus();}).catch(function(e){if(result)result.textContent='保存失败：'+((e&&e.message)||e);}).then(function(){if(button)button.disabled=false;});};
+    function renderChaoxingStatus(v){
+      var status=document.getElementById('cx-status');
+      var pill=document.getElementById('cx-status-pill');
+      var valBtn=document.getElementById('cx-validate');
+      var has=!!(v&&v.has_cookie), expired=!!(v&&v.expired);
+      if(pill){pill.textContent=expired?'凭证过期':(has?'已接入':'未接入');pill.dataset.state=expired?'bad':(has?'ok':'idle');}
+      if(valBtn)valBtn.hidden=!has;
+      if(!status)return;
+      if(expired){status.textContent='登录凭证已过期，请重新接入。';status.dataset.state='error';}
+      else if(has){status.textContent=v.last_sync_at?('上次同步 '+v.last_sync_at):'凭证有效';status.dataset.state='ok';}
+      else{status.textContent='';status.dataset.state='';}
     }
-    function updateCxGuide(category){if(!category){setCxStep('login','done','已检测到登录态');setCxStep('exit','done','登录凭证库副本可读取');setCxStep('retry','done','自动获取成功');return;}if(category==='browser_locked'){setCxStep('login','done','已找到浏览器配置');setCxStep('exit','error','数据库副本也无法读取');setCxStep('retry','pending','换浏览器或手机打开本页后再重试');return;}if(category==='no_chaoxing_cookie'){setCxStep('login','error','未找到登录态');setCxStep('exit','pending','先登录学习通');setCxStep('retry','pending','登录后回本页重试');return;}if(category==='decrypt_failed'){setCxStep('login','done','已找到登录态');setCxStep('exit','error','浏览器已加密（v20），自动读不了');setCxStep('retry','pending','改用手动粘贴登录凭证（见「高级」）');return;}setCxStep('login','pending','先安装浏览器并登录');setCxStep('exit','pending','登录后回本页重试');setCxStep('retry','pending','完成前两步后重试');}
-    document.getElementById('cx-auto-cred').onclick=function(){var button=this;button.disabled=true;var note=document.getElementById('cx-auto-result');var done=function(){button.disabled=false;};try{setCxStep('login','active','请确认已登录');setCxStep('exit','active','正在复制登录凭证库副本');setCxStep('retry','active','正在逐个检查浏览器');note.textContent='正在依次检查 Edge、Chrome 和其他 Chromium 浏览器…';api('/api/chaoxing/auto_cookie',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',timeoutMs:120000}).then(function(v){renderCxAttempts(v.attempts||[]);if(!v.ok){updateCxGuide(v.category||'browser_unavailable');note.textContent=cxFailureNote(v.category,v.source,v.next_step);return;}updateCxGuide('');note.textContent='已从 '+cxBrowserName(v.source)+' 自动获取并验证登录凭证，发现 '+(v.courses||0)+' 门课程。';document.getElementById('cx-result').textContent='已配置（不显示内容）';document.getElementById('cx-enabled').checked=true;api('/api/settings').then(function(s){applyGroupPickerSettingsSnapshot('cx',s);});}).catch(function(e){updateCxGuide('browser_unavailable');note.textContent='自动读取失败：'+e.message+'。请先用托盘右键「读取学习通登录凭证」；仍失败时可展开「手动粘贴登录凭证」，也可以再试一次。';}).then(done,done);}catch(e){note.textContent='自动读取没能开始，可以再试一次。';done();}};
-    document.getElementById('cx-save').onclick=function(){var button=this;var payload={chaoxing_enabled:document.getElementById('cx-enabled').checked};button.disabled=true;button.textContent='保存中…';document.getElementById('cx-result').textContent='正在保存…';Promise.race([api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}),new Promise(function(_,reject){setTimeout(function(){reject(new Error('保存超时：请求没有响应，请刷新页面或改用托盘导入'));},20000);})]).then(function(v){if(!v||!v.ok)throw new Error((v&&v.error)||'服务端未保存设置');if(typeof v.chaoxing_enabled==='boolean')document.getElementById('cx-enabled').checked=v.chaoxing_enabled;document.getElementById('cx-result').textContent='已保存。';api('/api/chaoxing/status').then(renderChaoxingStatus);}).catch(function(e){document.getElementById('cx-result').textContent=e.message.indexOf('保存超时：')===0?e.message:'保存失败：'+e.message;}).then(function(){button.disabled=false;button.textContent='保存学习通设置';});};
+    settingsRefreshHandlers.chaoxing=function(){api('/api/chaoxing/status').then(renderChaoxingStatus).catch(function(){});};
+    api('/api/settings').then(function(v){var en=document.getElementById('cx-enabled');if(en)en.checked=!!v.chaoxing_enabled;applyGroupPickerSettingsSnapshot('cx',v);renderChaoxingStatus(v.chaoxing_status||(v.chaoxing_cookie&&{has_cookie:!!v.chaoxing_cookie.has_cookie})||{});});
+    saveEnabledToggle('cx-enabled','cx-result','chaoxing_enabled',settingsRefreshHandlers.chaoxing);
+    function cxFailureNote(category,source,nextStep){if(category==='decrypt_failed')return chaoxingCategoryHelp(category,source)+' '+cxManualNextStep();return chaoxingCategoryHelp(category,source)+(nextStep?' '+nextStep:'');}
+    function chaoxingCategoryHelp(category,source){var browser=cxBrowserName(source);if(category==='browser_locked')return browser+' 数据被占用，请完全退出该浏览器后重试。';if(category==='no_chaoxing_cookie')return '未在 '+browser+' 中检测到学习通登录状态，请先登录学习通网页后再试。';if(category==='decrypt_failed')return '当前浏览器限制自动读取登录状态，请改用下方手动填入凭证。';return '未检测到 '+browser+' 的登录信息，请先在浏览器中登录学习通。';}
+    function renderCxAttempts(rows){var box=document.getElementById('cx-auto-attempts');if(!box)return;box.textContent='';(rows||[]).forEach(function(row){if(row.ok)return;var item=document.createElement('li');item.textContent=cxBrowserName(row.source)+'：'+(row.error||chaoxingCategoryHelp(row.category,row.source));box.appendChild(item);});}
+    document.getElementById('cx-auto-cred').onclick=function(){var button=this;button.disabled=true;var note=document.getElementById('cx-auto-result');var done=function(){button.disabled=false;};try{if(note){note.textContent='正在检测浏览器登录状态…';note.dataset.state='';}api('/api/chaoxing/auto_cookie',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',timeoutMs:120000}).then(function(v){renderCxAttempts(v.attempts||[]);if(!v.ok){if(note){note.textContent=cxFailureNote(v.category,v.source,v.next_step);note.dataset.state='error';}return;}if(note){note.textContent='已通过 '+cxBrowserName(v.source)+' 接入，检测到 '+(v.courses||0)+' 门课程。';note.dataset.state='ok';}var en=document.getElementById('cx-enabled');if(en)en.checked=true;api('/api/settings').then(function(s){applyGroupPickerSettingsSnapshot('cx',s);renderChaoxingStatus(s.chaoxing_status||{has_cookie:true});});}).catch(function(e){if(note){note.textContent='自动读取失败：'+e.message+'。可展开下方「手动填入凭证」。';note.dataset.state='error';}}).then(done,done);}catch(e){if(note){note.textContent='自动读取未能启动，请重试。';note.dataset.state='error';}done();}};
 
   var themeBox = document.createElement('section'); themeBox.className='surface hosting-settings'; themeBox.dataset.settingAnchor='appearance';
-  themeBox.innerHTML='<h2 class="section-title">外观</h2><p class="setting-note">以下选项只保存在当前浏览器。</p>'
+  themeBox.innerHTML='<h2 class="section-title">主题与外观</h2>'
     +'<fieldset id="pref-font-scale" class="theme-choice-list"><legend>字号</legend>'
-    +'<label class="theme-option"><input name="pref-font-scale" type="radio" value="default"><span class="theme-option-body"><strong>默认</strong><small>标准大小</small></span></label>'
-    +'<label class="theme-option"><input name="pref-font-scale" type="radio" value="large"><span class="theme-option-body"><strong>偏大</strong><small>整体放大一档</small></span></label>'
-    +'<label class="theme-option"><input name="pref-font-scale" type="radio" value="xlarge"><span class="theme-option-body"><strong>很大</strong><small>整体放大两档</small></span></label>'
+    +'<label class="theme-option"><input name="pref-font-scale" type="radio" value="default"><span class="theme-option-body"><strong>标准</strong></span></label>'
+    +'<label class="theme-option"><input name="pref-font-scale" type="radio" value="large"><span class="theme-option-body"><strong>偏大</strong></span></label>'
+    +'<label class="theme-option"><input name="pref-font-scale" type="radio" value="xlarge"><span class="theme-option-body"><strong>很大</strong></span></label>'
     +'<p id="pref-font-scale-note" class="setting-note"></p></fieldset>'
     +'<fieldset id="pref-theme" class="theme-choice-list"><legend>主题</legend>'
-    +'<label class="theme-option"><input name="pref-theme" type="radio" value="auto"><span class="theme-option-body"><strong>跟随系统</strong><small>随系统深浅色切换</small></span></label>'
-    +'<label class="theme-option"><input name="pref-theme" type="radio" value="light"><span class="theme-option-body"><strong>浅色</strong><small>始终浅色</small></span></label>'
-    +'<label class="theme-option"><input name="pref-theme" type="radio" value="dark"><span class="theme-option-body"><strong>深色</strong><small>始终深色</small></span></label>'
+    +'<label class="theme-option"><input name="pref-theme" type="radio" value="auto"><span class="theme-option-body"><strong>跟随系统</strong></span></label>'
+    +'<label class="theme-option"><input name="pref-theme" type="radio" value="light"><span class="theme-option-body"><strong>浅色</strong></span></label>'
+    +'<label class="theme-option"><input name="pref-theme" type="radio" value="dark"><span class="theme-option-body"><strong>深色</strong></span></label>'
     +'<p id="pref-theme-note" class="setting-note"></p></fieldset>'
-    +'<fieldset class="preference-list local-preferences"><legend>界面动效</legend><label class="preference"><input id="pref-motion-enabled" type="checkbox"><span><strong>轻微动效</strong><small id="pref-motion-note"></small></span></label></fieldset>'
+    +'<label class="field"><span>概览称呼</span><input id="pref-display-name" class="input" type="text" placeholder="同学" maxlength="12" autocomplete="off"></label>'
+    +'<fieldset class="preference-list local-preferences"><legend>界面动效</legend><label class="preference"><input id="pref-motion-enabled" type="checkbox"><span><strong>界面动效</strong><small id="pref-motion-note"></small></span></label></fieldset>'
     +'<fieldset id="pref-accent" class="theme-choice-list"><legend>强调色</legend>'
     +'<div class="accent-swatches" role="radiogroup" aria-label="强调色">'
-    +'<button type="button" class="accent-swatch" role="radio" aria-checked="true" data-accent="#2358C8" data-accent-soft="rgba(35,88,200,.12)" aria-label="晴空蓝" title="晴空蓝" style="background:#2358C8"></button>'
-    +'<button type="button" class="accent-swatch" role="radio" aria-checked="false" data-accent="#8B5E74" data-accent-soft="#EFE1E7" aria-label="梅紫" title="梅紫" style="background:#8B5E74"></button>'
-    +'<button type="button" class="accent-swatch" role="radio" aria-checked="false" data-accent="#B0713F" data-accent-soft="#F3E4D6" aria-label="赭橙" title="赭橙" style="background:#B0713F"></button>'
-    +'<button type="button" class="accent-swatch" role="radio" aria-checked="false" data-accent="#5E7B8B" data-accent-soft="#DFE7EB" aria-label="黛蓝" title="黛蓝" style="background:#5E7B8B"></button>'
-    +'<button type="button" class="accent-swatch" role="radio" aria-checked="false" data-accent="#6E6A5E" data-accent-soft="#E6E4DD" aria-label="石墨" title="石墨" style="background:#6E6A5E"></button>'
-    +'</div><p class="setting-note">用于主按钮和选中态。</p></fieldset>'
-    +'<fieldset id="pref-notice-tint" class="theme-choice-list"><legend>通知颜色</legend>'
-    +'<div class="accent-swatches" role="radiogroup" aria-label="通知颜色">'
-    +'<button type="button" class="accent-swatch" role="radio" aria-checked="true" data-tint="" aria-label="跟随纸面" title="跟随纸面" style="background:var(--paper-raise)"></button>'
-    +'<button type="button" class="accent-swatch" role="radio" aria-checked="false" data-tint="#2358C8" aria-label="晴空蓝" title="晴空蓝" style="background:color-mix(in srgb,#2358C8 30%,var(--paper-raise))"></button>'
+    +'<button type="button" class="accent-swatch" role="radio" aria-checked="true" data-accent="#3466F5" aria-label="晴空蓝" title="晴空蓝" style="background:#3466F5"></button>'
+    +'<button type="button" class="accent-swatch" role="radio" aria-checked="false" data-accent="#8B5E74" aria-label="梅紫" title="梅紫" style="background:#8B5E74"></button>'
+    +'<button type="button" class="accent-swatch" role="radio" aria-checked="false" data-accent="#0D8867" aria-label="海盐青" title="海盐青" style="background:#0D8867"></button>'
+    +'<button type="button" class="accent-swatch" role="radio" aria-checked="false" data-accent="#5E7B8B" aria-label="黛蓝" title="黛蓝" style="background:#5E7B8B"></button>'
+    +'<button type="button" class="accent-swatch" role="radio" aria-checked="false" data-accent="#4F63D2" aria-label="靛蓝" title="靛蓝" style="background:#4F63D2"></button>'
+    +'</div></fieldset>'
+    +'<fieldset id="pref-notice-tint" class="theme-choice-list"><legend>通知卡片底色</legend>'
+    +'<div class="accent-swatches" role="radiogroup" aria-label="通知卡片底色">'
+    +'<button type="button" class="accent-swatch" role="radio" aria-checked="true" data-tint="" aria-label="默认" title="默认" style="background:var(--paper-raise)"></button>'
+    +'<button type="button" class="accent-swatch" role="radio" aria-checked="false" data-tint="#3466F5" aria-label="晴空蓝" title="晴空蓝" style="background:color-mix(in srgb,#3466F5 30%,var(--paper-raise))"></button>'
     +'<button type="button" class="accent-swatch" role="radio" aria-checked="false" data-tint="#8B5E74" aria-label="梅紫" title="梅紫" style="background:color-mix(in srgb,#8B5E74 30%,var(--paper-raise))"></button>'
-    +'<button type="button" class="accent-swatch" role="radio" aria-checked="false" data-tint="#B0713F" aria-label="赭橙" title="赭橙" style="background:color-mix(in srgb,#B0713F 30%,var(--paper-raise))"></button>'
+    +'<button type="button" class="accent-swatch" role="radio" aria-checked="false" data-tint="#0D8867" aria-label="海盐青" title="海盐青" style="background:color-mix(in srgb,#0D8867 30%,var(--paper-raise))"></button>'
     +'<button type="button" class="accent-swatch" role="radio" aria-checked="false" data-tint="#5E7B8B" aria-label="黛蓝" title="黛蓝" style="background:color-mix(in srgb,#5E7B8B 30%,var(--paper-raise))"></button>'
-    +'<button type="button" class="accent-swatch" role="radio" aria-checked="false" data-tint="#6E6A5E" aria-label="石墨" title="石墨" style="background:color-mix(in srgb,#6E6A5E 30%,var(--paper-raise))"></button>'
-    +'</div><p class="setting-note">右上角通知卡片的底色。</p></fieldset>';
+    +'<button type="button" class="accent-swatch" role="radio" aria-checked="false" data-tint="#4F63D2" aria-label="靛蓝" title="靛蓝" style="background:color-mix(in srgb,#4F63D2 30%,var(--paper-raise))"></button>'
+    +'</div></fieldset>';
   root.appendChild(themeBox); initFontScalePreference(); initThemePreference(); initAccentPreference(); initNoticeTintPreference();
   var hostingBox = document.createElement('div'); hostingBox.className='hosting-settings hosting-panel'; hostingBox.dataset.settingAnchor='hosting';
-  hostingBox.innerHTML='<h2 class="section-title">托管设置</h2><div id="hosting-status" class="hosting-status" role="status" aria-live="polite">正在读取托管状态…</div><div class="hosting-actions hosting-actions-main">  <button id="hosting-start" class="btn primary" type="button">开始托管</button>  <button id="hosting-stop" class="btn" type="button">结束托管</button>  <span class="setting-note">也可从托盘图标开始或结束。</span></div><p id="hosting-result" role="status" aria-live="polite"></p><h3 class="settings-group-title">自动化选项</h3><div class="settings-rows">  <label class="field">    <span>启动小诺时自动开始托管<small>打开小诺时启动引擎。</small></span>    <input id="pref-auto_on_start" type="checkbox">  </label>  <label class="field">    <span>开机自动启动小诺</span>    <input id="pref-autostart" type="checkbox">  </label>  <label class="field">    <span>桌面浮球<small>默认关闭。打开后屏幕右下角出现浮球，显示待办数，可完成、稍后或忽略。</small></span>    <input id="pref-floatball-enabled" type="checkbox">  </label></div><h3 class="settings-group-title">历史回溯</h3><div class="settings-rows">  <label class="field">    <span>启动时自动回溯最近 N 天<small>只在启动时补收，点保存不会马上回溯。</small></span>    <input id="pref-catchup-enabled" type="checkbox" disabled>  </label>  <label class="field">    <span>回溯天数<small>1–365 天。</small></span>    <input id="pref-catchup-days" type="number" disabled min="1" max="365" step="1" value="1" aria-label="启动时自动回溯最近多少天">  </label>  <div class="settings-row-actions">    <button id="pref-catchup-save" class="btn" type="button" disabled>保存回溯设置</button>    <p id="pref-catchup-result" role="status" aria-live="polite"></p>  </div></div>';
+  hostingBox.innerHTML='<h2 class="section-title">托管设置</h2><div id="hosting-status" class="hosting-status" role="status" aria-live="polite">正在读取状态…</div><div class="hosting-actions hosting-actions-main"><button id="hosting-start" class="btn primary" type="button">开始托管</button><button id="hosting-stop" class="btn" type="button">结束托管</button></div><p id="hosting-result" role="status" aria-live="polite"></p><h3 class="settings-group-title">启动与浮球</h3><div class="settings-rows"><label class="field"><span>启动小诺时自动开始托管</span><input id="pref-auto_on_start" type="checkbox"></label><label class="field"><span>开机自动启动小诺</span><input id="pref-autostart" type="checkbox"></label><label class="field"><span>桌面待办浮球</span><input id="pref-floatball-enabled" type="checkbox"></label></div><h3 class="settings-group-title">历史回溯</h3><div class="settings-rows"><label class="field"><span>启动时自动补收历史消息<small>下次启动生效</small></span><input id="pref-catchup-enabled" type="checkbox" disabled></label><label class="field"><span>回溯天数</span><input id="pref-catchup-days" type="number" disabled min="1" max="365" step="1" value="1" placeholder="1–365" aria-label="启动时自动回溯最近多少天"></label><div class="settings-row-actions"><button id="pref-catchup-save" class="btn" type="button" disabled>保存回溯设置</button><p id="pref-catchup-result" role="status" aria-live="polite"></p></div></div>';
 
+  // 第三方通知渠道下架名单（与后端 config.DISABLED_PUSH_CHANNELS 同步）：
+  // 名单里的渠道设置入口隐藏，表单代码保留；恢复上线时从两边名单移除对应 id。
+  // 五个渠道全在名单里时，整个「通知渠道」面板和导航入口都不显示。
+  var DISABLED_PUSH_CHANNELS = ['wecom', 'wxpusher', 'serverchan', 'pushplus', 'custom'];
+  var PUSH_CHANNELS_ALL_DISABLED = ['wecom', 'wxpusher', 'serverchan', 'pushplus', 'custom']
+    .every(function (key) { return DISABLED_PUSH_CHANNELS.indexOf(key) >= 0; });
   var pushPanel = document.createElement('section');
   pushPanel.className = 'surface hosting-settings';
   pushPanel.dataset.settingAnchor = 'push';
@@ -2056,6 +2130,7 @@ document.getElementById('wx-save').onclick=function(){var button=this;var interv
     + '<div class="hosting-actions"><button id="push-save" class="btn primary" type="button">保存</button><button id="push-test" class="btn" type="button">发一条测试消息</button></div>'
     + '</fieldset></section></div>';
   root.appendChild(pushPanel);
+  if (PUSH_CHANNELS_ALL_DISABLED) pushPanel.hidden = true;
   var wecomPanel = document.createElement('section');
   wecomPanel.className = 'surface hosting-settings';
   wecomPanel.innerHTML = '<h2 class="section-title">企业微信机器人</h2>'
@@ -2183,12 +2258,20 @@ document.getElementById('wx-save').onclick=function(){var button=this;var interv
   document.getElementById('wecom-kb-sync').onclick=function(){api('/api/wecom/kb/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:wecomUserId()})}).then(function(v){wecomOut(v.ok?('已同步切块 '+v.chunks):'同步失败：'+(v.error||''));}).catch(function(e){wecomOut('同步失败：'+e.message);});};
   document.getElementById('wecom-memory-clear').onclick=function(){api('/api/wecom/memory/clear',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:wecomUserId()})}).then(function(v){wecomOut(v.ok?('已清空 '+v.removed+' 条记忆'):'清空失败：'+(v.error||''));}).catch(function(e){wecomOut('清空失败：'+e.message);});};
   document.getElementById('wecom-budget-save').onclick=function(){var button=this;button.disabled=true;function num(id){var el=document.getElementById(id);return el?Number(el.value||0):0;}var body={wecom_context_messages:num('wecom-budget-context'),wecom_memory_private:num('wecom-budget-mem-private'),wecom_memory_group:num('wecom-budget-mem-group'),wecom_kb_chunks:num('wecom-budget-kb'),wecom_kb_chunk_chars:num('wecom-budget-kbchars'),wecom_max_tokens:num('wecom-budget-output'),wecom_tool_rounds:num('wecom-budget-tools')};api('/api/wecom/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(v){wecomOut(v.ok?(v.restart_required?'已保存，需要重启小诺生效':'已保存，立即生效'):'保存失败：'+(v.error||''));refreshWecomStatus();}).catch(function(e){wecomOut('保存失败：'+e.message);}).then(function(){button.disabled=false;});};
-  refreshWecomStatus();
+  if (DISABLED_PUSH_CHANNELS.indexOf('wecom') < 0) refreshWecomStatus();
   root.appendChild(hostingBox);
   setupAboutExtras();
    var motionToggle = document.getElementById('pref-motion-enabled');
   motionToggle.checked = !motionPreferencePaused;
   motionToggle.addEventListener('change', function () { setMotionPreference(motionToggle.checked); });
+  var displayName = document.getElementById('pref-display-name');
+  try { displayName.value = localStorage.getItem('noti.displayName') || ''; }
+  catch (_) { displayName.disabled = true; }
+  displayName.onchange = function () {
+    try { localStorage.setItem('noti.displayName', displayName.value.trim()); }
+    catch (_) { showFeedback('浏览器未能保存称呼', 'error'); }
+    if (window.NotiBoard) window.NotiBoard.updateDate();
+  };
   updateMotionNote();
   // 桌面浮球开关：勾选即存（POST /api/settings {floatball_enabled}），存进本机 .env 并热生效。
   // 契约归后端（webapp.py 的 settings 路由），这里只按字段名读写；不进 preferenceNames 批处理
@@ -2236,7 +2319,7 @@ document.getElementById('wx-save').onclick=function(){var button=this;var interv
   setPreferencesBusy(true);
   api('/api/settings').then(function(values){if(renderSeq!==settingsRenderSeq)return;savedPreferences={};preferenceNames.forEach(function(name){savedPreferences[name]=!!values[name];});setPreferences(savedPreferences);var days=Math.min(365,Math.max(1,Math.ceil(Number(values.catchup_hours||24)/24)));savedCatchup={catchup_enabled:!!values.catchup_enabled,catchup_days:days};setCatchup(savedCatchup,true);setPreferencesBusy(false);setCatchupBusy(false);}).catch(function(error){if(renderSeq!==settingsRenderSeq)return;setHostingResult('设置读取失败：'+error.message);showFeedback('设置读取失败：'+error.message,'error',loadSettings);});
   preferenceNames.forEach(function(name){document.getElementById('pref-'+name).onchange=function(){if(savedPreferences)savePreferences(readPreferences());};});
-  function refreshHosting(){return api('/api/hosting/status').then(function(status){document.getElementById('hosting-status').textContent='托管：'+(status.hosting_active?'进行中':'未开始')+'；引擎：'+(status.engine_running?'运行中':'未运行')+'；登录：'+(status.engine_online?'在线':'未登录');
+  function refreshHosting(){return api('/api/hosting/status').then(function(status){document.getElementById('hosting-status').textContent=(status.hosting_active?'托管进行中':'托管未开启')+' · '+(status.engine_running?'服务运行中':'服务未运行')+' · '+(status.engine_online?'QQ 在线':'QQ 未登录');
     // start/stop 是同一个动作的两个方向：按状态只留一个，别让当前不该做的事也当主按钮摆着。
     var startBtn=document.getElementById('hosting-start'),stopBtn=document.getElementById('hosting-stop');
     if(startBtn)startBtn.hidden=!!status.hosting_active;
@@ -2335,11 +2418,11 @@ document.getElementById('wx-save').onclick=function(){var button=this;var interv
     applyPushState(data.push, data.push_channel_ids || data.channels);
     // 运行信息/纠错提示原来是散在 .settings-body 里的一堆兄弟节点，
     // 既不能定位也不能被搜索命中：各自包成一块带锚点的面板。
-    var runtimeBox = el('section', 'surface hosting-settings');
+    // 服务自检与运行信息合并为一块：运行信息收进自检面板下半部，不再单独占一节。
+    var runtimeBox = el('div', 'runtime-merged');
     runtimeBox.dataset.settingAnchor = 'runtime';
-    var head = el('div', 'section-head');
-    head.appendChild(el('h2', 'section-title', '运行信息'));
-    runtimeBox.appendChild(head);
+    var runtimeGrid = el('div', 'runtime-grid');
+    runtimeBox.appendChild(runtimeGrid);
     var startedAt = formatServiceStartedAt(data.started_at);
     // 实际端口：环境变量优先于 .env，启动器还可能在端口被占时往上找一个。所以这里显示的是
     // 「真正听在哪」+ 它从哪来，不是 .env 里写的那一行。字段缺失（老后端）就整行不显示，
@@ -2375,7 +2458,7 @@ document.getElementById('wx-save').onclick=function(){var button=this;var interv
       if (row[2]) valueSpan.title = row[2];
       rowValue[row[0]] = valueSpan;
       kv.appendChild(valueSpan);
-      runtimeBox.appendChild(kv);
+      runtimeGrid.appendChild(kv);
     });
     // 版本号不再占顶栏：把 page.html 里服务端替换好的版本徽标节点搬进「运行信息」。
     var versionSlot = document.getElementById('channel-badge-slot');
@@ -2384,10 +2467,11 @@ document.getElementById('wx-save').onclick=function(){var button=this;var interv
       versionKv.appendChild(el('span', '', '版本'));
       versionSlot.hidden = false;
       versionKv.appendChild(versionSlot);
-      runtimeBox.appendChild(versionKv);
+      runtimeGrid.appendChild(versionKv);
     }
     if (previousRuntime) previousRuntime.remove();
-    root.appendChild(runtimeBox);
+    var runtimeSlot = document.getElementById('runtime-info-slot');
+    (runtimeSlot || root).appendChild(runtimeBox);
     // 微信 / 学习通的状态统一从 /api/overview 拿（后端已经把四个接口的判定合并了）。
     var describeSource = function (src) {
       if (!src) return '读取失败';
@@ -2423,3 +2507,536 @@ document.getElementById('wx-save').onclick=function(){var button=this;var interv
 }
 document.getElementById('cx-load-courses').onclick=loadCxCourses;
 initIndependentGroupPickers();
+
+/* ════════════════════════════════════════════════════════════════════
+   账号与认证中心（页面启动即初始化，独立于设置页；仿 B 站 / 抖音简洁卡片逻辑）
+   支持：未登录态（登录 / 注册切换）、已登录中枢、编辑资料子页、修改密码子页。
+   ════════════════════════════════════════════════════════════════════ */
+(function () {
+  var AVATAR_PRESETS = [
+    ['ink', '#182544', '#8CE3D2', '深墨'],
+    ['cobalt', '#3466F5', '#FFFFFF', '晴空蓝'],
+    ['ice', '#8CE3D2', '#112E37', '冰青'],
+    ['teal', '#0D8867', '#FFFFFF', '海盐青'],
+    ['indigo', '#4F63D2', '#FFFFFF', '靛蓝'],
+    ['coral', '#D9485F', '#FFFFFF', '珊瑚'],
+    ['violet', '#6C5CE7', '#FFFFFF', '紫罗兰'],
+    ['amber', '#C97A16', '#FFFFFF', '琥珀']
+  ];
+  var GUEST_SVG = '<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.6"/><path d="M5.5 19.2c1.2-3.2 3.6-4.7 6.5-4.7s5.3 1.5 6.5 4.7"/></svg>';
+  var EYE_OPEN = '<svg class="ic" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/></svg>';
+  var EYE_OFF = '<svg class="ic" viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 10.6a2.8 2.8 0 0 0 3.8 3.8"/><path d="M9.9 5.7A9.7 9.7 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a16.8 16.8 0 0 1-3.3 4.2"/><path d="M6.4 6.9C4 8.7 2.5 12 2.5 12s3.5 6.5 9.5 6.5c1.5 0 2.9-.3 4.1-.9"/></svg>';
+
+  var state = {
+    initialized: false,
+    loggedIn: false,
+    username: '',
+    lastSyncAt: '',
+    lastError: '',
+    profile: { nickname: '', gender: '', birthday: '', school: '', class_name: '', grade: '', avatar_preset: 'cobalt' },
+    authMode: 'login',
+    view: 'auth'
+  };
+
+  function presetById(id) {
+    for (var i = 0; i < AVATAR_PRESETS.length; i += 1) {
+      if (AVATAR_PRESETS[i][0] === id) return AVATAR_PRESETS[i];
+    }
+    return AVATAR_PRESETS[1];
+  }
+
+  function displayHandle() {
+    var nick = String((state.profile && state.profile.nickname) || '').trim();
+    if (nick) return nick;
+    if (state.loggedIn && state.username) return state.username;
+    return '小诺用户';
+  }
+
+  function avatarInitial() {
+    var name = displayHandle();
+    return name ? name.charAt(0).toUpperCase() : '诺';
+  }
+
+  function formatSyncTime(raw) {
+    if (!raw) return '';
+    var text = String(raw).replace('T', ' ');
+    return text.length >= 16 ? text.slice(5, 16) : text;
+  }
+
+  function setAlert(id, text, kind) {
+    var node = document.getElementById(id);
+    if (!node) return;
+    node.textContent = text || '';
+    node.dataset.state = kind || '';
+    node.hidden = !text;
+  }
+
+  function paintAvatarEl(elNode, loggedIn) {
+    if (!elNode) return;
+    if (!loggedIn) {
+      elNode.style.background = '';
+      elNode.style.color = '';
+      elNode.innerHTML = GUEST_SVG;
+      elNode.dataset.member = '0';
+      return;
+    }
+    var p = presetById(state.profile && state.profile.avatar_preset);
+    elNode.style.background = p[1];
+    elNode.style.color = p[2];
+    elNode.textContent = avatarInitial();
+    elNode.dataset.member = '1';
+  }
+
+  function renderTopAccount() {
+    var btn = document.getElementById('campus-account');
+    var av = document.getElementById('campus-avatar');
+    var label = document.getElementById('campus-account-label');
+    var sub = document.getElementById('campus-account-sub');
+    var cta = document.getElementById('campus-account-cta');
+    if (btn) {
+      btn.dataset.auth = state.loggedIn ? 'member' : 'guest';
+      btn.title = state.loggedIn ? (displayHandle() + ' · 管理账号') : '登录小诺账号';
+    }
+    paintAvatarEl(av, state.loggedIn);
+    if (label) label.textContent = state.loggedIn ? displayHandle() : '小诺用户';
+    if (sub) {
+      if (!state.loggedIn) sub.textContent = '未登录';
+      else sub.textContent = state.lastSyncAt ? '已同步' : '已登录';
+    }
+    if (cta) {
+      cta.textContent = state.loggedIn ? '›' : '登录';
+    }
+    syncSettingsCard();
+  }
+
+  function syncSettingsCard() {
+    var av = document.getElementById('settings-acct-avatar');
+    var name = document.getElementById('settings-acct-name');
+    var sub = document.getElementById('settings-acct-sub');
+    var loginBtn = document.getElementById('settings-acct-login');
+    var profBtn = document.getElementById('settings-acct-profile');
+    var pwBtn = document.getElementById('settings-acct-password');
+    if (!av && !name) return;
+    paintAvatarEl(av, state.loggedIn);
+    if (name) name.textContent = state.loggedIn ? displayHandle() : '小诺用户';
+    if (sub) {
+      if (!state.loggedIn) sub.textContent = '未登录 · 登录后可跨端同步待办与资料';
+      else sub.textContent = '@' + state.username + (state.lastSyncAt ? (' · 上次同步 ' + formatSyncTime(state.lastSyncAt)) : ' · 已登录');
+    }
+    if (loginBtn) loginBtn.hidden = state.loggedIn;
+    if (profBtn) profBtn.hidden = !state.loggedIn;
+    if (pwBtn) pwBtn.hidden = !state.loggedIn;
+  }
+
+  function bindEyeToggles(rootNode) {
+    Array.prototype.forEach.call(rootNode.querySelectorAll('.acct-eye'), function (btn) {
+      btn.innerHTML = EYE_OPEN;
+      btn.onclick = function () {
+        var input = document.getElementById(btn.getAttribute('data-target'));
+        if (!input) return;
+        var show = input.type === 'password';
+        input.type = show ? 'text' : 'password';
+        btn.innerHTML = show ? EYE_OFF : EYE_OPEN;
+        btn.setAttribute('aria-label', show ? '隐藏密码' : '显示密码');
+      };
+    });
+  }
+
+  function buildModalMarkup() {
+    var body = document.getElementById('account-body');
+    if (!body || body.dataset.acctBuilt === '1') return;
+    body.dataset.acctBuilt = '1';
+    body.innerHTML = ''
+      + '<div id="acct-view-auth" class="acct-view">'
+      + '  <p class="acct-lead">跨端同步待办、订阅与个人资料</p>'
+      + '  <div class="acct-tabs" role="tablist" aria-label="登录或注册">'
+      + '    <button id="cloud-tab-login" class="acct-tab is-active" type="button" role="tab" aria-selected="true">密码登录</button>'
+      + '    <button id="cloud-tab-register" class="acct-tab" type="button" role="tab" aria-selected="false">注册账号</button>'
+      + '  </div>'
+      + '  <form id="cloud-login-form" class="acct-form" novalidate>'
+      + '    <div class="acct-input-wrap"><svg class="acct-input-ic" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5.5 19c1.2-3 3.6-4.5 6.5-4.5s5.3 1.5 6.5 4.5"/></svg><input id="cloud-username" type="text" autocomplete="username" maxlength="7" placeholder="用户名（1–7 位中英文或数字）" aria-label="用户名"></div>'
+      + '    <div class="acct-input-wrap"><svg class="acct-input-ic" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="10" rx="2.5"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10"/></svg><input id="cloud-password" type="password" autocomplete="current-password" maxlength="20" placeholder="密码（6–20 位）" aria-label="密码"><button type="button" class="acct-eye" data-target="cloud-password" aria-label="显示密码"></button></div>'
+      + '    <div id="acct-confirm-wrap" class="acct-input-wrap" hidden><svg class="acct-input-ic" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="10" rx="2.5"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10"/></svg><input id="cloud-password-confirm" type="password" autocomplete="new-password" maxlength="20" placeholder="再次确认密码" aria-label="确认密码"><button type="button" class="acct-eye" data-target="cloud-password-confirm" aria-label="显示密码"></button></div>'
+      + '    <p id="cloud-result" class="acct-alert" role="status" aria-live="polite" hidden></p>'
+      + '    <button id="cloud-login" class="btn primary acct-submit" type="submit">登录</button>'
+      + '  </form>'
+      + '</div>'
+      + '<div id="acct-view-hub" class="acct-view" hidden>'
+      + '  <div class="acct-hub-hero">'
+      + '    <span id="acct-hub-avatar" class="acct-hub-avatar" aria-hidden="true"></span>'
+      + '    <div class="acct-hub-info"><strong id="acct-hub-name"></strong><span id="acct-hub-handle"></span><span id="cloud-status" class="acct-hub-sync"></span></div>'
+      + '    <button id="cloud-sync-now" class="btn primary sm" type="button">立即同步</button>'
+      + '  </div>'
+      + '  <p id="acct-hub-alert" class="acct-alert" role="status" aria-live="polite" hidden></p>'
+      + '  <div id="cloud-actions" class="acct-menu">'
+      + '    <button id="cloud-open-profile" class="acct-menu-row" type="button"><span class="acct-menu-ic"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5.5 19c1.2-3 3.6-4.5 6.5-4.5s5.3 1.5 6.5 4.5"/></svg></span><span class="acct-menu-label">编辑资料</span><span class="acct-menu-arrow" aria-hidden="true">›</span></button>'
+      + '    <button id="cloud-open-password" class="acct-menu-row" type="button"><span class="acct-menu-ic"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="10" rx="2.5"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10"/></svg></span><span class="acct-menu-label">修改密码</span><span class="acct-menu-arrow" aria-hidden="true">›</span></button>'
+      + '  </div>'
+      + '  <button id="cloud-logout" class="btn acct-logout" type="button">退出登录</button>'
+      + '</div>'
+      + '<div id="acct-view-profile" class="acct-view" hidden>'
+      + '  <div class="acct-profile-head">'
+      + '    <span id="profile-avatar-preview" class="acct-profile-preview" aria-hidden="true">诺</span>'
+      + '    <div class="acct-preset-block"><span class="acct-field-label">头像配色</span><div id="profile-avatar-presets" class="acct-presets"></div></div>'
+      + '  </div>'
+      + '  <div class="acct-profile-form">'
+      + '    <label class="acct-field"><span>昵称</span><input id="profile-nickname" type="text" maxlength="32" autocomplete="nickname" placeholder="显示名称"></label>'
+      + '    <div class="acct-grid-2">'
+      + '      <label class="acct-field"><span>性别</span><select id="profile-gender"><option value="">未填写</option><option value="male">男</option><option value="female">女</option><option value="other">其他</option></select></label>'
+      + '      <label class="acct-field"><span>生日</span><input id="profile-birthday" type="date"></label>'
+      + '    </div>'
+      + '    <label class="acct-field"><span>学校</span><input id="profile-school" type="text" maxlength="64" placeholder="例如：某某大学"></label>'
+      + '    <div class="acct-grid-2">'
+      + '      <label class="acct-field"><span>年级</span><input id="profile-grade" type="text" maxlength="64" placeholder="例如：大二"></label>'
+      + '      <label class="acct-field"><span>班级</span><input id="profile-class-name" type="text" maxlength="64" placeholder="例如：计科 2301"></label>'
+      + '    </div>'
+      + '    <p id="profile-result" class="acct-alert" role="status" aria-live="polite" hidden></p>'
+      + '    <button id="profile-save" class="btn primary acct-submit" type="button">保存资料</button>'
+      + '  </div>'
+      + '</div>'
+      + '<div id="acct-view-password" class="acct-view" hidden>'
+      + '  <form id="cloud-password-panel" class="acct-form" novalidate>'
+      + '    <label class="acct-field"><span>当前密码</span><div class="acct-input-wrap"><input id="cloud-current-password" type="password" autocomplete="current-password" maxlength="20" placeholder="输入当前密码"><button type="button" class="acct-eye" data-target="cloud-current-password" aria-label="显示密码"></button></div></label>'
+      + '    <label class="acct-field"><span>新密码</span><div class="acct-input-wrap"><input id="cloud-new-password" type="password" autocomplete="new-password" maxlength="20" placeholder="6–20 位新密码"><button type="button" class="acct-eye" data-target="cloud-new-password" aria-label="显示密码"></button></div></label>'
+      + '    <label class="acct-field"><span>确认新密码</span><div class="acct-input-wrap"><input id="cloud-confirm-new-password" type="password" autocomplete="new-password" maxlength="20" placeholder="再次输入新密码"><button type="button" class="acct-eye" data-target="cloud-confirm-new-password" aria-label="显示密码"></button></div></label>'
+      + '    <p id="acct-pw-alert" class="acct-alert" role="status" aria-live="polite" hidden></p>'
+      + '    <button id="cloud-change-password" class="btn primary acct-submit" type="submit">确认修改</button>'
+      + '  </form>'
+      + '</div>';
+
+    bindEyeToggles(body);
+
+    // Build avatar swatches
+    var presetBox = document.getElementById('profile-avatar-presets');
+    AVATAR_PRESETS.forEach(function (preset) {
+      var label = document.createElement('label');
+      label.className = 'acct-swatch';
+      label.title = preset[3];
+      var input = document.createElement('input');
+      input.type = 'radio';
+      input.name = 'profile-avatar-preset';
+      input.value = preset[0];
+      input.className = 'sr-only';
+      input.setAttribute('aria-label', preset[3]);
+      var dot = document.createElement('span');
+      dot.style.background = preset[1];
+      dot.setAttribute('aria-hidden', 'true');
+      input.addEventListener('change', paintProfilePreview);
+      label.appendChild(input);
+      label.appendChild(dot);
+      presetBox.appendChild(label);
+    });
+
+    // Wire auth mode tabs
+    document.getElementById('cloud-tab-login').onclick = function () { setAuthMode('login'); };
+    document.getElementById('cloud-tab-register').onclick = function () { setAuthMode('register'); };
+
+    // Wire auth submit
+    document.getElementById('cloud-login-form').onsubmit = function (ev) {
+      ev.preventDefault();
+      var btn = document.getElementById('cloud-login');
+      var u = String(document.getElementById('cloud-username').value || '').trim();
+      var p = String(document.getElementById('cloud-password').value || '');
+      if (!u) { setAlert('cloud-result', '请输入用户名。', 'error'); document.getElementById('cloud-username').focus(); return; }
+      if (p.length < 6) { setAlert('cloud-result', '密码长度需在 6–20 位之间。', 'error'); document.getElementById('cloud-password').focus(); return; }
+      if (state.authMode === 'register') {
+        var c = String(document.getElementById('cloud-password-confirm').value || '');
+        if (p !== c) { setAlert('cloud-result', '两次输入的密码不一致。', 'error'); document.getElementById('cloud-password-confirm').focus(); return; }
+      }
+      btn.disabled = true;
+      setAlert('cloud-result', state.authMode === 'register' ? '正在注册…' : '正在登录…', '');
+      api(state.authMode === 'register' ? '/api/cloud/register' : '/api/cloud/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: u, password: p })
+      }).then(function (r) {
+        if (!r || !r.ok) throw new Error((r && r.error) || (state.authMode === 'register' ? '注册失败' : '登录失败'));
+        document.getElementById('cloud-password').value = '';
+        document.getElementById('cloud-password-confirm').value = '';
+        applyStatus(r);
+        return fetchProfile().then(function () {
+          setView('hub');
+          var msg = r.sync ? ('已登录并同步（推送 ' + r.sync.pushed + '，拉取 ' + r.sync.pulled + '）') : (r.sync_error ? ('已登录，同步失败：' + r.sync_error) : '登录成功');
+          setAlert('acct-hub-alert', msg, r.sync_error ? 'error' : 'ok');
+        });
+      }).catch(function (e) {
+        setAlert('cloud-result', String((e && e.message) || e), 'error');
+      }).then(function () { btn.disabled = false; });
+    };
+
+    // Wire hub actions
+    document.getElementById('cloud-sync-now').onclick = function () {
+      var btn = this;
+      btn.disabled = true;
+      setAlert('acct-hub-alert', '正在同步…', '');
+      api('/api/cloud/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+        .then(function (r) {
+          if (!r || !r.ok) throw new Error((r && r.error) || '同步失败');
+          setAlert('acct-hub-alert', '同步完成（推送 ' + r.pushed + '，拉取 ' + r.pulled + '）', 'ok');
+          return refreshAll();
+        })
+        .catch(function (e) { setAlert('acct-hub-alert', String((e && e.message) || e), 'error'); })
+        .then(function () { btn.disabled = false; });
+    };
+    document.getElementById('cloud-open-profile').onclick = function () { setView('profile'); };
+    document.getElementById('cloud-open-password').onclick = function () { setView('password'); };
+    document.getElementById('cloud-logout').onclick = function () {
+      var btn = this;
+      btn.disabled = true;
+      api('/api/cloud/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+        .then(function (r) {
+          applyStatus(r || { logged_in: false });
+          setView('auth');
+          setAlert('cloud-result', '已退出登录。', 'ok');
+        })
+        .catch(function (e) { setAlert('acct-hub-alert', String((e && e.message) || e), 'error'); })
+        .then(function () { btn.disabled = false; });
+    };
+
+    // Wire profile editor
+    document.getElementById('profile-nickname').addEventListener('input', paintProfilePreview);
+    document.getElementById('profile-save').onclick = function () {
+      var btn = this;
+      btn.disabled = true;
+      setAlert('profile-result', '正在保存…', '');
+      api('/api/cloud/profile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          nickname: document.getElementById('profile-nickname').value,
+          gender: document.getElementById('profile-gender').value,
+          birthday: document.getElementById('profile-birthday').value,
+          school: document.getElementById('profile-school').value,
+          class_name: document.getElementById('profile-class-name').value,
+          grade: document.getElementById('profile-grade').value,
+          avatar_preset: chosenPreset()
+        })
+      }).then(function (r) {
+        if (!r || !r.ok) throw new Error((r && r.error) || '保存失败');
+        fillProfile(r);
+        renderTopAccount();
+        renderHub();
+        setAlert('profile-result', r.sync ? '资料已保存并同步。' : (r.sync_error ? ('已保存至本机，同步失败：' + r.sync_error) : '资料已保存。'), r.sync_error ? 'error' : 'ok');
+      }).catch(function (e) {
+        setAlert('profile-result', String((e && e.message) || e), 'error');
+      }).then(function () { btn.disabled = false; });
+    };
+
+    // Wire change password
+    document.getElementById('cloud-password-panel').onsubmit = function (ev) {
+      ev.preventDefault();
+      var btn = document.getElementById('cloud-change-password');
+      var cur = document.getElementById('cloud-current-password').value;
+      var nw = document.getElementById('cloud-new-password').value;
+      var cf = document.getElementById('cloud-confirm-new-password').value;
+      if (!cur) { setAlert('acct-pw-alert', '请输入当前密码。', 'error'); return; }
+      if (nw.length < 6) { setAlert('acct-pw-alert', '新密码需为 6–20 位。', 'error'); return; }
+      if (nw !== cf) { setAlert('acct-pw-alert', '两次输入的新密码不一致。', 'error'); return; }
+      btn.disabled = true;
+      setAlert('acct-pw-alert', '正在修改…', '');
+      api('/api/cloud/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ current_password: cur, new_password: nw })
+      }).then(function (r) {
+        if (!r || !r.ok) throw new Error((r && r.error) || '修改失败');
+        document.getElementById('cloud-current-password').value = '';
+        document.getElementById('cloud-new-password').value = '';
+        document.getElementById('cloud-confirm-new-password').value = '';
+        setAlert('acct-pw-alert', '密码已修改。', 'ok');
+      }).catch(function (e) {
+        setAlert('acct-pw-alert', String((e && e.message) || e), 'error');
+      }).then(function () { btn.disabled = false; });
+    };
+  }
+
+  function chosenPreset() {
+    var checked = document.querySelector('#profile-avatar-presets input[name="profile-avatar-preset"]:checked');
+    return checked ? checked.value : 'cobalt';
+  }
+
+  function paintProfilePreview() {
+    var p = presetById(chosenPreset());
+    var preview = document.getElementById('profile-avatar-preview');
+    var nick = String((document.getElementById('profile-nickname') || {}).value || '').trim();
+    if (preview) {
+      preview.style.background = p[1];
+      preview.style.color = p[2];
+      preview.textContent = nick ? nick.charAt(0).toUpperCase() : avatarInitial();
+    }
+    Array.prototype.forEach.call(document.querySelectorAll('#profile-avatar-presets .acct-swatch'), function (label) {
+      var input = label.querySelector('input');
+      label.classList.toggle('is-selected', !!(input && input.checked));
+    });
+  }
+
+  function fillProfile(data) {
+    var prof = (data && data.profile) || {};
+    state.profile = {
+      nickname: prof.nickname || '',
+      gender: prof.gender || '',
+      birthday: prof.birthday || '',
+      school: prof.school || '',
+      class_name: prof.class_name || '',
+      grade: prof.grade || '',
+      avatar_preset: prof.avatar_preset || 'cobalt'
+    };
+    var setVal = function (id, v) { var n = document.getElementById(id); if (n) n.value = v || ''; };
+    setVal('profile-nickname', state.profile.nickname);
+    setVal('profile-gender', state.profile.gender);
+    setVal('profile-birthday', state.profile.birthday);
+    setVal('profile-school', state.profile.school);
+    setVal('profile-class-name', state.profile.class_name);
+    setVal('profile-grade', state.profile.grade);
+    var wanted = AVATAR_PRESETS.some(function (x) { return x[0] === state.profile.avatar_preset; }) ? state.profile.avatar_preset : 'cobalt';
+    Array.prototype.forEach.call(document.querySelectorAll('#profile-avatar-presets input'), function (input) {
+      input.checked = input.value === wanted;
+    });
+    paintProfilePreview();
+  }
+
+  function setAuthMode(mode) {
+    state.authMode = mode === 'register' ? 'register' : 'login';
+    var isReg = state.authMode === 'register';
+    var tLogin = document.getElementById('cloud-tab-login');
+    var tReg = document.getElementById('cloud-tab-register');
+    var confirmWrap = document.getElementById('acct-confirm-wrap');
+    var submit = document.getElementById('cloud-login');
+    var pw = document.getElementById('cloud-password');
+    var title = document.getElementById('account-title');
+    if (tLogin) { tLogin.classList.toggle('is-active', !isReg); tLogin.setAttribute('aria-selected', String(!isReg)); }
+    if (tReg) { tReg.classList.toggle('is-active', isReg); tReg.setAttribute('aria-selected', String(isReg)); }
+    if (confirmWrap) confirmWrap.hidden = !isReg;
+    if (submit) submit.textContent = isReg ? '注册并登录' : '登录';
+    if (pw) pw.setAttribute('autocomplete', isReg ? 'new-password' : 'current-password');
+    if (title && state.view === 'auth') title.textContent = isReg ? '注册小诺' : '登录小诺';
+    setAlert('cloud-result', '', '');
+  }
+
+  function renderHub() {
+    var av = document.getElementById('acct-hub-avatar');
+    var name = document.getElementById('acct-hub-name');
+    var handle = document.getElementById('acct-hub-handle');
+    var sync = document.getElementById('cloud-status');
+    paintAvatarEl(av, true);
+    if (name) name.textContent = displayHandle();
+    if (handle) handle.textContent = '@' + (state.username || '');
+    if (sync) sync.textContent = state.lastSyncAt ? ('上次同步 ' + formatSyncTime(state.lastSyncAt)) : '云端已连接';
+  }
+
+  function setView(nextView) {
+    state.view = nextView;
+    var views = ['auth', 'hub', 'profile', 'password'];
+    views.forEach(function (v) {
+      var node = document.getElementById('acct-view-' + v);
+      if (node) node.hidden = v !== nextView;
+    });
+    var title = document.getElementById('account-title');
+    var back = document.getElementById('account-back');
+    var brandDot = document.querySelector('#account-dialog .acct-brand-dot');
+    var card = document.querySelector('#account-dialog .acct-card');
+    if (card) card.dataset.view = nextView;
+    var showBack = state.loggedIn && (nextView === 'profile' || nextView === 'password');
+    if (back) back.hidden = !showBack;
+    if (brandDot) brandDot.hidden = showBack;
+    if (title) {
+      title.textContent = nextView === 'profile' ? '编辑资料'
+        : nextView === 'password' ? '修改密码'
+        : nextView === 'hub' ? '小诺账号'
+        : (state.authMode === 'register' ? '注册小诺' : '登录小诺');
+    }
+    if (nextView === 'hub') renderHub();
+    if (nextView === 'profile') { setAlert('profile-result', '', ''); paintProfilePreview(); }
+    if (nextView === 'password') setAlert('acct-pw-alert', '', '');
+    if (nextView === 'auth') setAlert('cloud-result', '', '');
+  }
+
+  function applyStatus(st) {
+    st = st || {};
+    state.loggedIn = !!st.logged_in;
+    state.username = st.username || '';
+    state.lastSyncAt = st.last_sync_at || '';
+    state.lastError = st.last_error || '';
+    renderTopAccount();
+    if (state.loggedIn) renderHub();
+  }
+
+  function fetchProfile() {
+    return api('/api/cloud/profile').then(function (r) {
+      if (r) fillProfile(r);
+      renderTopAccount();
+      if (state.loggedIn) renderHub();
+      return r;
+    }).catch(function () { return null; });
+  }
+
+  function refreshAll() {
+    return api('/api/cloud/status').then(function (st) {
+      applyStatus(st);
+      return fetchProfile();
+    }).catch(function () {
+      renderTopAccount();
+    });
+  }
+
+  function openDialog(target) {
+    buildModalMarkup();
+    var dialog = document.getElementById('account-dialog');
+    if (!dialog) return;
+    if (target === 'register') {
+      setAuthMode('register');
+      setView(state.loggedIn ? 'hub' : 'auth');
+    } else if (target === 'login') {
+      setAuthMode('login');
+      setView(state.loggedIn ? 'hub' : 'auth');
+    } else if (target === 'profile') {
+      setView(state.loggedIn ? 'profile' : 'auth');
+    } else if (target === 'password') {
+      setView(state.loggedIn ? 'password' : 'auth');
+    } else {
+      setView(state.loggedIn ? 'hub' : 'auth');
+    }
+    dialog.hidden = false;
+    var focusTarget = state.view === 'auth' ? document.getElementById('cloud-username') : document.getElementById('account-close');
+    if (focusTarget && typeof focusTarget.focus === 'function') focusTarget.focus({ preventScroll: true });
+    refreshAll().then(function () {
+      if (!dialog.hidden && state.view === 'auth' && state.loggedIn) setView('hub');
+    });
+  }
+
+  function closeDialog() {
+    var dialog = document.getElementById('account-dialog');
+    if (dialog) dialog.hidden = true;
+  }
+
+  function init() {
+    if (state.initialized) return;
+    state.initialized = true;
+    buildModalMarkup();
+    var trigger = document.getElementById('campus-account');
+    if (trigger) trigger.onclick = function () { openDialog('auto'); };
+    var closeBtn = document.getElementById('account-close');
+    if (closeBtn) closeBtn.onclick = closeDialog;
+    var backBtn = document.getElementById('account-back');
+    if (backBtn) backBtn.onclick = function () { setView(state.loggedIn ? 'hub' : 'auth'); };
+    var dialog = document.getElementById('account-dialog');
+    if (dialog) {
+      dialog.addEventListener('click', function (ev) { if (ev.target === dialog) closeDialog(); });
+    }
+    document.addEventListener('keydown', function (ev) {
+      var d = document.getElementById('account-dialog');
+      if (ev.key === 'Escape' && d && !d.hidden) { ev.preventDefault(); closeDialog(); }
+    });
+    renderTopAccount();
+    refreshAll();
+  }
+
+  window.notiAccountRender = applyStatus;
+  window.NotiAccount = {
+    init: init,
+    open: openDialog,
+    close: closeDialog,
+    refresh: refreshAll,
+    syncSettingsCard: syncSettingsCard
+  };
+})();

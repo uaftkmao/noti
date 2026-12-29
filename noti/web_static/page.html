@@ -2,8 +2,8 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="theme-color" content="#E6EEF0">
-<script>try{var t=localStorage.getItem('nh_theme');var auto=(t===null||t===''||t==='auto');var dark=t==='dark'||(auto&&window.matchMedia&&window.matchMedia('(prefers-color-scheme:dark)').matches);document.documentElement.dataset.theme=dark?'dark':'light';var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',dark?'#101D24':'#E6EEF0');var a=localStorage.getItem('nh_accent');if(a){var pa=JSON.parse(a);if(pa&&pa.a){document.documentElement.style.setProperty('--teal',pa.a);document.documentElement.style.setProperty('--teal-soft',pa.s||pa.a);}}var n=localStorage.getItem('nh_notice_tint');if(n){document.documentElement.style.setProperty('--notice-tint',n);}var fw=localStorage.getItem('nh_feed_width');document.documentElement.dataset.feedWidth=(fw==='narrow'||fw==='wide'||fw==='full')?fw:'standard';var fs=localStorage.getItem('nh_font_scale');document.documentElement.dataset.fontScale=(fs==='large'||fs==='xlarge')?fs:'default';}catch(e){document.documentElement.dataset.theme='light';}</script>
+<meta name="theme-color" content="#F5F7FC">
+<script>try{var t=localStorage.getItem('nh_theme')||'light';var auto=(t===null||t===''||t==='auto');var dark=t==='dark'||(auto&&window.matchMedia&&window.matchMedia('(prefers-color-scheme:dark)').matches);document.documentElement.dataset.theme=dark?'dark':'light';var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',dark?'#10182B':'#F5F7FC');var VALID_ACCENTS={'#8b5e74':'#8B5E74','#0d8867':'#0D8867','#5e7b8b':'#5E7B8B','#4f63d2':'#4F63D2'};var rawA=localStorage.getItem('nh_accent');if(rawA){var pa=null;try{pa=JSON.parse(rawA);}catch(_){}var hex=pa&&pa.a?String(pa.a).trim().toLowerCase():'';if(VALID_ACCENTS[hex]){var norm=VALID_ACCENTS[hex];document.documentElement.style.setProperty('--teal',norm);document.documentElement.style.setProperty('--teal-soft','color-mix(in srgb,'+norm+' '+(dark?'22%':'13%')+',transparent)');}else{localStorage.removeItem('nh_accent');}}var VALID_TINTS={'#3466f5':'#3466F5','#8b5e74':'#8B5E74','#0d8867':'#0D8867','#5e7b8b':'#5E7B8B','#4f63d2':'#4F63D2'};var rawN=localStorage.getItem('nh_notice_tint');if(rawN){var nHex=String(rawN).trim().toLowerCase();if(VALID_TINTS[nHex]){document.documentElement.style.setProperty('--notice-tint',VALID_TINTS[nHex]);}else{localStorage.removeItem('nh_notice_tint');}}var fw=localStorage.getItem('nh_feed_width');document.documentElement.dataset.feedWidth=(fw==='narrow'||fw==='wide'||fw==='full')?fw:'standard';var fs=localStorage.getItem('nh_font_scale');document.documentElement.dataset.fontScale=(fs==='large'||fs==='xlarge')?fs:'default';}catch(e){document.documentElement.dataset.theme='light';}</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20512%20512'%3E%3Cdefs%3E%3ClinearGradient%20id='g'%20x1='0'%20y1='0'%20x2='1'%20y2='1'%3E%3Cstop%20offset='0'%20stop-color='%233A6FE0'/%3E%3Cstop%20offset='1'%20stop-color='%232358C8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect%20width='512'%20height='512'%20rx='120'%20fill='url%28%23g%29'/%3E%3Crect%20x='8'%20y='8'%20width='496'%20height='496'%20rx='112'%20fill='none'%20stroke='%23FFFFFF'%20stroke-opacity='.16'%20stroke-width='4'/%3E%3Cpath%20d='M172%20112%20L332%20112%20A84%2084%200%200%201%20416%20196%20L416%20282%20A84%2084%200%200%201%20332%20366%20L238%20366%20C208%20366%20167.794%20405.447%20156.794%20424.5%20A9%209%200%200%201%20141.206%20424.5%20C126.206%20398.519%2088%20328%2088%20280%20L88%20196%20A84%2084%200%200%201%20172%20112%20Z'%20fill='%23F8FBFF'/%3E%3Cpath%20d='M182%20238%20L236%20292%20L324%20198'%20fill='none'%20stroke='%23112E37'%20stroke-width='46'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3Ccircle%20cx='408'%20cy='104'%20r='62'%20fill='%23F8FBFF'/%3E%3Ccircle%20cx='408'%20cy='104'%20r='42'%20fill='%238CE3D2'/%3E%3C/svg%3E" type="image/svg+xml">
@@ -23,27 +23,27 @@
   color-scheme:light;
   /* 海盐信号台：冷雾蓝画布 + 钴蓝信号色 + 深墨蓝文字。
      分层仍靠明度差（--page < --paper < --paper-raise）与半透明墨线的两档粗细。 */
-  --paper:#F0F5F5;--paper-raise:#FBFDFD;--paper-sink:#D8E4E7;--sand:#9DBFC6;
-  --line:rgba(17,46,55,.14);--line-strong:rgba(17,46,55,.28);
-  --ink:#112E37;--text:#112E37;--muted:#33535C;--dim:#40606A;--faint:#48656E;
+  --paper:#F7F9FE;--paper-raise:#FFFFFF;--paper-sink:#EDF2FF;--sand:#A9C3FF;
+  --line:#E8EDF5;--line-strong:#C7D2E6;
+  --ink:#182544;--text:#30405E;--muted:#63728F;--dim:#586886;--faint:#6A7994;
   /* 品牌标记：瓦片与对勾用 --brand-ink，气泡与角标白环用 --brand-cut（纸色，暗色下跟着翻），
      未读内点用 --brand-accent（跟着强调色走）。 */
-  --brand-ink:#112E37;--brand-cut:#F0F5F5;--brand-accent:var(--accent);
+  --brand-ink:#182544;--brand-cut:#F7F9FE;--brand-accent:var(--accent);
   /* 强调色两级 + 状态三色。--teal / --teal-soft 是历史别名（JS 与自定义强调色仍写这两个），
      语义等同 accent-strong / accent-wash。 */
-  --accent:#3A6FE0;--accent-strong:#2358C8;
-  --teal:#2358C8;--teal-soft:rgba(35,88,200,.12);
-  --red:#B83B25;--red-soft:#FBE5DF;--amber:#93620F;--amber-soft:#F8EFD9;
-  --ok:#1D7A5F;--warn:#93620F;--bad:#B83B25;
-  --on-accent:#F8FBFF;--sheen:rgba(255,255,255,.70);
+  --accent:#3466F5;--accent-strong:#2358C8;
+  --teal:#3466F5;--teal-soft:#EBF1FF;
+  --red:#CC4A40;--red-soft:#FDECEC;--amber:#4F63D2;--amber-soft:#EEF1FF;
+  --ok:#0D8867;--warn:#4F63D2;--bad:#CC4A40;
+  --on-accent:#FFFFFF;--sheen:rgba(255,255,255,.70);
   /* 今日看板（概览卡）固定深墨蓝，深浅主题都是同一块「值班板」；板内小卡两套主题各给一档。 */
   --hero-bg:#12313C;--hero-ink:#F2F8F8;--hero-dim:#A9C6CC;--hero-line:rgba(242,248,248,.17);
-  --hero-accent:#8CE3D2;--hero-card:#FFFFFF;--hero-card-ink:#112E37;--hero-card-dim:#48656E;
-  --hero-card-line:rgba(17,46,55,.10);--hero-card-accent:#0F6A62;--hero-bad:#B83B25;
+  --hero-accent:#8CE3D2;--hero-card:#FFFFFF;--hero-card-ink:#182544;--hero-card-dim:#63728F;
+  --hero-card-line:rgba(24,37,68,.10);--hero-card-accent:#3466F5;--hero-bad:#CC4A40;
   /* 悬浮通知的磨砂玻璃底色（--notice-tint）：默认跟随卡片纸面，「设置 → 外观 → 通知颜色」可以换。 */
   --notice-tint:var(--paper-raise);
   /* 兼容旧变量名（JS / settings.js 仍引用） */
-  --page:#E6EEF0;--surface:#FBFDFD;--surface-2:#EDF3F3;--paper-alt:#EDF3F3;
+  --page:#F5F7FC;--surface:#FFFFFF;--surface-2:#F6F8FD;--paper-alt:#F6F8FD;
   /* 字体：正文用本地优先的现代中文无衬线；衬线位留给数字与日期（Georgia 数字 + 华文中宋中文），不引外链字体。 */
   --font-sans:"MiSans","HarmonyOS Sans SC","PingFang SC","Noto Sans SC","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;
   --font-serif:Georgia,"STZhongsong","Songti SC","Noto Serif SC","SimSun",serif;
@@ -94,18 +94,18 @@
 @supports (corner-shape:squircle){*{corner-shape:squircle}}
 html[data-theme=dark]{
   color-scheme:dark;
-  --paper:#12222A;--paper-raise:#182B33;--paper-sink:#0C171C;--sand:#3F6470;
-  --line:rgba(222,240,244,.15);--line-strong:rgba(222,240,244,.30);
-  --ink:#E8F3F4;--text:#E8F3F4;--muted:#BBD0D4;--dim:#A6C0C5;--faint:rgba(232,243,244,.62);
-  --brand-ink:#E8F3F4;--brand-cut:#12222A;
-  --accent:#8FB4FF;--accent-strong:#A9C6FF;
-  --teal:#8FB4FF;--teal-soft:rgba(143,180,255,.16);
-  --red:#F08A6E;--red-soft:#3A211C;--amber:#E0B25E;--amber-soft:#3A2E18;
-  --ok:#6FD0B0;--warn:#E0B25E;--bad:#F08A6E;
-  --on-accent:#0B1A26;--sheen:rgba(255,255,255,.07);
+  --paper:#152139;--paper-raise:#1B2842;--paper-sink:#263755;--sand:#587CB4;
+  --line:#2A3A56;--line-strong:#4F6488;
+  --ink:#EDF3FF;--text:#D2DCF1;--muted:#AFC0DC;--dim:#ACBEDC;--faint:#96ABC9;
+  --brand-ink:#EDF3FF;--brand-cut:#152139;
+  --accent:#5B8CF0;--accent-strong:#82ADFF;
+  --teal:#5B8CF0;--teal-soft:rgba(91,140,240,.20);
+  --red:#F07373;--red-soft:rgba(240,115,115,.18);--amber:#8FA6FF;--amber-soft:rgba(143,166,255,.18);
+  --ok:#5BD4AF;--warn:#8FA6FF;--bad:#F07373;
+  --on-accent:#FFFFFF;--sheen:rgba(255,255,255,.07);
   --hero-bg:#16323D;--hero-card:#1E3B46;--hero-card-ink:#EAF4F4;--hero-card-dim:#A9C4CA;
   --hero-card-line:rgba(234,244,244,.10);--hero-card-accent:#8CE3D2;--hero-bad:#FFA590;
-  --page:#101D24;--surface:#182B33;--surface-2:#142730;--paper-alt:#142730;
+  --page:#10182B;--surface:#1B2842;--surface-2:#202F4D;--paper-alt:#202F4D;
 }
 /* 版心左右留白：按窗口宽度上台阶，每一档都落在 4px 网格上（原型用 clamp(16px,3.2vw,56px)）。 */
 @media(min-width:760px){:root{--gutter:var(--space-6)}}
@@ -625,6 +625,60 @@ details.fold>summary:focus-visible{outline:2px solid var(--teal);outline-offset:
 .about-link{display:inline;border:0;padding:0;min-height:0;background:none;color:var(--teal);font-size:var(--fs-3);text-decoration:underline;text-underline-offset:3px}
 /* 紧急/置顶切换：形态交给 .btn.plain.sm，这里只留按下态 */
 .urgent-toggle[aria-pressed=true],.pin-toggle[aria-pressed=true]{color:var(--teal);background:var(--teal-soft)}
+/* 星标：按下态用分支蓝 --selected，与 skin-original 色调一致，字形 ★/☆ 本身也区分状态 */
+.star-toggle[aria-pressed=true]{color:var(--selected);background:var(--teal-soft)}
+.chip.star{background:var(--teal-soft);border-color:transparent;color:var(--selected);font-weight:600}
+/* 星标槽：勾选框与标题之间固定 32px，星出现/消失标题不跳动（规格 1.1） */
+.star-slot{
+  flex:none;display:grid;place-items:center;width:32px;height:32px;min-width:32px;min-height:32px;
+  margin:-4px calc(-1 * var(--space-2)) 0 calc(-1 * var(--space-2));padding:0;
+  border:0;border-radius:var(--r-circle);background:transparent;
+  color:transparent;font-size:19px;line-height:1;cursor:pointer;
+  transition:color 160ms var(--ease-in),transform 120ms var(--ease-in);
+}
+.task:hover .star-slot,.task:focus-within .star-slot,.task.is-selected .star-slot,
+.inbox-item:hover .star-slot,.inbox-item:focus-within .star-slot,.inbox-item.is-selected .star-slot{color:var(--faint)}
+.star-slot:hover{color:var(--selected)}
+.star-slot:active{transform:scale(.88)}
+.star-slot:focus-visible{outline:2px solid var(--selected);outline-offset:1px;color:var(--selected)}
+.star-slot[aria-pressed=true]{color:var(--selected)}
+.task.done .star-slot[aria-pressed=true]{opacity:.55}
+.task.is-selected,.inbox-item.is-selected{border-color:var(--sand)}
+.pinned-star{flex:none;color:var(--selected);font-size:var(--fs-3)}
+/* 待办筛选行：全部在左、「★ 星标」胶囊靠右，计数 0 时弱化但保留（规格 3） */
+.task-filter-row{display:flex;align-items:center;gap:var(--space-2);margin-top:var(--space-4)}
+body[data-tab]:not([data-tab=tasks]) .task-filter-row{display:none}
+.task-filter-row .spacer{flex:1}
+.task-filter-btn{
+  display:inline-flex;align-items:center;gap:var(--space-2);min-height:28px;padding:0 var(--space-4);
+  border:1px solid var(--line-strong);border-radius:var(--r-full);background:transparent;
+  color:var(--ink);font:inherit;font-size:var(--fs-3);cursor:pointer;
+}
+.task-filter-btn:hover{border-color:var(--selected);color:var(--selected)}
+.task-filter-btn[aria-pressed=true]{background:var(--teal-soft);border-color:var(--selected);color:var(--selected);font-weight:600}
+.task-filter-btn.is-empty{opacity:.45}
+.task-filter-btn .star-count{font-variant-numeric:tabular-nums;color:var(--faint)}
+.task-filter-btn[aria-pressed=true] .star-count{color:var(--selected)}
+.star-empty{display:flex;flex-direction:column;align-items:center;gap:var(--space-3);padding:var(--space-8) var(--space-4);text-align:center}
+.star-empty .star-empty-icon{font-size:44px;line-height:1;color:var(--faint)}
+.star-empty h2{margin:0;font-size:var(--fs-5);font-weight:600}
+/* 右键菜单：星标第一项，危险项前分隔线（规格 1.2） */
+.star-context-menu{
+  position:fixed;z-index:1300;min-width:196px;padding:var(--space-1);
+  border:1px solid var(--line);border-radius:var(--r-3);background:var(--paper-raise);
+  box-shadow:0 16px 40px rgba(6,30,44,.22);
+}
+.star-context-menu[hidden]{display:none}
+.star-context-item{
+  display:flex;align-items:center;gap:var(--space-3);width:100%;min-height:36px;
+  padding:0 var(--space-3);border:0;border-radius:var(--r-2);background:transparent;
+  color:var(--ink);font:inherit;font-size:var(--fs-3);text-align:left;cursor:pointer;
+}
+.star-context-item:hover:not(:disabled),.star-context-item:focus-visible{background:var(--teal-soft);outline:0}
+.star-context-item:disabled{color:var(--faint);cursor:default}
+.star-context-item.danger{color:var(--bad)}
+.star-context-item .hint{margin-left:auto;color:var(--faint);font-size:var(--fs-2)}
+.star-context-sep{height:1px;margin:var(--space-1) var(--space-2);background:var(--line)}
 
 /* ── 9. 表单 ─────────────────────────────────────────────────────── */
 .surface{
@@ -1075,6 +1129,13 @@ html[data-theme=dark] .settings-subnav button:hover{background:var(--paper-sink)
 .settings-search-empty{margin:0}
 /* 服务自检搬到设置页后，两列网格在 1116px 宽里更宽松；宽屏再给一格 */
 #tab-settings .health-list{grid-template-columns:1fr 1fr}
+/* 服务自检与运行信息合并：运行信息两列紧凑网格，不再单独成节 */
+.runtime-merged{margin-top:var(--space-3);padding-top:var(--space-2);border-top:1px solid var(--line)}
+.runtime-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 var(--space-4)}
+.runtime-grid .kv{padding:5px 0;font-size:var(--fs-3)}
+#rail-health .panel-heading{margin-bottom:var(--space-2)}
+#rail-health-message{margin:0 0 var(--space-1)}
+@media (max-width:760px){.runtime-grid{grid-template-columns:minmax(0,1fr)}}
 /* 搜索命中过滤：面板被藏掉时连同它的导航项一起藏 */
 #tab-settings [data-setting-anchor][hidden],#tab-settings [data-setting-anchor].settings-filtered{display:none}
 .hosting-quick-card{background:var(--paper-raise);border:1px solid var(--line);border-radius:var(--r-3);padding:var(--space-2) var(--space-3)}
@@ -1600,6 +1661,7 @@ html[data-theme=dark] .btn.ghost:not(:disabled):hover
 /* 按下态（紧急/置顶切换）：底色改中性，字色保持强调绿 —— 现在 5.6:1 */
 html[data-theme=dark] .urgent-toggle[aria-pressed=true],
 html[data-theme=dark] .pin-toggle[aria-pressed=true]{background:var(--paper-sink);color:var(--teal-strong,var(--teal))}
+html[data-theme=dark] .star-toggle[aria-pressed=true]{background:var(--teal-soft);color:var(--selected)}
 /* 托盘离线态/选中态用实色，别叠 wash */
 html[data-theme=dark] .journey-step[data-state=done],
 html[data-theme=dark] .journey-step[data-state=current]{background:var(--paper-sink)}
@@ -1816,6 +1878,18 @@ html[data-theme=dark] .settings-subnav button.is-active:hover{background:var(--i
 
 <!--CHANNEL_LOGO-->
 </style>
+<script src="js/campus-style.js?v=20261229c"></script>
+<script>
+(() => {
+  const params=new URLSearchParams(location.search);
+  if (location.hash || params.get('nowiz')==='1' || params.get('token') ||
+      matchMedia('(prefers-reduced-motion: reduce)').matches || !window.NotiSkin) return;
+  try { if (localStorage.getItem('nh_motion')==='paused' || localStorage.getItem('noti.intro')==='off') return; } catch (_) {}
+  document.documentElement.classList.add('launch');
+  window.notiSafety=setTimeout(()=>document.documentElement.classList.remove('launch'),3800);
+  NotiSkin.load('campus-film');
+})();
+</script>
 </head>
 <body>
 <div id="token-hint" class="token-hint" role="alert" hidden></div>
@@ -1827,24 +1901,92 @@ html[data-theme=dark] .settings-subnav button.is-active:hover{background:var(--i
     <div class="announce-modal-actions"><button id="announce-modal-prev" class="btn" type="button" hidden>上一条</button><button id="announce-modal-next" class="btn" type="button" hidden>下一条</button><span id="announce-modal-count" class="announce-modal-count"></span><button id="announce-modal-ok" class="btn primary" type="button">我知道了</button></div>
   </div>
 </div>
-<div id="onboarding" hidden style="position:fixed;inset:0;z-index:1200;background:rgba(10,20,18,.72);display:flex;align-items:center;justify-content:center;padding:20px"><section role="dialog" aria-modal="true" aria-labelledby="onboarding-title" style="position:relative;max-width:620px;max-height:90vh;overflow:auto;background:var(--paper);color:var(--ink);padding:var(--space-4);border-radius:var(--r-3);box-shadow:0 16px 40px rgba(0,0,0,.3)"><button id="onboarding-close" class="btn" type="button" aria-label="关闭" style="position:absolute;top:10px;right:10px">×</button><h2 id="onboarding-title">欢迎使用小诺</h2><p>它把群里的通知挑出来，变成待办。</p><ol><li>在「消息源」里接入 QQ、微信、学习通或钉钉</li><li>登录对应账号</li><li>勾选要订阅的群或课程</li><li>在「通知渠道」里配置提醒方式</li></ol><div role="note" style="padding:12px;margin:12px 0;background:var(--amber-soft);border-left:3px solid var(--amber)"><strong>风险提示</strong><p>QQ 接入由第三方运行时 SnowLuma 完成，用它登录 QQ 可能触发平台风控，存在被限制或封号的风险。小诺只读群消息，不发言、不改群设置、不主动加好友。请遵守 QQ 用户协议，风险自负。</p><p><strong>如果登录后很快就被踢下线</strong>（刚登录几分钟就掉、反复登录反复掉、手机上收到安全提醒），这通常说明该账号已被腾讯的风控识别为第三方客户端登录。<strong>这时请停止反复登录</strong>——每次重连都是一次新的识别样本，连续重试只会让判定更重。先停几个小时到一两天，期间用手机上的官方 QQ 正常使用，确认账号本身没有被限制，再回来试一次。</p></div><div role="note" style="padding:12px;margin:12px 0;background:var(--amber-soft);border-left:3px solid var(--amber)"><strong>微信（默认关闭）</strong><p>打开微信接入后，小诺会读取这台电脑上微信自己的聊天数据库，用来把微信群消息变成待办。它只读：不会替你发消息、不发送好友申请、不改群设置。微信的数据库是加密的，程序需要从微信进程内存里取出解密密钥，这种做法可能被微信判定为异常，存在触发风控甚至封号的风险。默认关闭，需要你自己在设置里手动打开，风险自负。</p></div><div role="note"><strong>数据说明</strong><p>消息、待办和附件都存在这台电脑的 SQLite 里，不上传到任何服务器。只有你自己配置了通知渠道时，内容才会发给你选的那家服务商。</p></div><p>本软件按 MIT 许可「按原样」提供，不提供任何担保。</p><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button id="onboarding-accept" class="btn primary" type="button">我知道了，开始使用</button></div><p id="onboarding-error" role="alert" hidden style="margin:8px 0 0"></p></section></div>
+<div id="onboarding" hidden style="position:fixed;inset:0;z-index:1200;background:rgba(16,24,43,.56);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:20px"><section role="dialog" aria-modal="true" aria-labelledby="onboarding-title" style="position:relative;max-width:560px;max-height:88vh;overflow:auto;background:var(--paper-raise);color:var(--ink);padding:24px 26px;border-radius:20px;border:1px solid var(--line);box-shadow:0 24px 60px rgba(16,24,43,.28)"><button id="onboarding-close" class="btn" type="button" aria-label="关闭" style="position:absolute;top:14px;right:14px;width:32px;height:32px;padding:0;display:grid;place-items:center;border-radius:50%">×</button><h2 id="onboarding-title" style="margin:0 0 8px;font-size:18px">使用须知与风险提示</h2><ol style="margin:10px 0 14px;padding-left:20px;line-height:1.7"><li>在「设置 → 消息源」中接入 QQ、微信、钉钉或学习通</li><li>按提示完成账号接入并选择订阅群或课程</li><li>系统自动识别群通知并生成待办事项</li></ol><div role="note" style="padding:12px 14px;margin:12px 0;background:var(--amber-soft);border-left:3px solid var(--amber);border-radius:10px"><strong>QQ 接入风险提示</strong><p style="margin:6px 0 0">QQ 接入基于本地客户端协议，可能触发平台风控或限制。小诺仅读取群消息，不主动发言、不修改群设置。若出现频繁掉线或安全提醒，请暂停重试并用官方手机端正常使用一段时间后再尝试。</p></div><div role="note" style="padding:12px 14px;margin:12px 0;background:var(--amber-soft);border-left:3px solid var(--amber);border-radius:10px"><strong>微信接入风险提示（默认关闭）</strong><p style="margin:6px 0 0">开启后将只读解析本机微信群消息，不会发送消息或修改群设置。读取本地加密数据可能被平台判定异常，请按需开启，风险自负。</p></div><div role="note" style="padding:10px 14px;margin:12px 0;background:var(--paper-alt);border-radius:10px"><strong>隐私与存储</strong><p style="margin:4px 0 0">消息、待办与附件均保存在本机；仅在你登录账号开启同步时，待办与资料才会同步至云端。</p></div><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px"><button id="onboarding-accept" class="btn primary" type="button">我知道了</button></div><p id="onboarding-error" role="alert" hidden style="margin:8px 0 0"></p></section></div>
+<svg class="campus-symbols" aria-hidden="true" width="0" height="0"><symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></symbol>
+<symbol id="i-box" viewBox="0 0 24 24"><path d="M21 11v7a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h10M8 11l4 4L21 4"/></symbol>
+<symbol id="i-cal-grid" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 17.5h.01M12 17.5h.01"/></symbol>
+<symbol id="i-inbox" viewBox="0 0 24 24"><path d="M2 13l3.6-8A2 2 0 0 1 7.4 4h9.2a2 2 0 0 1 1.8 1l3.6 8v5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2ZM2 13h6l2 3h4l2-3h6"/></symbol>
+<symbol id="i-sort" viewBox="0 0 24 24"><path d="M6 4v16m-3-3 3 3 3-3M11 6h10m-10 5h7m-7 5h4"/></symbol>
+<symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+<symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="m3 11 9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M9 20v-6h6v6"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></symbol>
+<symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></symbol>
+<symbol id="i-next" viewBox="0 0 24 24"><path d="M5 5l10 7-10 7zM19 5v14"/></symbol>
+<symbol id="i-panel" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M9 5v14"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14-5.3L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14 5.3L20 16"/><path d="M20 20v-4h-4"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M8.2 5v14L19.5 12Z" fill="currentColor"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 6v12M16 6v12" stroke-width="4"/></symbol>
+<symbol id="i-replay" viewBox="0 0 24 24"><path d="M4 5v5h5M4.5 9a8 8 0 1 1 .5 7"/><path d="m11 9 4 3-4 3z" fill="currentColor" stroke-width="1.2"/></symbol>
+<symbol id="i-focus" viewBox="0 0 24 24"><circle cx="12" cy="14" r="8"/><path d="M10 2h4m-2 1v3m6 2 2-2m-8 4v4l2 1"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+<symbol id="i-clipboard" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2.5"/><path d="M9 4V3h6v1"/><path d="m9 12 2 2 4-4"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+<symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></symbol></svg>
+<div id="curtain" aria-hidden="true"></div>
+<div id="splash" aria-label="小诺开场">
+  <div id="splashSky" class="sky"></div>
+  <canvas id="campusStage" aria-hidden="true"></canvas>
+  <div id="splashTag">把群消息变成今日待办</div>
+  <button id="skip">跳过开场 <svg class="ic"><use href="#i-next"/></svg></button>
+</div>
+<div id="shell">
 <header class="top-shell" role="banner">
   <div class="masthead-row">
-    <button type="button" id="brand-home" class="brand" aria-label="回到页面顶部"><span class="brand-logo" id="brand-mark" aria-hidden="true"><svg class="brand-mark" viewBox="0 0 512 512" aria-hidden="true" focusable="false"><rect width="512" height="512" rx="120" fill="var(--brand-ink,#112E37)"/><rect x="8" y="8" width="496" height="496" rx="112" fill="none" stroke="var(--brand-cut,#F0F5F5)" stroke-opacity=".16" stroke-width="4"/><path d="M172 112 L332 112 A84 84 0 0 1 416 196 L416 282 A84 84 0 0 1 332 366 L238 366 C208 366 167.794 405.447 156.794 424.5 A9 9 0 0 1 141.206 424.5 C126.206 398.519 88 328 88 280 L88 196 A84 84 0 0 1 172 112 Z" fill="var(--brand-cut,#F0F5F5)"/><path d="M182 238 L236 292 L324 198" fill="none" stroke="var(--brand-ink,#112E37)" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/><circle cx="408" cy="104" r="62" fill="var(--brand-cut,#F0F5F5)"/><circle cx="408" cy="104" r="42" fill="var(--brand-accent,#3A6FE0)"/></svg></span><span class="brand-text"><strong>小诺</strong></span></button>
-    <span class="island-sep" aria-hidden="true"></span>
+    <button type="button" id="scrim" aria-label="收起侧栏" tabindex="-1" hidden></button>
+    <aside id="rail" aria-label="工作空间">
+      <div id="brandSlot">
+    <button type="button" id="brand-home" class="brand" aria-label="回到页面顶部"><span class="brand-logo" id="brand-mark" aria-hidden="true"><svg class="brand-mark" viewBox="0 0 512 512" aria-hidden="true" focusable="false"><rect width="512" height="512" rx="120" fill="#3A6FE0"/><rect x="8" y="8" width="496" height="496" rx="112" fill="none" stroke="#FFFFFF" stroke-opacity=".16" stroke-width="4"/><path d="M172 112 L332 112 A84 84 0 0 1 416 196 L416 282 A84 84 0 0 1 332 366 L238 366 C208 366 167.794 405.447 156.794 424.5 A9 9 0 0 1 141.206 424.5 C126.206 398.519 88 328 88 280 L88 196 A84 84 0 0 1 172 112 Z" fill="#F8FBFF"/><path d="M182 238 L236 292 L324 198" fill="none" stroke="var(--brand-ink,#112E37)" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/><circle cx="408" cy="104" r="62" fill="#F8FBFF"/><circle cx="408" cy="104" r="42" fill="#8CE3D2"/></svg></span><span class="brand-text"><strong>小诺 <span>Noti</span></strong></span></button>
+      </div>
+      <span class="island-sep" aria-hidden="true"></span>
   <nav class="tabs" aria-label="主导航" role="tablist">
-    <button id="tab-tasks-button" data-tab="tasks" class="active" aria-current="page" role="tab" aria-selected="true" tabindex="0" aria-controls="tab-tasks" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v14H5zM8 12l2.5 2.5L16 9"/></svg><span>待办</span></button>
-    <button id="tab-inbox-button" data-tab="inbox" role="tab" aria-selected="false" tabindex="-1" aria-controls="tab-inbox" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 13h4l2 3h4l2-3h4"/></svg><span>收件箱</span></button>
+    <button id="tab-tasks-button" data-tab="tasks" class="active" aria-current="page" role="tab" aria-selected="true" tabindex="0" aria-controls="tab-tasks" type="button"><svg class="ic" aria-hidden="true"><use href="#i-grid"/></svg><span>今日概览</span></button>
+    <button id="tab-inbox-button" data-tab="inbox" role="tab" aria-selected="false" tabindex="-1" aria-controls="tab-inbox" type="button"><svg class="ic" aria-hidden="true"><use href="#i-inbox"/></svg><span>收件箱</span></button>
     <button id="tab-notices-button" data-tab="notices" role="tab" aria-selected="false" tabindex="-1" aria-controls="tab-notices" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span>最近推送</span></button>
+    <button id="tab-xiaonuo-button" data-tab="xiaonuo" role="tab" aria-selected="false" tabindex="-1" aria-controls="tab-xiaonuo" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg><span>小诺</span></button>
     <button id="tab-settings-button" data-tab="settings" role="tab" aria-selected="false" tabindex="-1" aria-controls="tab-settings" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m19 13 2 1-2 4-2-1-2 1v2H9v-2l-2-1-2 1-2-4 2-1v-2l-2-1 2-4 2 1 2-1V4h6v2l2 1 2-1 2 4-2 1z"/></svg><span>设置</span></button>
   </nav>
+      <button type="button" class="nav-item" data-view="list"><svg class="ic" aria-hidden="true"><use href="#i-box"/></svg>待办事项 <span id="nav-count"></span></button>
+      <button type="button" class="nav-item" data-view="calendar"><svg class="ic" aria-hidden="true"><use href="#i-cal-grid"/></svg>日历</button>
+      <div class="smart-lists">
+        <h2>我的清单</h2>
+        <button type="button" data-list="academic">课程学习</button>
+        <button type="button" data-list="urgent">紧急事项</button>
+        <button type="button" data-list="info">通知提醒</button>
+        <button type="button" data-list="pinned">置顶日程</button>
+      </div>
+      <section id="focus-clock" aria-label="专注时钟">
+        <div><svg class="ic" aria-hidden="true"><use href="#i-focus"/></svg>专注时钟<button type="button" id="clock-reset" title="重置" aria-label="重置倒计时"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg></button></div>
+        <div><button type="button" id="clock-time" title="更改专注时长" aria-label="更改专注时长">25:00</button><button type="button" id="clock-play" aria-label="开始专注"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg></button></div>
+        <div class="clock-track"><i></i></div>
+      </section>
+    </aside>
+  </div>
+  <div class="campus-top">
+    <button type="button" id="menu" aria-label="切换侧栏" aria-controls="rail" aria-expanded="true"><svg class="ic" aria-hidden="true"><use href="#i-panel"/></svg></button>
+    <div id="mobileSlot"></div>
+    <strong id="title">今日概览</strong>
+      <div id="crewLane" data-role="home">
+        <div class="crew-route">
+          <button type="button" id="crewBuddy" data-act="xiaonuo" aria-label="打开小诺机器人">
+            <svg class="crew-art" viewBox="-88 -40 176 80" aria-hidden="true"></svg>
+            <span class="crew-lift" aria-hidden="true"><span class="crew-film"><img id="xiaonuoRobot" alt="" draggable="false"></span></span>
+          </button>
+          <span id="crewTip" aria-hidden="true">小诺</span>
+        </div>
+      </div>
+    <button type="button" id="campus-search" aria-label="搜索待办和消息" aria-keyshortcuts="Control+k Meta+k"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span>搜索待办、消息…</span><kbd>Ctrl K</kbd></button>
     <span class="island-sep" aria-hidden="true"></span>
     <div class="masthead-tools"><button id="announce-bell" class="announce-bell" type="button" aria-label="通知与公告" aria-haspopup="dialog" aria-controls="announce-panel" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg><span id="announce-bell-badge" class="announce-bell-badge" aria-hidden="true" hidden></span></button></div>
+    <button type="button" id="campus-account" class="campus-account" data-auth="guest" title="登录小诺账号" aria-label="账号与登录"><span id="campus-avatar" class="campus-avatar" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.6"/><path d="M5.5 19.2c1.2-3.2 3.6-4.7 6.5-4.7s5.3 1.5 6.5 4.7"/></svg></span><span class="campus-account-text"><b id="campus-account-label">小诺用户</b><small id="campus-account-sub">未登录</small></span><span id="campus-account-cta" class="campus-account-cta" aria-hidden="true">登录</span></button>
   </div>
   <div id="top-banner-row" class="top-banner-row">
     <!-- 服务公告全部走右上角悬浮通知（NHNotify），这里不再留公告横幅的坑位。 -->
     <div id="update-banner" class="announcement-banner" data-level="warning" role="region" aria-label="版本更新" hidden></div>
-    <div id="coldstart-guide" class="coldstart-guide" role="region" aria-label="首次使用引导" hidden><button id="coldstart-guide-open" class="coldstart-guide-open" type="button">首次使用？先完成 QQ 接入 →</button><button id="coldstart-guide-close" class="coldstart-guide-close" type="button" aria-label="关闭首次使用引导">×</button></div>
   </div>
 </header>
 <div id="group-picker-dialog" class="group-picker-dialog" role="dialog" aria-modal="true" aria-labelledby="groups-title" hidden>
@@ -1853,16 +1995,15 @@ html[data-theme=dark] .settings-subnav button.is-active:hover{background:var(--i
       <div class="panel-heading"><h2 id="groups-title">选择 QQ 订阅群</h2></div>
       <button id="group-picker-close" class="btn" type="button" aria-label="关闭选群窗口">关闭</button>
     </div>
-    <p id="groups-message" role="status" aria-live="polite">登录后读取群列表。</p>
-    <p id="group-pull-status" class="group-pull-status" role="status" aria-live="polite">尚未拉取群列表。</p>
+    <p id="groups-message" role="status" aria-live="polite">连接 QQ 后读取群列表。</p>
+    <p id="group-pull-status" class="group-pull-status" role="status" aria-live="polite" hidden></p>
     <a id="groups-connect-link" class="group-empty-link" href="#connect" hidden>前往 QQ 接入</a>
     <div id="group-source" class="group-source" hidden></div>
-    <p id="qq-pin-hint" class="setting-note">小诺读不到 QQ 客户端置顶；「我的置顶」放手动置顶和已保存订阅的群，其余按 QQ 返回顺序。</p>
     <div id="groupbox-controls" class="group-picker-controls" hidden>
       <div class="group-toolbar">
         <label class="sr-only" for="group-search">搜索群组</label>
         <input id="group-search" class="group-search" type="search" placeholder="搜索群名或群号" autocomplete="off">
-        <div class="group-tools"><button id="select-suggested" class="btn" type="button">全选建议</button><button id="clear-groups" class="btn" type="button">清空</button><button id="retry-groups" class="btn" type="button">重试</button></div>
+        <div class="group-tools"><button id="select-suggested" class="btn" type="button">全选建议</button><button id="clear-groups" class="btn" type="button">清空</button><button id="retry-groups" class="btn" type="button">刷新</button></div>
       </div>
       <div id="qq-group-filters" class="gsel-filters" role="group" aria-label="筛选 QQ 群"></div>
       <div id="groups" class="group-list"></div>
@@ -1873,71 +2014,71 @@ html[data-theme=dark] .settings-subnav button.is-active:hover{background:var(--i
 <div id="wx-picker-dialog" class="group-picker-dialog" role="dialog" aria-modal="true" aria-labelledby="wx-picker-title" hidden>
   <section id="wx-picker-card" class="group-picker-card" aria-labelledby="wx-picker-title">
     <div class="group-picker-head">
-      <div class="panel-heading"><h2 id="wx-picker-title">选择微信订阅群</h2></div>
+      <div class="panel-heading"><h2 id="wx-picker-title">微信订阅群</h2></div>
       <button id="wx-picker-close" class="btn" type="button" aria-label="关闭微信选群窗口">关闭</button>
     </div>
-    <p id="wx-picker-message" class="setting-note" role="status" aria-live="polite">点「拉取我的群」读取微信群。</p>
+    <p id="wx-picker-message" class="setting-note" role="status" aria-live="polite"></p>
     <div class="group-picker-controls">
       <div class="group-toolbar">
-        <button id="wx-load-groups" class="btn primary" type="button">拉取我的群</button>
-        <button id="wx-cancel-groups" class="btn" type="button" hidden>取消拉取</button>
+        <button id="wx-load-groups" class="btn primary" type="button">读取群列表</button>
+        <button id="wx-cancel-groups" class="btn" type="button" hidden>取消</button>
+        <button id="wx-scan-now" class="btn" type="button">立即扫描消息</button>
+        <button id="wx-scan-retry" class="btn" type="button" hidden>重试扫描</button>
         <div id="wx-suggest-source" class="group-source" hidden></div>
       </div>
       <div id="wx-groups" class="group-picker-list"></div>
-      <div class="group-picker-footer"><button id="wx-selection-save" class="btn primary" type="button">保存选择</button><button id="wx-picker-cancel" class="btn" type="button">取消</button><p id="wx-picker-result" role="status" aria-live="polite"></p></div>
+      <div class="group-picker-footer"><button id="wx-selection-save" class="btn primary" type="button">保存订阅</button><button id="wx-picker-cancel" class="btn" type="button">取消</button><p id="wx-picker-result" role="status" aria-live="polite"></p></div>
     </div>
   </section>
 </div>
 <div id="dt-picker-dialog" class="group-picker-dialog" role="dialog" aria-modal="true" aria-labelledby="dt-picker-title" hidden>
   <section id="dt-picker-card" class="group-picker-card" aria-labelledby="dt-picker-title">
     <div class="group-picker-head">
-      <div class="panel-heading"><h2 id="dt-picker-title">选择钉钉订阅群</h2></div>
+      <div class="panel-heading"><h2 id="dt-picker-title">钉钉订阅群</h2></div>
       <button id="dt-picker-close" class="btn" type="button" aria-label="关闭钉钉选群窗口">关闭</button>
     </div>
-    <p id="dt-picker-message" class="setting-note" role="status" aria-live="polite">点「拉取我的群」读取钉钉群。</p>
+    <p id="dt-picker-message" class="setting-note" role="status" aria-live="polite"></p>
     <div class="group-picker-controls">
       <div class="group-toolbar">
-        <button id="dt-load-groups" class="btn primary" type="button">拉取我的群</button>
-        <button id="dt-cancel-groups" class="btn" type="button" hidden>取消拉取</button>
+        <button id="dt-load-groups" class="btn primary" type="button">读取群列表</button>
+        <button id="dt-cancel-groups" class="btn" type="button" hidden>取消</button>
+        <button id="dt-scan-now" class="btn" type="button">立即扫描消息</button>
         <div id="dt-suggest-source" class="group-source" hidden></div>
       </div>
       <div id="dt-groups" class="group-picker-list"></div>
-      <div class="group-picker-footer"><button id="dt-selection-save" class="btn primary" type="button">保存选择</button><button id="dt-picker-cancel" class="btn" type="button">取消</button><p id="dt-picker-result" role="status" aria-live="polite"></p></div>
+      <div class="group-picker-footer"><button id="dt-selection-save" class="btn primary" type="button">保存订阅</button><button id="dt-picker-cancel" class="btn" type="button">取消</button><p id="dt-picker-result" role="status" aria-live="polite"></p></div>
     </div>
   </section>
 </div>
 <div id="cx-picker-dialog" class="group-picker-dialog" role="dialog" aria-modal="true" aria-labelledby="cx-picker-title" hidden>
   <section id="cx-picker-card" class="group-picker-card" aria-labelledby="cx-picker-title">
     <div class="group-picker-head">
-      <div class="panel-heading"><h2 id="cx-picker-title">选择学习通课程</h2></div>
+      <div class="panel-heading"><h2 id="cx-picker-title">学习通订阅课程</h2></div>
       <button id="cx-picker-close" class="btn" type="button" aria-label="关闭课程选择窗口">关闭</button>
     </div>
-    <p id="cx-picker-message" class="setting-note" role="status" aria-live="polite">点「拉取我的课程」读取课程。</p>
+    <p id="cx-picker-message" class="setting-note" role="status" aria-live="polite"></p>
     <div class="group-picker-controls">
       <div class="group-toolbar">
-        <button id="cx-load-courses" class="btn primary" type="button">拉取我的课程</button>
-        <button id="cx-select-all" class="btn" type="button">全选课程</button>
+        <button id="cx-load-courses" class="btn primary" type="button">读取课程列表</button>
+        <button id="cx-select-all" class="btn" type="button">全选</button>
       </div>
       <div id="cx-courses" class="group-picker-list gsel-list"></div>
-      <div class="group-picker-footer"><button id="cx-selection-save" class="btn primary" type="button">保存选择</button><button id="cx-picker-cancel" class="btn" type="button">取消</button><p id="cx-picker-result" role="status" aria-live="polite"></p></div>
+      <div class="group-picker-footer"><button id="cx-selection-save" class="btn primary" type="button">保存订阅</button><button id="cx-picker-cancel" class="btn" type="button">取消</button><p id="cx-picker-result" role="status" aria-live="polite"></p></div>
     </div>
   </section>
 </div>
-<div id="journey" class="journey-overlay" role="dialog" aria-modal="true" aria-labelledby="journey-title" hidden>
-  <section class="journey-card">
-    <div>
-      <span class="eyebrow">开始使用</span>
-      <h2 id="journey-title">还差几步，群消息才会变成待办</h2>
-      <ol id="journey-steps" class="journey-steps"></ol>
-    </div>
-    <div class="journey-side">
-      <p id="journey-next" class="journey-next" role="status" aria-live="polite"></p>
-      <div class="journey-actions">
-        <button id="journey-action" class="btn primary" type="button">继续</button>
-        <button id="journey-dismiss" class="btn" type="button">别再提醒</button>
+<div id="account-dialog" class="acct-modal" role="dialog" aria-modal="true" aria-labelledby="account-title" hidden>
+  <div class="acct-card">
+    <div class="acct-head">
+      <button id="account-back" class="acct-icon-btn" type="button" aria-label="返回" hidden><svg class="ic" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <div class="acct-head-title">
+        <span class="acct-brand-dot" aria-hidden="true"><svg viewBox="0 0 512 512"><rect width="512" height="512" rx="120" fill="#3466F5"/><path d="M172 112 L332 112 A84 84 0 0 1 416 196 L416 282 A84 84 0 0 1 332 366 L238 366 C208 366 167.794 405.447 156.794 424.5 A9 9 0 0 1 141.206 424.5 C126.206 398.519 88 328 88 280 L88 196 A84 84 0 0 1 172 112 Z" fill="#F8FBFF"/><path d="M182 238 L236 292 L324 198" fill="none" stroke="#182544" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/><circle cx="408" cy="104" r="62" fill="#F8FBFF"/><circle cx="408" cy="104" r="42" fill="#8CE3D2"/></svg></span>
+        <h2 id="account-title" class="acct-title">登录小诺</h2>
       </div>
+      <button id="account-close" class="acct-icon-btn" type="button" aria-label="关闭"><svg class="ic" viewBox="0 0 24 24"><use href="#i-x"/></svg></button>
     </div>
-  </section>
+    <div id="account-body" class="acct-body"></div>
+  </div>
 </div>
 <div id="notice-modal" class="notice-modal" role="dialog" aria-modal="true" aria-labelledby="notice-modal-title" hidden>
   <div class="notice-modal-card">
@@ -1967,25 +2108,49 @@ html[data-theme=dark] .settings-subnav button.is-active:hover{background:var(--i
   <div id="action-feedback" class="action-feedback" data-state="success" hidden><span id="feedback-message" role="status" aria-live="polite" aria-atomic="true"></span><button id="feedback-retry" type="button" hidden>重试</button></div>
   <!-- 今日概览：只在「待办」页签出现（原型里它是 pane-tasks 的第一块，不是全站抬头） -->
   <section id="overview" class="summary" aria-labelledby="headline">
-    <div class="ov-top">
-      <div class="ov-lead">
-        <span class="eyebrow">今日概览</span>
-        <h1 id="headline">加载中…</h1>
-        <p id="subline"></p>
-      </div>
-      <div class="ov-side"><div class="pct" id="progressLabel">0%</div><div class="cap">今日已完成</div></div>
-    </div>
-    <div class="ov-rule" aria-hidden="true"></div>
-    <section id="upcoming-carousel" class="upcoming-carousel" aria-label="今日概览：最近到期与正在进行" aria-live="off" hidden>
-      <div class="upcoming-main"><div class="upcoming-mode" role="group" aria-label="今日概览显示内容"><button id="upcoming-mode-due" class="upcoming-mode-btn is-active" type="button" aria-pressed="true">最近到期</button><button id="upcoming-mode-now" class="upcoming-mode-btn" type="button" aria-pressed="false">正在进行</button></div><h2 id="upcoming-date"></h2><ul id="upcoming-tasks" class="upcoming-tasks"></ul></div>
-      <div class="upcoming-controls"><span id="upcoming-count" class="upcoming-count"></span><button id="upcoming-prev" class="mini-btn" type="button" aria-label="更早日期" title="更早日期"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button id="upcoming-next" class="mini-btn" type="button" aria-label="更晚日期" title="更晚日期"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>
+        <div class="hero" id="hero">
+          <div class="sky" aria-hidden="true"></div>
+          <div class="hello">
+            <div class="today"><svg class="ic"><use href="#i-cal"/></svg><span id="date"></span></div>
+            <h2><span id="greet"></span><svg class="sun" viewBox="0 0 42 42" aria-hidden="true">
+              <defs><linearGradient id="sunny" x1="0" y1="0" x2=".5" y2="1"><stop stop-color="#ffdf59"/><stop offset="1" stop-color="#ff9b20"/></linearGradient></defs>
+              <g stroke="#ffa82e" stroke-width="3.3" stroke-linecap="round"><path d="M21 3v3m0 30v3M3 21h3m30 0h3M8 8l2.5 2.5m21 21L34 34M8 34l2.5-2.5m21-21L34 8"/></g>
+              <circle cx="21" cy="21" r="10.9" fill="url(#sunny)"/>
+            </svg></h2>
+            <p id="day-brief"></p>
+            <h1 id="headline">正在读取待办…</h1><p id="subline"></p>
+          </div>
+          <div id="flightSlot">
+            <div id="flight">
+              <svg class="glider" aria-hidden="true" viewBox="0 0 500 200">
+                <path d="M8 149C89 147 166 100 113 89S94 185 218 117S369 115 424 65" stroke="white" stroke-dasharray="4 6" stroke-linecap="round" stroke-width="1.8" opacity=".87" fill="none"/>
+                <path d="M405 43L479 23 436 79 429 57Z" fill="#6293ed"/>
+                <path d="M405 43L479 23 433 53Z" fill="#fff"/>
+                <path d="M433 53L479 23 437 61 436 79Z" fill="#90b6ff"/>
+                <path d="M436 79L449 68 437 61Z" fill="#4776d2"/>
+                <path d="M437 61L479 23 462 73Z" fill="#f6fbff"/>
+                <g fill="white"><path d="M0 -10Q1 -1 9 0Q1 1 0 10Q-1 1 -9 0Q-1 -1 0 -10" transform="translate(163 40)"/><path d="M0 -11Q1 -1 10 0Q1 1 0 11Q-1 1 -10 0Q-1 -1 0 -11" transform="translate(380 115)"/><circle cx="142" cy="57" r="2.4"/><circle cx="370" cy="56" r="3"/><circle cx="70" cy="121" r="2.6"/></g>
+              </svg>
+              <img data-sky="star" alt="" class="starlet">
+              <img data-sky="star" alt="" class="starlet small">
+              <button class="model" id="mascot" title="和小诺打个招呼" aria-label="和小诺打个招呼"><img data-sky="mascot" alt=""></button>
+            </div>
+          </div>
+        </div>
+    <section id="stats" aria-label="任务统计">
+      <button type="button" class="metric" data-filter="open"><span>待办事项<b>–</b></span><img data-sky="plan" alt=""></button>
+      <button type="button" class="metric" data-filter="soon" title="已逾期或未来 8 小时内到期"><span>即将截止<b>–</b></span><img data-sky="time" alt=""></button>
+      <button type="button" class="metric" data-filter="candidate"><span>待确认消息<b>–</b></span><img data-sky="chat" alt=""></button>
+      <button type="button" class="metric" data-filter="done"><span>已完成<b>–</b></span><img data-sky="done" alt=""></button>
     </section>
-    <div class="ov-foot"><div class="bar" role="progressbar" aria-label="待办完成进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="progress"></i></div><button id="tasks-clear-done" class="link-btn" type="button" aria-label="清空已完成、已忽略、已过期的任务">清空已完成</button></div>
   </section>
+  <div class="dash">
+    <div class="campus-feed">
   <div class="bento" aria-label="概览与快捷面板">
     <section id="rail-actions" class="rail-panel" aria-label="待办操作">
       <div class="rail-actions">
-        <button id="rail-new-task" class="btn primary" type="button" aria-expanded="false" aria-controls="rail-new-form">新建待办</button>
+        <h2 id="board-title">待办事项</h2><span id="board-count" class="count-pill"></span>
+        <button id="rail-new-task" class="btn primary" type="button" aria-expanded="false" aria-controls="rail-new-form"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>新建待办</button>
         <details class="rail-more">
           <summary class="btn">更多操作</summary>
           <div class="rail-actions">
@@ -2007,6 +2172,19 @@ html[data-theme=dark] .settings-subnav button.is-active:hover{background:var(--i
       </form>
       <p id="rail-actions-note" class="connect-hint" role="status" aria-live="polite"></p>
     </section>
+    <div class="board-tools" role="group" aria-label="待办筛选">
+      <button type="button" data-filter="all" aria-pressed="true">全部</button>
+      <button type="button" data-filter="open">待完成</button>
+      <button type="button" data-filter="soon">即将截止</button>
+      <button type="button" data-filter="candidate">待确认</button>
+      <button type="button" data-filter="done">已完成</button>
+      <label class="board-sort" title="组内排序"><svg class="ic" aria-hidden="true"><use href="#i-sort"/></svg><select id="board-order" aria-label="组内排序">
+        <option value="time">按时间</option><option value="pin">置顶优先</option>
+        <option value="name">按名称</option><option value="default">默认顺序</option>
+      </select></label>
+      <button type="button" id="board-density" aria-label="紧凑视图" aria-pressed="false" title="切换紧凑视图"><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg></button>
+    </div>
+    <p id="board-empty" class="empty" role="status" hidden>当前筛选下没有事项</p>
     <section id="pinned-panel" class="pinned-panel" aria-labelledby="pinned-title">
       <div class="panel-heading"><h2 id="pinned-title">置顶日程</h2><span class="panel-index" id="pinned-count" hidden></span></div>
       <p id="pinned-empty" class="pinned-empty" role="status" aria-live="polite">还没有置顶日程。点待办卡片上的「置顶」就能添加。</p>
@@ -2026,6 +2204,11 @@ html[data-theme=dark] .settings-subnav button.is-active:hover{background:var(--i
   </div>
   <div class="workspace">
     <div class="primary-view">
+      <div class="task-filter-row" role="group" aria-label="筛选待办">
+        <button id="task-filter-all" class="task-filter-btn" type="button" aria-pressed="true">全部</button>
+        <span class="spacer"></span>
+        <button id="task-filter-star" class="task-filter-btn is-empty" type="button" aria-pressed="false">★ 星标 <span class="star-count" id="task-filter-star-count">0</span></button>
+      </div>
       <section id="tab-tasks" class="view-screen" role="tabpanel" aria-label="待办清单" aria-labelledby="tab-tasks-button"></section>
       <section id="tab-notices" class="view-screen" role="tabpanel" aria-label="最近推送" aria-labelledby="tab-notices-button" hidden></section>
       <section id="tab-inbox" class="view-screen" role="tabpanel" aria-label="回溯收件箱" aria-labelledby="tab-inbox-button" hidden>
@@ -2049,15 +2232,32 @@ html[data-theme=dark] .settings-subnav button.is-active:hover{background:var(--i
           <p id="inbox-message" class="inbox-empty" role="status" aria-live="polite">正在读取通知…</p><ul id="inbox-items" class="inbox-items"></ul><div class="inbox-pagination"><button id="inbox-more" class="btn" type="button" hidden>加载更多</button></div>
         </section>
       </section>
+      <section id="tab-xiaonuo" class="view-screen" role="tabpanel" aria-label="小诺机器人" aria-labelledby="tab-xiaonuo-button" hidden>
+        <header class="masthead"><h1>小诺</h1></header>
+        <section class="surface xn-shell" aria-labelledby="xiaonuo-title">
+          <div class="panel-heading xn-head"><h2 id="xiaonuo-title">小诺助手</h2><span class="xn-sync"><i aria-hidden="true"></i>实时在线</span></div>
+          <div id="xiaonuo-chat-list" class="xn-chat-list" aria-live="polite"></div>
+          <div id="xiaonuo-quick" class="xn-quick" role="group" aria-label="快捷提问">
+            <button type="button" class="xn-pill" data-q="今天有什么必看？">今天有什么必看？</button>
+            <button type="button" class="xn-pill" data-q="明天有什么安排？">明天有什么安排？</button>
+            <button type="button" class="xn-pill" data-q="帮我加个待办">帮我加个待办</button>
+            <button type="button" class="xn-pill" data-q="这周考试倒计时">这周考试倒计时</button>
+          </div>
+          <form id="xiaonuo-chat-form" class="xn-composer">
+            <input id="xiaonuo-chat-input" type="text" autocomplete="off" placeholder="问小诺…" aria-label="问小诺">
+            <button class="btn primary xn-send" type="submit">发送</button>
+          </form>
+        </section>
+      </section>
       <section id="tab-settings" class="view-screen" role="tabpanel" aria-label="服务设置" aria-labelledby="tab-settings-button" hidden>
         <span id="channel-badge-slot" hidden><!--CHANNEL_BADGE--></span>
         <header class="masthead"><h1>设置</h1></header>
         <section id="quick-settings" class="quick-settings" aria-label="常用设置">
           <h2 class="section-title">常用设置</h2>
           <div class="quick-settings-grid">
-            <button type="button" class="quick-setting" data-quick-goto="qq"><strong>QQ</strong><small>接入 QQ、选择订阅群</small></button>
-            <button type="button" class="quick-setting" data-quick-goto="wechat"><strong>微信</strong><small>一键接入电脑微信</small></button>
-            <button type="button" class="quick-setting" data-quick-goto="health"><strong>服务自检</strong><small>查看引擎和通道状态</small></button>
+            <button type="button" class="quick-setting" data-quick-goto="qq"><strong>QQ</strong><small>接入与读取群聊</small></button>
+            <button type="button" class="quick-setting" data-quick-goto="wechat"><strong>微信</strong><small>接入与读取群聊</small></button>
+            <button type="button" class="quick-setting" data-quick-goto="health"><strong>服务自检</strong><small>检查各通道运行状态</small></button>
           </div>
         </section>
         <aside class="settings-subnav" aria-label="设置分组">
@@ -2073,15 +2273,16 @@ html[data-theme=dark] .settings-subnav button.is-active:hover{background:var(--i
             <button type="button" data-goto="wechat">微信</button>
             <button type="button" data-goto="chaoxing">学习通</button>
             <button type="button" data-goto="dingtalk">钉钉</button>
-            <button type="button" data-goto="push">通知渠道</button>
+            <!-- 第三方通知渠道下架：入口隐藏，面板代码保留（settings.js DISABLED_PUSH_CHANNELS）；恢复时去掉 hidden -->
+            <button type="button" data-goto="push" hidden>通知渠道</button>
           </nav></div>
           <div data-settings-group="runtime"><div class="grp">运行</div><nav aria-label="运行">
             <button type="button" data-goto="hosting">托管设置</button>
-            <button type="button" data-goto="health">服务自检</button>
-            <button type="button" data-goto="runtime">运行信息</button>
+            <button type="button" data-goto="health">服务自检与运行信息</button>
             <button type="button" data-goto="insights" hidden>纠错提示</button>
           </nav></div>
           <div data-settings-group="maintenance"><div class="grp">维护</div><nav aria-label="维护">
+            <button type="button" data-goto="profile">账号与资料</button>
             <button type="button" data-goto="update">版本更新</button>
             <button type="button" data-goto="backup">数据备份</button>
           </nav></div>
@@ -2100,18 +2301,46 @@ html[data-theme=dark] .settings-subnav button.is-active:hover{background:var(--i
           </section>
         <p id="settings-search-empty" class="empty settings-search-empty" role="status" hidden></p>
         <div class="settings-body"></div>
-          <section id="connect" class="connect-panel" data-setting-anchor="qq" data-setting-static="1" aria-labelledby="connect-title">
-            <div class="panel-heading"><h2 id="connect-title">QQ 接入</h2></div>
-            <div class="status-slot"><div id="status" role="status" aria-live="polite">正在检查 QQ 登录状态…</div><p class="status-slot-fit" aria-hidden="true">引擎状态异常：先看设置页里的引擎日志，再点「重启引擎」。常见的两个原因：引擎端口被占用，或 QQ 版本与引擎不匹配。</p></div>
-            <div id="install-box"><p id="engine-status" role="status">正在检查 QQ 引擎…</p><p id="install-result" role="status"></p></div>
-            <div id="qq-login-guide">
-              <div class="connect-actions"><div class="connect-actions-primary"><button id="auto-setup" class="btn ghost" type="button" hidden>安装引擎</button><button id="go" class="btn primary" type="button" hidden>启动引擎</button><button id="open-qq" class="btn primary" type="button" hidden>打开 QQ</button></div><div class="connect-actions-secondary"><button id="restart-engine" class="btn" type="button" hidden>重启引擎</button></div></div>
-              <p id="qq-next-step" class="setting-note" role="status" hidden></p>
+          <section id="connect" class="connect-panel ch-card" data-setting-anchor="qq" data-setting-static="1" aria-labelledby="connect-title">
+            <div class="ch-head">
+              <div class="ch-title-wrap">
+                <span class="ch-icon ch-icon-qq" aria-hidden="true">QQ</span>
+                <h2 id="connect-title" class="section-title">QQ</h2>
+                <span class="ch-req">需启动电脑端 QQ</span>
+              </div>
+              <div class="ch-head-right">
+                <span id="status" class="ch-status" data-state="idle" role="status" aria-live="polite">检测中</span>
+              </div>
             </div>
-            <div id="steps" role="status" aria-live="polite"></div>
-            <div id="group-entry" class="group-entry">
-              <div class="group-entry-text"><strong>订阅群</strong><span id="group-entry-summary" role="status" aria-live="polite">正在读取订阅…</span></div>
-              <button id="open-group-picker" class="btn" type="button" aria-haspopup="dialog" aria-controls="group-picker-dialog">选择订阅群</button>
+            <div class="ch-steps">
+              <div class="ch-step" id="qq-login-guide">
+                <div class="ch-step-main">
+                  <span class="ch-step-num">1</span>
+                  <div class="ch-step-body">
+                    <strong class="ch-step-title">接入</strong>
+                    <p id="engine-status" class="ch-step-note" role="status"></p>
+                    <p id="qq-next-step" class="ch-step-note" role="status" hidden></p>
+                    <p id="install-result" class="ch-step-note" role="status"></p>
+                    <div id="steps" class="ch-step-note" role="status" aria-live="polite"></div>
+                  </div>
+                </div>
+                <div class="ch-step-actions connect-actions">
+                  <div class="connect-actions-primary"><button id="auto-setup" class="btn primary" type="button" hidden>一键接入 QQ</button><button id="go" class="btn primary" type="button" hidden>一键接入 QQ</button><button id="open-qq" class="btn primary" type="button" hidden>打开 QQ 登录</button></div>
+                  <div class="connect-actions-secondary"><button id="restart-engine" class="btn" type="button" hidden>重新连接</button></div>
+                </div>
+              </div>
+              <div id="group-entry" class="ch-step">
+                <div class="ch-step-main">
+                  <span class="ch-step-num">2</span>
+                  <div class="ch-step-body">
+                    <strong class="ch-step-title">读取</strong>
+                    <span id="group-entry-summary" class="ch-step-note" role="status" aria-live="polite">未选择订阅群</span>
+                  </div>
+                </div>
+                <div class="ch-step-actions">
+                  <button id="open-group-picker" class="btn" type="button" aria-haspopup="dialog" aria-controls="group-picker-dialog">读取群聊</button>
+                </div>
+              </div>
             </div>
           </section>
           <section id="rail-about" class="rail-panel" data-setting-anchor="about" data-setting-static="1" aria-labelledby="rail-about-title">
@@ -2132,7 +2361,7 @@ html[data-theme=dark] .settings-subnav button.is-active:hover{background:var(--i
           </div>
           <div class="about-card">
             <h3>关于小诺</h3>
-            <p>版本 <span id="about-version">读取中…</span> · MIT License · 数据仅存本地</p>
+            <p>版本 <span id="about-version">2.0.0</span> · MIT License · 本地优先</p>
           </div>
           </div>
           <div id="coffee-view" class="coffee-view" hidden>
@@ -2145,22 +2374,49 @@ html[data-theme=dark] .settings-subnav button.is-active:hover{background:var(--i
           </div>
         </section>
           <section id="rail-health" class="rail-panel" data-setting-anchor="health" data-setting-static="1" aria-labelledby="rail-health-title">
-            <div class="panel-heading"><h2 id="rail-health-title">服务自检</h2></div>
+            <div class="panel-heading"><h2 id="rail-health-title">服务自检与运行信息</h2><button id="rail-recheck" class="btn sm" type="button">重新检测</button></div>
             <p id="rail-health-message" class="connect-hint" role="status" aria-live="polite">正在检测…</p>
             <ul id="rail-health-list" class="health-list"></ul>
-            <div class="rail-actions">
-              <button id="rail-recheck" class="btn" type="button">重新检测</button>
-            </div>
+            <div id="runtime-info-slot"></div>
           </section>
       </section>
     </div>
+  </div>
+      <button id="show-all-tasks" type="button">查看全部待办 <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+    </div>
+    <aside id="agenda" aria-label="日历和近期日程">
     <section id="calendar-panel" class="surface calendar-panel" aria-labelledby="calendar-title">
        <div class="panel-heading"><div><span class="eyebrow">SCHEDULE</span><h2 id="calendar-title">月历</h2></div><div class="month-controls"><button id="calendar-toggle" class="btn calendar-toggle" type="button" aria-expanded="false" aria-controls="calendar">查看月历</button><button id="cal-prev" class="mini-btn" type="button" aria-label="上一月" title="上一月"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><button id="cal-next" class="mini-btn" type="button" aria-label="下一月" title="下一月"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button><button id="cal-today" class="btn tinted sm" type="button">今天</button></div></div><div class="weekday-row" aria-hidden="true"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div>
        <div id="calendar" aria-label="任务月历"></div>
        <div id="calendar-detail" class="calendar-detail" role="region" aria-live="polite" aria-label="当天全部事项" hidden></div>
      </section>
+    <section id="upcoming-carousel" class="upcoming-carousel" aria-label="今日概览：最近到期与正在进行" aria-live="off" hidden>
+      <div class="upcoming-main"><div class="upcoming-mode" role="group" aria-label="今日概览显示内容"><button id="upcoming-mode-due" class="upcoming-mode-btn is-active" type="button" aria-pressed="true">最近到期</button><button id="upcoming-mode-now" class="upcoming-mode-btn" type="button" aria-pressed="false">正在进行</button></div><h2 id="upcoming-date"></h2><ul id="upcoming-tasks" class="upcoming-tasks"></ul></div>
+      <div class="upcoming-controls"><span id="upcoming-count" class="upcoming-count"></span><button id="upcoming-prev" class="mini-btn" type="button" aria-label="更早日期" title="更早日期"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button id="upcoming-next" class="mini-btn" type="button" aria-label="更晚日期" title="更晚日期"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>
+    </section>
+    <section class="board-progress" aria-label="待办进度与清理">
+      <div class="ov-side"><span class="cap">完成进度</span> <span class="pct" id="progressLabel">0%</span></div>
+      <div class="ov-foot"><div class="bar" role="progressbar" aria-label="待办完成进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="progress"></i></div><button id="tasks-clear-done" class="link-btn" type="button" aria-label="清空已完成、已忽略、已过期的任务">清空已完成</button></div>
+    </section>
+    </aside>
   </div>
 </main>
+<div id="crew-card" role="region" aria-labelledby="crew-heading" hidden>
+  <h2 id="crew-heading"></h2><p></p><div></div>
+</div>
+<dialog id="finder" aria-labelledby="finder-title">
+  <form method="dialog"><h2 id="finder-title">搜索待办和消息</h2><button aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></form>
+  <input type="search" autocomplete="off" aria-label="输入关键词" placeholder="输入任务、群名或消息关键词" maxlength="200">
+  <div id="found-items"></div>
+</dialog>
+<dialog id="timer-dialog" aria-labelledby="timer-title">
+  <form method="dialog">
+    <h2 id="timer-title">专注时长</h2>
+    <label>分钟<input type="number" required min="1" max="180" value="25"></label>
+    <div><button value="cancel" class="btn" formnovalidate>取消</button> <button value="save" class="btn primary">保存</button></div>
+  </form>
+</dialog>
+</div>
 
 <script>
 // 全站统一的「滚到卡片」判据，guide.js / settings.js / 页面各处共用：
@@ -2377,12 +2633,12 @@ function scrollTargetIntoView(target, behavior) {
   refreshDirectory();
 })();
 </script>
-<script src="js/notice.js"></script>
-<script src="js/announce.js"></script>
-<script src="js/pair.js"></script>
-<script src="js/lab-rules.js"></script>
-<script src="js/settings.js"></script>
-<script src="js/guide.js"></script>
+<script src="js/notice.js?v=20261229c"></script>
+<script src="js/announce.js?v=20261229c"></script>
+<script src="js/pair.js?v=20261229c"></script>
+<script src="js/lab-rules.js?v=20261229c"></script>
+<script src="js/settings.js?v=20261229c"></script>
+<script src="js/guide.js?v=20261229c"></script>
 <script>
 var motionPreferencePaused = false;
 var reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -2407,22 +2663,37 @@ function setMotionPreference(enabled) {
 reducedMotionQuery.addEventListener('change', function () { updateMotionNote(); refreshUpcomingRotation(); });
 
 // 主题默认浅色（没选过就是浅色）；只有在「外观」里点过深色才切，选择保存在此浏览器。
+function applyAccentTokens(accent) {
+  var dark = document.documentElement.dataset.theme === 'dark';
+  var norm = String(accent || '').trim().toUpperCase();
+  var custom = {'#8B5E74':1, '#0D8867':1, '#5E7B8B':1, '#4F63D2':1};
+  if (custom[norm]) {
+    document.documentElement.style.setProperty('--teal', norm);
+    document.documentElement.style.setProperty('--teal-soft', 'color-mix(in srgb,' + norm + ' ' + (dark ? '22%' : '13%') + ',transparent)');
+    return norm;
+  }
+  document.documentElement.style.removeProperty('--teal');
+  document.documentElement.style.removeProperty('--teal-soft');
+  return '#3466F5';
+}
 function setThemePreference(value) {
   var next = value === 'auto' ? 'auto' : (value === 'dark' ? 'dark' : 'light');
   var dark = next === 'dark' || (next === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme:dark)').matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  // 地址栏/系统托盘的底色要跟页面一致，否则选完浅色还是一条深色。
   var themeMeta = document.querySelector('meta[name="theme-color"]');
-  if (themeMeta) themeMeta.setAttribute('content', dark ? '#101D24' : '#E6EEF0');
+  if (themeMeta) themeMeta.setAttribute('content', dark ? '#10182B' : '#F5F7FC');
+  try {
+    var rawA = localStorage.getItem('nh_accent');
+    if (rawA) { var pa = JSON.parse(rawA); if (pa && pa.a) applyAccentTokens(pa.a); }
+  } catch (error) {}
   var persisted = true;
   try { localStorage.setItem('nh_theme', next); }
   catch (error) { persisted = false; }
   var note = document.getElementById('pref-theme-note');
-  var label = next === 'auto' ? '跟随系统' : (next === 'dark' ? '深色' : '浅色');
-  if (note) note.textContent = persisted ? ('当前：' + label) : '无法保存到此浏览器';
+  if (note) note.textContent = persisted ? '' : '无法保存到此浏览器';
 }
-// 强调色：五档预设写 --teal / --teal-soft，深浅主题共用；--teal 同时是主按钮、选中态与焦点环的颜色。
-var NH_ACCENTS = ['#2358C8', '#8B5E74', '#B0713F', '#5E7B8B', '#6E6A5E'];
+// 强调色：五档预设写 --teal / --teal-soft，默认晴空蓝不写内联样式，确保深浅主题与冷启动完全一致。
+var NH_ACCENTS = ['#3466F5', '#8B5E74', '#0D8867', '#5E7B8B', '#4F63D2'];
 function initAccentPreference() {
   var box = document.getElementById('pref-accent');
   if (!box) return;
@@ -2430,20 +2701,24 @@ function initAccentPreference() {
   try { var raw = localStorage.getItem('nh_accent'); if (raw) saved = JSON.parse(raw); } catch (error) {}
   var buttons = Array.prototype.slice.call(box.querySelectorAll('.accent-swatch'));
   var apply = function (button, persist) {
-    var accent = button.getAttribute('data-accent') || '';
-    var soft = button.getAttribute('data-accent-soft') || accent;
-    document.documentElement.style.setProperty('--teal', accent);
-    document.documentElement.style.setProperty('--teal-soft', soft);
+    var accent = (button.getAttribute('data-accent') || '#3466F5').toUpperCase();
+    var active = applyAccentTokens(accent);
     buttons.forEach(function (item) { item.setAttribute('aria-checked', item === button ? 'true' : 'false'); });
     if (!persist) return;
-    try { localStorage.setItem('nh_accent', JSON.stringify({a: accent, s: soft})); } catch (error) {}
+    try {
+      if (active === '#3466F5') localStorage.removeItem('nh_accent');
+      else localStorage.setItem('nh_accent', JSON.stringify({a: active}));
+    } catch (error) {}
   };
   var initial = buttons[0];
+  var invalidSaved = false;
   if (saved && saved.a) {
-    var found = buttons.filter(function (b) { return b.getAttribute('data-accent') === saved.a; })[0];
+    var wanted = String(saved.a).trim().toUpperCase();
+    var found = buttons.filter(function (b) { return String(b.getAttribute('data-accent') || '').toUpperCase() === wanted; })[0];
     if (found) initial = found;
+    else invalidSaved = true;
   }
-  if (initial) apply(initial, false);
+  if (initial) apply(initial, invalidSaved);
   buttons.forEach(function (button) {
     button.addEventListener('click', function () { apply(button, true); });
     button.addEventListener('keydown', function (event) {
@@ -2451,8 +2726,7 @@ function initAccentPreference() {
     });
   });
 }
-// 通知颜色：只调右上角悬浮通知那层磨砂玻璃的色。与强调色同一套圆点交互（data-tint + aria-checked），
-// 存 localStorage（nh_notice_tint）；「跟随纸面」清掉覆盖，卡片底色回落到 --notice-tint 的默认值。
+// 通知颜色：只调右上角悬浮通知的底色，并过滤旧版残留暖色缓存。
 function initNoticeTintPreference() {
   var box = document.getElementById('pref-notice-tint');
   if (!box) return;
@@ -2468,11 +2742,14 @@ function initNoticeTintPreference() {
     try { if (tint) localStorage.setItem('nh_notice_tint', tint); else localStorage.removeItem('nh_notice_tint'); } catch (error) {}
   };
   var initial = buttons[0];
+  var invalidSaved = false;
   if (saved) {
-    var found = buttons.filter(function (b) { return b.getAttribute('data-tint') === saved; })[0];
+    var wanted = String(saved).trim().toUpperCase();
+    var found = buttons.filter(function (b) { return String(b.getAttribute('data-tint') || '').toUpperCase() === wanted; })[0];
     if (found) initial = found;
+    else invalidSaved = true;
   }
-  if (initial) apply(initial, false);
+  if (initial) apply(initial, invalidSaved);
   buttons.forEach(function (button) {
     button.addEventListener('click', function () { apply(button, true); });
     button.addEventListener('keydown', function (event) {
@@ -2483,7 +2760,7 @@ function initNoticeTintPreference() {
 function initThemePreference() {
   var fieldset = document.getElementById('pref-theme');
   if (!fieldset) return;
-  var saved = 'auto';
+  var saved = 'light';
   try { var stored = localStorage.getItem('nh_theme'); if (stored === 'light' || stored === 'dark' || stored === 'auto') saved = stored; } catch (error) {}
   fieldset.querySelectorAll('input[name="pref-theme"]').forEach(function (input) {
     input.checked = input.value === saved;
@@ -2499,15 +2776,15 @@ function initThemePreference() {
   if (window.matchMedia) {
     var media = window.matchMedia('(prefers-color-scheme:dark)');
     var onSchemeChange = function () {
-      var current = 'auto';
-      try { current = localStorage.getItem('nh_theme') || 'auto'; } catch (error) {}
+      var current = 'light';
+      try { current = localStorage.getItem('nh_theme') || 'light'; } catch (error) {}
       if (current === 'auto') setThemePreference('auto');
     };
     if (media.addEventListener) media.addEventListener('change', onSchemeChange);
     else if (media.addListener) media.addListener(onSchemeChange);
   }
   var note = document.getElementById('pref-theme-note');
-  if (note) note.textContent = '当前：' + (saved === 'auto' ? '跟随系统' : (saved === 'dark' ? '深色' : '浅色'));
+  if (note) note.textContent = '';
 }
 
 /* 字号档位：写一个 data-font-scale 到 <html> 上，CSS 里 --font-scale 跟着变，
@@ -2547,7 +2824,7 @@ function initFontScalePreference() {
         item.classList.toggle('selected', item.contains(input));
       });
       var note = document.getElementById('pref-font-scale-note');
-      if (note) note.textContent = '当前：' + input.closest('.theme-option').querySelector('strong').textContent;
+      if (note) note.textContent = '';
       var delta = fieldset.getBoundingClientRect().top - anchorTop;
       // 用 instant 而不是默认的 smooth（html 上写了 scroll-behavior:smooth），否则又滑一段。
       if (Math.abs(delta) >= 1) window.scrollBy({top: delta, behavior: 'instant'});
@@ -2562,7 +2839,7 @@ function friendlyError(raw) {
   var text = String(raw == null ? '' : raw).trim();
   if (/10061|积极拒绝|Connection refused|ECONNREFUSED/i.test(text)) return '连接被拒绝：对方服务没有在运行，或没有监听这个地址。';
   if (/10060|timed out|超时/i.test(text)) return '连接超时：QQ 或引擎没有响应，请稍后重试。';
-  if (/Chaoxing login session is invalid or expired/i.test(text)) return '学习通登录状态无效或已过期：在浏览器重新登录学习通，回设置点「自动获取登录凭证」；仍失败可展开「手动粘贴登录凭证」（可能缺少 HttpOnly 项）。';
+  if (/Chaoxing login session is invalid or expired/i.test(text)) return '学习通登录凭证已失效，请在浏览器重新登录后点击「一键接入学习通」或手动填入凭证。';
   if (/^HTTP \d+$/.test(text)) return '请求失败（' + text.slice(5) + '），请重试。';
   if (/Failed to fetch|NetworkError|Load failed|不能连接到远程服务器/i.test(text)) return '本机服务没有响应，先看看小诺是不是还在运行。';
   return text || '未知错误';
@@ -2956,6 +3233,94 @@ function correctionPanel(task) {
   box.appendChild(panel);
   return box;
 }
+/* ---- 星标交互层（规格 v1）：行首星标槽、右键菜单第一项、快捷键 S ---- */
+var starFilterOnly = false; // 只看星标：不跨重启记忆，刷新回「全部」
+var lastBoardData = null;
+var selectedStarRow = null;
+function starSlotButton(starred, label, onToggle) {
+  var button = el('button', 'star-slot', starred ? '★' : '☆');
+  button.type = 'button';
+  button.setAttribute('aria-pressed', starred ? 'true' : 'false');
+  button.setAttribute('aria-label', (starred ? '取消星标：' : '标为重要：') + label);
+  button.title = starred ? '取消星标' : '标为重要';
+  button.onclick = function (event) { event.stopPropagation(); onToggle(button); };
+  return button;
+}
+function selectStarRow(row) {
+  if (selectedStarRow && selectedStarRow !== row) selectedStarRow.classList.remove('is-selected');
+  selectedStarRow = row;
+  if (row) row.classList.add('is-selected');
+}
+var starContextMenu = null;
+function closeStarContextMenu() {
+  if (starContextMenu) starContextMenu.hidden = true;
+}
+function showStarContextMenu(items, x, y) {
+  if (!starContextMenu) {
+    starContextMenu = el('div', 'star-context-menu');
+    starContextMenu.setAttribute('role', 'menu');
+    starContextMenu.hidden = true;
+    document.body.appendChild(starContextMenu);
+    document.addEventListener('click', function (event) {
+      if (!starContextMenu.hidden && !starContextMenu.contains(event.target)) closeStarContextMenu();
+    });
+    window.addEventListener('resize', closeStarContextMenu);
+    window.addEventListener('scroll', closeStarContextMenu, true);
+  }
+  starContextMenu.textContent = '';
+  items.forEach(function (item) {
+    if (item.separator) { starContextMenu.appendChild(el('div', 'star-context-sep')); return; }
+    var button = el('button', 'star-context-item' + (item.danger ? ' danger' : ''));
+    button.type = 'button';
+    button.setAttribute('role', 'menuitem');
+    button.disabled = Boolean(item.disabled);
+    button.appendChild(el('span', '', item.label));
+    if (item.hint) button.appendChild(el('span', 'hint', item.hint));
+    button.onclick = function () { closeStarContextMenu(); item.run(button); };
+    starContextMenu.appendChild(button);
+  });
+  starContextMenu.hidden = false;
+  var width = starContextMenu.offsetWidth;
+  var height = starContextMenu.offsetHeight;
+  starContextMenu.style.left = Math.max(8, Math.min(x, window.innerWidth - width - 8)) + 'px';
+  starContextMenu.style.top = Math.max(8, Math.min(y, window.innerHeight - height - 8)) + 'px';
+  var first = starContextMenu.querySelector('.star-context-item:not(:disabled)');
+  if (first) first.focus({preventScroll: true});
+}
+function starMenuItem(starred, onToggle) {
+  return {
+    label: starred ? '取消星标' : '★ 标为重要',
+    hint: 'S',
+    run: function (button) { onToggle(button); }
+  };
+}
+document.addEventListener('keydown', function (event) {
+  if (event.key === 'Escape') { closeStarContextMenu(); return; }
+  if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+  var target = event.target;
+  var editable = target && target.closest &&
+    target.closest('input,textarea,select,[contenteditable="true"]');
+  if (editable) return;
+  var row = selectedStarRow;
+  if (!row || !row.isConnected || row.offsetParent === null) return;
+  if (event.key === 's' || event.key === 'S') {
+    if (row.__starToggle) { event.preventDefault(); row.__starToggle(); }
+    return;
+  }
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    var kind = row.classList.contains('inbox-item') ? '.inbox-item' : '.task';
+    var rows = Array.prototype.filter.call(document.querySelectorAll(kind), function (node) {
+      return node.offsetParent !== null;
+    });
+    var index = rows.indexOf(row);
+    var next = rows[index + (event.key === 'ArrowDown' ? 1 : -1)];
+    if (next) {
+      event.preventDefault();
+      selectStarRow(next);
+      next.scrollIntoView({block: 'nearest'});
+    }
+  }
+});
 function taskNode(task) {
   var status = task.status || (task.done ? 'done' : 'open');
   var candidate = status === 'candidate';
@@ -2981,6 +3346,38 @@ function taskNode(task) {
     check.onclick = function () { toggleTask(task, check); };
     li.appendChild(check);
   }
+  // 星标槽固定在勾选框与标题之间；已完成未星标的不露描边星（后端不许给已完成加星）。
+  var starButton = starSlotButton(Boolean(task.starred), task.summary || task.text || '待办事项', function (button) {
+    sendStarToggle(task, !task.starred, button);
+  });
+  if (task.done && !task.starred) starButton.style.visibility = 'hidden';
+  li.appendChild(starButton);
+  li.__task = task;
+  li.__starToggle = function () { sendStarToggle(task, !task.starred, starButton); };
+  li.addEventListener('click', function () { selectStarRow(li); });
+  li.addEventListener('contextmenu', function (event) {
+    if (event.target.closest && event.target.closest('input,textarea,select')) return;
+    event.preventDefault();
+    selectStarRow(li);
+    var items = [starMenuItem(Boolean(task.starred), function (button) {
+      sendStarToggle(task, !task.starred, button);
+    })];
+    if (candidate) {
+      items.push({label: '确认待办', run: function (button) { button.__task = task; sendAction(task, 'confirm', button); }});
+      items.push({label: '明天提醒', run: function (button) { sendAction(task, 'snooze', button); }});
+      items.push({separator: true});
+      items.push({label: '忽略', danger: true, run: function (button) { sendAction(task, 'dismiss', button); }});
+    } else if (task.done) {
+      items.push({label: '取消完成', run: function (button) { sendAction(task, 'reopen', button); }});
+    } else {
+      items.push({label: task.snoozed ? '今天提醒' : '稍后', run: function (button) { sendAction(task, 'snooze', button); }});
+      items.push({label: task.pinned ? '取消置顶' : '置顶', run: function (button) { sendPinToggle(task, !task.pinned, button); }});
+      items.push({label: isUrgentMark ? '不是紧急' : '标记紧急', run: function (button) { sendUrgentOverride(task, !isUrgentMark, button); }});
+      items.push({separator: true});
+      items.push({label: '忽略', danger: true, run: function (button) { sendAction(task, 'dismiss', button); }});
+    }
+    showStarContextMenu(items, event.clientX, event.clientY);
+  });
   // 卡片结构按原型：标题在正上方，状态全进 .chips，动作全进同级的 .acts。
   // 不再有 .card-top（标签行在标题上方）和 .urgent-controls（一排切换按钮挤在标题下面）。
   var body = el('div', 'body');
@@ -2990,15 +3387,15 @@ function taskNode(task) {
   var taskSource = String(task.source || 'qqbot');
   var sourceLabel = SOURCE_LABELS[taskSource];
   var sourceGroup = task.groups && task.groups.length ? task.groups.join('、') : '';
-  if (task.deadline_text) addChip(overdue ? 'hot' : 'soon', task.deadline_text);
+  if (task.deadline_text) addChip(overdue ? 'hot task-time' : 'soon task-time', task.deadline_text);
   if (overdue) addChip('hot', '已逾期');
-  if (task.effective_urgent) addChip('hot', '紧急');
+  if (task.effective_urgent && category !== 'urgent') addChip('hot', '紧急');
   if (task.pinned) addChip('ok', '已置顶');
   if (task.done) addChip('ok', '已完成');
   if (candidate) addChip('soon', '待确认');
-  addChip('', CATEGORY_LABELS[category]);
-  if (sourceLabel) addChip('', sourceLabel + ' · ' + (sourceGroup || '未知群'));
-  else if (sourceGroup) addChip('', sourceGroup);
+  addChip(category === 'urgent' ? 'hot task-category' : 'task-category', CATEGORY_LABELS[category]);
+  if (sourceLabel) addChip('task-from', sourceLabel + ' · ' + (sourceGroup || '未知群'));
+  else if (sourceGroup) addChip('task-from', sourceGroup);
   if (task.snoozed) addChip('', '稍后 ' + (task.snooze_text || ''));
   if (task.duplicate_summary) addChip('', '与「' + task.duplicate_summary + '」重复');
   body.appendChild(chips);
@@ -3551,6 +3948,92 @@ function sendPinToggle(task, value, button) {
   return runTaskMutation(task, {task_id: String(task.id), pinned: value}, pending, success, button, retry, '/api/tasks/pin');
 }
 
+function sendStarToggle(task, value, button) {
+  // 星标不弹浮窗：星亮起来、行按排序挪位（render 的 FLIP）本身就是反馈。
+  if (button) button.disabled = true;
+  return api('/api/tasks/star', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({task_id: String(task.id), starred: value})
+  }).then(function (result) {
+    if (!result.ok) throw new Error(result.error || '星标未保存');
+    task.starred = value;
+    return syncTasks();
+  }).catch(function (error) {
+    if (button) button.disabled = false;
+    showFeedback('星标未保存：' + error.message, 'error', function () {
+      sendStarToggle(task, value, button);
+    });
+  });
+}
+
+function sendInboxStarToggle(item, value, button) {
+  if (button) button.disabled = true;
+  return api('/api/tasks/star', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({msg_id: String(item.msg_id), starred: value})
+  }).then(function (result) {
+    if (!result.ok) throw new Error(result.error || '星标未保存');
+    item.starred = Boolean(result.starred);
+    if (result.task_id) item.task_id = result.task_id;
+    var row = button && button.closest ? button.closest('.inbox-item') : null;
+    if (row) {
+      var slot = row.querySelector('.star-slot');
+      if (slot) {
+        slot.textContent = item.starred ? '★' : '☆';
+        slot.setAttribute('aria-pressed', item.starred ? 'true' : 'false');
+        slot.title = item.starred ? '取消星标' : '标为重要';
+        slot.disabled = false;
+      }
+      if (item.task_id) {
+        Array.prototype.forEach.call(row.querySelectorAll('.inbox-acts .btn'), function (node) {
+          if ((node.textContent || '').indexOf('转成待办') >= 0 || (node.textContent || '').indexOf('转待办') >= 0) {
+            node.textContent = '已转待办';
+            node.disabled = true;
+            node.setAttribute('aria-label', '已转成待办');
+          }
+        });
+      }
+    }
+    // 待办侧同步刷新，星标状态与排序跟通知行一致；不重拉收件箱，免得列表跳动。
+    syncTasks().catch(function () {});
+  }).catch(function (error) {
+    if (button) button.disabled = false;
+    showFeedback('星标未保存：' + error.message, 'error', function () {
+      sendInboxStarToggle(item, value, button);
+    });
+  });
+}
+
+function updateStarFilterRow(data) {
+  var stats = (data && data.stats) || {};
+  var count = Number(stats.starred || 0);
+  var starButton = document.getElementById('task-filter-star');
+  var allButton = document.getElementById('task-filter-all');
+  var countNode = document.getElementById('task-filter-star-count');
+  if (countNode) countNode.textContent = String(count);
+  if (starButton) {
+    starButton.setAttribute('aria-pressed', starFilterOnly ? 'true' : 'false');
+    starButton.classList.toggle('is-empty', count === 0 && !starFilterOnly);
+  }
+  if (allButton) allButton.setAttribute('aria-pressed', starFilterOnly ? 'false' : 'true');
+}
+(function wireStarFilter() {
+  var starButton = document.getElementById('task-filter-star');
+  var allButton = document.getElementById('task-filter-all');
+  if (!starButton || !allButton) return;
+  starButton.onclick = function () {
+    starFilterOnly = !starFilterOnly;
+    if (lastBoardData) render(lastBoardData);
+  };
+  allButton.onclick = function () {
+    if (!starFilterOnly) return;
+    starFilterOnly = false;
+    if (lastBoardData) render(lastBoardData);
+  };
+})();
+
 function renderPinned(data) {
   var list = document.getElementById('pinned-list');
   if (!list) return;
@@ -3564,6 +4047,11 @@ function renderPinned(data) {
   pinned.forEach(function (task) {
     var summary = task.summary || task.text || '待办事项';
     var li = el('li', 'pinned-item');
+    if (task.starred) {
+      var pinnedStar = el('span', 'pinned-star', '★');
+      pinnedStar.setAttribute('aria-label', '已星标');
+      li.appendChild(pinnedStar);
+    }
     var link = el('a', 'pinned-summary', summary);
     link.href = '#task-' + task.id;
     li.appendChild(link);
@@ -3583,6 +4071,8 @@ var lastRenderedTaskIds = null;
 // runTaskMutation 在禁用前把焦点意图存这里，render() 优先消费它。
 var pendingTaskFocus = null;
 function render(data) {
+  lastBoardData = data;
+  updateStarFilterRow(data);
   var progress = Number(data.progress || 0);
   document.getElementById('headline').textContent = data.headline || '今天没有待办';
   document.getElementById('subline').textContent = data.subline || '';
@@ -3605,14 +4095,39 @@ function render(data) {
   renderUpcoming(data, overdue.length);
   renderPinned(data);
   renderRailSummary(data);
-  var todayBlock = section('今天', dueToday);
-  var overdueBlock = section('已过期', overdue, {className: 'overdue', collapsed: true});
-  var weekBlock = section('本周', data.week || []);
-  var candidateBlock = section('待确认', data.candidates || []);
-  var laterBlock = section('以后', data.later || []);
-  var doneBlock = section('已完成', data.done || [], {className: 'done', collapsed: true});
-  var taskBlocks = [todayBlock, weekBlock, candidateBlock, laterBlock, doneBlock].filter(Boolean);
-  var blocks = [todayBlock, calendarPanel, overdueBlock, weekBlock, candidateBlock, laterBlock, doneBlock].filter(Boolean);
+  var starOnly = function (tasks) {
+    return starFilterOnly
+      ? (tasks || []).filter(function (task) { return task.starred && !task.done; })
+      : (tasks || []);
+  };
+  var todayBlock = section('今天', starOnly(dueToday));
+  if (todayBlock) todayBlock.dataset.period = 'today';
+  var overdueBlock = section('已过期', starOnly(overdue), {className: 'overdue', collapsed: !starFilterOnly});
+  var weekBlock = section('本周', starOnly(data.week));
+  var candidateBlock = starFilterOnly ? null : section('待确认', data.candidates || []);
+  var laterBlock = section('以后', starOnly(data.later));
+  var snoozedBlock = section('稍后', starOnly(data.snoozed), {className: 'snoozed'});
+  var doneBlock = starFilterOnly ? null : section('已完成', data.done || [], {className: 'done', collapsed: true});
+  var taskBlocks = [todayBlock, weekBlock, candidateBlock, laterBlock, snoozedBlock, doneBlock].filter(Boolean);
+  var blocks = starFilterOnly
+    ? [todayBlock, overdueBlock, weekBlock, laterBlock, snoozedBlock].filter(Boolean)
+    : [todayBlock, calendarPanel, overdueBlock, weekBlock, candidateBlock, laterBlock, snoozedBlock, doneBlock].filter(Boolean);
+  if (starFilterOnly && !blocks.length) {
+    var starEmpty = el('div', 'star-empty');
+    var starIcon = el('div', 'star-empty-icon', '☆');
+    starIcon.setAttribute('aria-hidden', 'true');
+    starEmpty.appendChild(starIcon);
+    starEmpty.appendChild(el('h2', '', '还没有星标'));
+    var viewAll = el('button', 'btn', '查看全部待办');
+    viewAll.type = 'button';
+    viewAll.onclick = function () {
+      starFilterOnly = false;
+      if (lastBoardData) render(lastBoardData);
+    };
+    starEmpty.appendChild(viewAll);
+    blocks = [starEmpty];
+    taskBlocks = blocks;
+  }
   var root = document.getElementById('tab-tasks');
   // FLIP：重建前先按「文档坐标」记住每张卡片的原位，重建后把被挤动的卡片动画过去，
   // 否则它们是瞬间跳位（用户报的「勾选后下面的待办挤上来没有过渡」）。
@@ -3656,8 +4171,11 @@ function render(data) {
     if (date) kept.deadline = date.value;
   });
   root.textContent = '';
-  if (!taskBlocks.length) root.appendChild(el('div', 'empty', '今天没有需要处理的事项'));
-  blocks.forEach(function (block) { root.appendChild(block); });
+  if (!taskBlocks.length && !overdueBlock) root.appendChild(el('div', 'empty', '今天没有需要处理的事项'));
+  blocks.forEach(function (block) {
+    if (block !== calendarPanel || !window.NotiBoard || window.NotiBoard.inlineCalendar()) root.appendChild(block);
+  });
+  if (window.NotiBoard) window.NotiBoard.render(data);
   if (!motionIsPaused()) {
     Array.prototype.forEach.call(root.querySelectorAll('li.task'), function (card) {
       var before = beforeRects[card.id];
@@ -4638,7 +5156,35 @@ function renderInboxItem(item) {
     image.onerror = function () { imageLink.remove(); };
     main.appendChild(imageLink);
   }
+  var inboxStar = starSlotButton(Boolean(item.starred), structuredTitle || title || '通知', function (button) {
+    sendInboxStarToggle(item, !item.starred, button);
+  });
+  row.appendChild(inboxStar);
   row.appendChild(main);
+  row.__starToggle = function () { sendInboxStarToggle(item, !item.starred, inboxStar); };
+  row.addEventListener('click', function () { selectStarRow(row); });
+  row.addEventListener('contextmenu', function (event) {
+    if (event.target.closest && event.target.closest('input,textarea,select')) return;
+    event.preventDefault();
+    selectStarRow(row);
+    var items = [starMenuItem(Boolean(item.starred), function (button) {
+      sendInboxStarToggle(item, !item.starred, button);
+    })];
+    if (!item.task_id) {
+      items.push({label: '转成待办', run: function () {
+        var promoteButton = row.querySelector('.inbox-acts .btn');
+        if (promoteButton) promoteButton.click();
+      }});
+    }
+    items.push({separator: true});
+    items.push({label: '删除', danger: true, run: function () {
+      var buttons = row.querySelectorAll('.inbox-acts .btn');
+      for (var i = 0; i < buttons.length; i += 1) {
+        if ((buttons[i].textContent || '').indexOf('删除') >= 0) { buttons[i].click(); break; }
+      }
+    }});
+    showStarContextMenu(items, event.clientX, event.clientY);
+  });
   var acts = el('div', 'inbox-acts');
   var promote = el('button', 'btn tinted sm', item.task_id ? '已转待办' : '转成待办');
   promote.type = 'button';
@@ -4804,7 +5350,10 @@ function loadInbox(append) {
   // 先取数、拿到结果再替换列表：先清空再等接口的那段时间文档高度会塌，
   // 浏览器顺手把 scrollTop 夹走（bug 1 同族）。append=true 是「加载更多」，本来就是追加。
   var offset = append ? inboxState.offset : 0;
-  if (!append) message.textContent = '正在读取通知…';
+  if (!append) {
+    message.classList.remove('is-empty');
+    message.textContent = '正在读取通知…';
+  }
   var query = new URLSearchParams();
   if (inboxState.verdict !== 'all') query.set('verdict', inboxState.verdict);
   if (inboxState.kind && inboxState.kind !== 'all') query.set('kind', inboxState.kind);
@@ -4875,6 +5424,7 @@ function loadInbox(append) {
     inboxState.total = Number(data.total || 0);
     inboxState.offset += data.items.length;
     document.getElementById('inbox-more').hidden = inboxState.offset >= inboxState.total || data.items.length === 0;
+    message.classList.toggle('is-empty', !inboxState.total);
     if (!inboxState.total) {
       message.textContent = filterCounts.all ? '当前筛选条件下暂无通知。' : '还没有通知。先去「设置」里接好消息源和通知渠道。';
     } else {
@@ -4991,11 +5541,10 @@ function downloadFirewallScript(port){
  function closeCalendarDetail(){if(!calendarDetail)return; document.querySelectorAll('.calendar-day.is-open').forEach(function(cell){cell.classList.remove('is-open'); cell.setAttribute('aria-expanded','false');}); if(calendarDetail.hidden)return; var finishClose=function(){if(calendarDetail.dataset.closing!=='1')return; delete calendarDetail.dataset.closing; calendarDetail.hidden=true; calendarDetail.textContent=''; calendarDetail.style.removeProperty('--detail-h'); calendarDetail.classList.remove('is-opening','is-closing');}; calendarDetail.style.setProperty('--detail-h',calendarDetail.offsetHeight+'px'); calendarDetail.dataset.closing='1'; calendarDetail.classList.remove('is-opening'); calendarDetail.classList.add('is-closing'); if(getComputedStyle(calendarDetail).animationName==='none'){finishClose(); return;} var onCloseEnd=function(){calendarDetail.removeEventListener('animationend',onCloseEnd); finishClose();}; calendarDetail.addEventListener('animationend',onCloseEnd); setTimeout(onCloseEnd,260);}
  function openCalendarDay(cell,key,day){if(!calendarDetail)return; if(cell.classList.contains('is-open')){closeCalendarDetail(); return;} var items=tasksOn(key); if(!items.length)return; closeCalendarDetail(); cell.classList.add('is-open'); cell.setAttribute('aria-expanded','true'); var heading=document.createElement('h3'); heading.append(document.createTextNode((cursor.getMonth()+1)+' 月 '+day+' 日')); var badge=document.createElement('span'); badge.textContent=items.length+' 件'; heading.appendChild(badge); var list=document.createElement('ul'); items.forEach(function(task){var item=document.createElement('li'); var time=deadlineTime(task); if(time){var stamp=document.createElement('time'); stamp.textContent=time; item.appendChild(stamp);} item.appendChild(document.createTextNode(String(task.summary||task.text||'未命名任务'))); list.appendChild(item);}); calendarDetail.textContent=''; var head=document.createElement('div'); head.className='calendar-detail-head'; var close=document.createElement('button'); close.type='button'; close.className='calendar-detail-close'; close.textContent='收起'; close.setAttribute('aria-label','关闭当天事项'); close.addEventListener('click',function(){closeCalendarDetail(); cell.focus();}); head.appendChild(heading); head.appendChild(close); calendarDetail.appendChild(head); calendarDetail.appendChild(list); calendarDetail.hidden=false; delete calendarDetail.dataset.closing; calendarDetail.classList.remove('is-closing','is-opening'); calendarDetail.style.removeProperty('--detail-h'); void calendarDetail.offsetWidth; calendarDetail.style.setProperty('--detail-h',calendarDetail.offsetHeight+'px'); calendarDetail.classList.add('is-opening'); var onOpenEnd=function(){calendarDetail.removeEventListener('animationend',onOpenEnd); calendarDetail.classList.remove('is-opening'); calendarDetail.style.removeProperty('--detail-h');}; calendarDetail.addEventListener('animationend',onOpenEnd);}
  function renderCalendar(direction){var root=document.getElementById('calendar'); if(!root)return; closeCalendarDetail(); root.textContent=''; var y=cursor.getFullYear(),m=cursor.getMonth(),first=new Date(y,m,1).getDay(),days=new Date(y,m+1,0).getDate(); (function(t){t.textContent=y+'年'+(m+1)+'月';t.setAttribute('aria-label','月历 '+y+'年'+(m+1)+'月')})(document.getElementById('calendar-title')); for(var i=0;i<first;i++)root.appendChild(document.createElement('div')); var now=new Date(),todayKey=dayKey(now.getFullYear(),now.getMonth(),now.getDate()); for(let d=1;d<=days;d++){let key=dayKey(y,m,d); var cell=document.createElement('div'); cell.className='calendar-day'; var items=tasksOn(key); if(key===todayKey)cell.classList.add('today'); var strong=document.createElement('strong'); strong.textContent=d; cell.appendChild(strong); if(items.length>=1){cell.setAttribute('data-has-events','true'); cell.setAttribute('tabindex','0'); cell.setAttribute('aria-expanded','false'); cell.setAttribute('aria-controls','calendar-detail'); cell.setAttribute('aria-label',(m+1)+'月'+d+'日 '+items.length+' 件待办，回车查看全部');} if(items.length){var evs=document.createElement('span'); evs.className='calendar-evs'; items.slice(0,MAX_CALENDAR_EVENTS).forEach(function(){evs.appendChild(document.createElement('i'));}); cell.appendChild(evs);} if(items.length){cell.addEventListener('click',function(){openCalendarDay(this,key,d);}); cell.addEventListener('keydown',function(event){if(event.key==='Enter'||event.key===' '){event.preventDefault(); openCalendarDay(this,key,d);} else if(event.key==='Escape'){closeCalendarDetail();}});} root.appendChild(cell);} if(direction){root.classList.remove('calendar-turn'); root.style.setProperty('--turn-x',direction>0?'18px':'-18px'); void root.offsetWidth; root.classList.add('calendar-turn'); window.setTimeout(function(){root.classList.remove('calendar-turn');},320); var title=document.getElementById('calendar-title'); if(title){title.style.setProperty('--turn-x',direction>0?'10px':'-10px'); title.classList.remove('calendar-title-turn'); void title.offsetWidth; title.classList.add('calendar-title-turn');}}}
- window.syncCalendarTasks=function(data){calendarTasks=[].concat(data.today||[],data.week||[],data.later||[],data.done||[],data.candidates||[]);renderCalendar();};
+ window.syncCalendarTasks=function(data){calendarTasks=[].concat(data.today||[],data.week||[],data.later||[],data.snoozed||[],data.done||[],data.candidates||[]);renderCalendar();};
  document.getElementById('cal-prev').onclick=function(){cursor.setMonth(cursor.getMonth()-1);renderCalendar(-1);}; document.getElementById('cal-next').onclick=function(){cursor.setMonth(cursor.getMonth()+1);renderCalendar(1);}; document.getElementById('cal-today').onclick=function(){var now=new Date();var dir=(now.getFullYear()*12+now.getMonth())-(cursor.getFullYear()*12+cursor.getMonth());cursor=new Date(now.getFullYear(),now.getMonth(),1);renderCalendar(dir>0?1:(dir<0?-1:0));}; renderCalendar();
   // 手机端（≤480px）默认折起月历：42px 宽的单日格放不下带时刻的日程，先只留一行「查看月历」。
-  // 折叠只隐藏面板内部（星期行/网格/说明/当天详情），标题行与按钮始终在 —— 因为 #calendar-panel 会被
-  // taskSurface.appendChild(calendarPanel) 整个搬进「待办」标签页，按钮必须在面板里面才不会被落下。
+  // 折叠只隐藏面板内部，标题行与按钮始终可操作。
   (function(){var panel=document.getElementById('calendar-panel'), toggle=document.getElementById('calendar-toggle'); if(!panel||!toggle)return;
    function mobile(){return window.matchMedia('(max-width:480px)').matches;}
    function label(){var collapsed=panel.classList.contains('calendar-collapsed'); toggle.textContent=collapsed?'查看月历':'收起月历'; toggle.setAttribute('aria-expanded',collapsed?'false':'true');}
@@ -5003,6 +5552,64 @@ function downloadFirewallScript(port){
    setCollapsed(mobile());
    toggle.addEventListener('click',function(){setCollapsed(!panel.classList.contains('calendar-collapsed'));});
   })();
+})();
+
+// 小诺机器人入口（代替原陪伴角色位置）：同一人格、服务端代理算力，用户不填密钥。
+(function(){
+  var form=document.getElementById('xiaonuo-chat-form'); if(!form)return;
+  var list=document.getElementById('xiaonuo-chat-list');
+  var input=document.getElementById('xiaonuo-chat-input');
+  var history=[]; /* 人格以服务端 system 为准，电脑端不自带提示词 */
+  function nowTimeLabel(){
+    var d=new Date();
+    return '今天 '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+  }
+  function meInitial(){
+    try{var n=(localStorage.getItem('noti.displayName')||'').trim(); if(n) return n.slice(0,1).toUpperCase();}catch(e){}
+    return '我';
+  }
+  var stamp=document.createElement('div');
+  stamp.className='xn-time';
+  stamp.textContent=nowTimeLabel();
+  list.appendChild(stamp);
+  function add(role,text){
+    var row=document.createElement('div');
+    row.className='xn-msg '+(role==='me'?'is-me':'is-bot');
+    var av=document.createElement('span');
+    av.className='xn-avatar';
+    av.setAttribute('aria-hidden','true');
+    av.textContent=role==='me'?meInitial():'诺';
+    var bubble=document.createElement('div');
+    bubble.className='xn-bubble';
+    bubble.textContent=text;
+    if(role==='me'){row.append(bubble,av);}else{row.append(av,bubble);}
+    list.appendChild(row);
+    list.scrollTop=list.scrollHeight;
+    return bubble;
+  }
+  add('bot','有事就跟我说，待办、必看通知、截止时间都可以问我。');
+  function submitText(text){
+    text=String(text||'').trim(); if(!text)return;
+    add('me',text); history.push({role:'user',content:text});
+    var pending=add('bot','正在想…');
+    fetch('/api/v1/bot/chat',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({messages:history.slice(-12)})})
+      .then(function(r){if(!r.ok)throw new Error(String(r.status));return r.json();})
+      .then(function(data){var reply=data.reply||data.content||data.message||'';
+        if(!reply)throw new Error('empty');
+        pending.textContent=reply; history.push({role:'assistant',content:reply});
+        list.scrollTop=list.scrollHeight;})
+      .catch(function(){pending.textContent='我这边暂时连不上服务，稍后再试一次。';});
+  }
+  form.addEventListener('submit',function(ev){
+    ev.preventDefault(); var text=input.value.trim(); if(!text)return; input.value='';
+    submitText(text);
+  });
+  var quick=document.getElementById('xiaonuo-quick');
+  if(quick) quick.addEventListener('click',function(ev){
+    var btn=ev.target.closest('.xn-pill'); if(!btn)return;
+    submitText(btn.getAttribute('data-q')||btn.textContent);
+  });
 })();
 
 function wireTabs() {
@@ -5014,7 +5621,7 @@ document.querySelectorAll('.tabs button[role="tab"]').forEach(function (button) 
     var oldTab = oldButton ? oldButton.getAttribute('data-tab') : '';
     var tab = button.getAttribute('data-tab');
     if (oldTab === 'settings' && tab !== 'settings') settingsScrollY = scrollYBefore;
-    var order = ['tasks', 'notices', 'inbox', 'settings'];
+    var order = ['tasks', 'notices', 'inbox', 'xiaonuo', 'settings'];
     document.querySelectorAll('.tabs button[role="tab"]').forEach(function (other) {
       other.classList.remove('active');
       other.removeAttribute('aria-current');
@@ -5030,6 +5637,7 @@ document.querySelectorAll('.tabs button[role="tab"]').forEach(function (button) 
     });
     // bento 只在待办页签出现（b-integrated 版面顺序：概览 → bento → 分组）
     document.body.dataset.tab = tab;
+    if (window.NotiBoard) window.NotiBoard.tab(tab);
     if (tab === 'notices') loadNotices();
     if (tab === 'inbox') loadInboxTab();
     if (tab === 'settings' && oldTab !== 'settings') loadSettings(settingsScrollY);
@@ -5051,9 +5659,9 @@ document.querySelectorAll('.tabs button[role="tab"]').forEach(function (button) 
 }
 
 var taskSurface=document.getElementById('tab-tasks');
+taskSurface.appendChild(calendarPanel);
 taskSurface.addEventListener('pointerover',function(event){if(!matchMedia('(hover:hover) and (pointer:fine)').matches)return;var card=event.target.closest('.task');if(card&&taskSurface.contains(card)&&!card.contains(event.relatedTarget))card.classList.add('is-focused');});
 taskSurface.addEventListener('pointerout',function(event){var card=event.target.closest('.task');if(card&&(!event.relatedTarget||!card.contains(event.relatedTarget)))card.classList.remove('is-focused');});
-taskSurface.appendChild(calendarPanel);
 loadTasks();
 
 // 置顶日程面板：手动拖高（用户希望把不要紧的 QQ 接入面板挤下去）。
@@ -5097,7 +5705,7 @@ var latestTasks = null;
 
 function railCollectTasks(data) {
   var seen = {}, list = [];
-  ['today', 'week', 'later', 'done', 'candidates'].forEach(function (key) {
+  ['today', 'week', 'later', 'snoozed', 'done', 'candidates'].forEach(function (key) {
     (data && data[key] || []).forEach(function (task) {
       if (task && task.id && !seen[task.id]) { seen[task.id] = 1; list.push(task); }
     });
@@ -5285,11 +5893,12 @@ function renderRailHealth() {
         var hint = document.createElement('span'); hint.className = 'health-hint'; hint.textContent = row.hint;
         item.appendChild(hint);
       }
-      if (row.label === '消息推送' && row.state !== 'ok') { var settingsButton = document.createElement('button'); settingsButton.type = 'button'; settingsButton.className = 'btn btn-small'; settingsButton.textContent = '去设置'; settingsButton.dataset.quickGoto = 'push'; item.appendChild(settingsButton); }
+      var pushPanel = document.querySelector('[data-setting-anchor="push"]');
+      if (row.label === '消息推送' && row.state !== 'ok' && pushPanel && !pushPanel.hidden) { var settingsButton = document.createElement('button'); settingsButton.type = 'button'; settingsButton.className = 'btn btn-small'; settingsButton.textContent = '去设置'; settingsButton.dataset.quickGoto = 'push'; item.appendChild(settingsButton); }
       list.appendChild(item);
     });
     var bad = rows.filter(function (row) { return row.state !== 'ok'; }).length;
-    if (message) message.textContent = bad ? '有 ' + bad + ' 项需要留意，下面标了怎么修。' : '全部正常。';
+    if (message) message.textContent = bad ? '发现 ' + bad + ' 项待处理' : '全部正常';
   }).catch(function () {
     window.clearTimeout(slow);
     list.innerHTML = '';
@@ -5384,5 +5993,24 @@ window.setInterval(refreshGroupPull, 15000);
     </div>
   </div>
 </div>
+<script>
+if(window.NotiSkin)document.querySelectorAll('img[data-sky]').forEach(img=>{
+  img.src=NotiSkin.images[img.dataset.sky];
+});
+</script>
+<script>
+/* 顶部小诺入口：分支第一版小机器人图集（crew-home），点击进小诺对话（board.js 绑定）。 */
+if(window.NotiSkin)NotiSkin.load('crew-home').then(function(ok){
+  var img=document.getElementById('xiaonuoRobot');
+  if(ok&&img)img.src=NotiSkin.images['crew-home'];
+  else if(img)img.remove();
+});
+</script>
+<script>
+/* 账号入口与弹窗由 settings.js 的 NotiAccount 在页面加载时统一初始化，不依赖是否访问过设置页。 */
+if(window.NotiAccount&&typeof window.NotiAccount.init==='function')window.NotiAccount.init();
+</script>
+<script src="js/board.js?v=20261229c"></script>
+<script src="js/intro.js?v=20261229c"></script>
 </body>
 </html>
