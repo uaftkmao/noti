@@ -7,6 +7,7 @@ LLM 只在必要时兜底：规则认定是聊天时可由 LLM 捞回，规则�
 from __future__ import annotations
 import datetime as dt
 import json
+import re
 import logging
 import urllib.request
 from types import SimpleNamespace
@@ -28,11 +29,16 @@ def _heuristic(row, settings):
 
 
 def _rules_user(settings):
+    roles = getattr(settings, "self_roles", ()) or ()
+    if isinstance(roles, str):
+        roles = tuple(item.strip() for item in roles.replace("、", ",").replace("，", ",").split(",") if item.strip())
+    grade = str(getattr(settings, "self_grade", "") or "").strip()
+    grade_match = re.search(r"20\d{2}", grade)
     return rules_v2.UserProfile(
-        grade=str(getattr(settings, "self_grade", "") or "2024"),
-        college=str(getattr(settings, "self_college", "") or "工商管理学院"),
-        class_name=str(getattr(settings, "self_class_name", "") or "工商242"),
-        roles=tuple(getattr(settings, "self_roles", ()) or ("团员", "入党积极分子", "学员")),
+        grade=grade_match.group(0) if grade_match else grade.removesuffix("级"),
+        college=str(getattr(settings, "self_college", "") or "").strip(),
+        class_name=str(getattr(settings, "self_class_name", "") or "").strip(),
+        roles=tuple(str(role).strip() for role in roles if str(role).strip()),
     )
 
 
@@ -99,7 +105,14 @@ def _classify_row(row, settings):
         verdict, reason = _heuristic(row, settings)
         return verdict, reason, {}, None
     event_class = rules_v2.final_class(event)
-    verdict = "suspect" if event_class == "B" and (event.relevance == "unknown" or event.needs_review) else "notice"
+    # verdict 与 bucket 对齐：E 已过滤 -> noise；B 待核验 -> suspect；
+    # A 必看 / C 可选 / D 知悉 -> notice。
+    if event_class == "E":
+        verdict = "noise"
+    elif event_class == "B" and (event.relevance == "unknown" or event.needs_review):
+        verdict = "suspect"
+    else:
+        verdict = "notice"
     reason = "；".join(item for item in event.reasons[-3:] if item) or rules_v2.bucket_label(event_class)
     return verdict, reason, _rules_extra(event, stamp), event
 

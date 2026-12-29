@@ -55,6 +55,7 @@ TASK_COLUMN_MIGRATIONS: tuple[str, ...] = (
     "duplicate_of INTEGER NOT NULL DEFAULT 0",
     "pinned INTEGER NOT NULL DEFAULT 0",
     "urgent_override INTEGER",
+    "starred INTEGER NOT NULL DEFAULT 0",
 )
 
 SCHEMA = """
@@ -142,7 +143,8 @@ CREATE TABLE IF NOT EXISTS tasks (
     remind_count INTEGER NOT NULL DEFAULT 0,
     duplicate_of INTEGER NOT NULL DEFAULT 0,
     urgent_override INTEGER,
-    pinned INTEGER NOT NULL DEFAULT 0
+    pinned INTEGER NOT NULL DEFAULT 0,
+    starred INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status, deadline, importance);
 CREATE INDEX IF NOT EXISTS idx_tasks_created ON tasks(created_at);
@@ -1096,8 +1098,10 @@ class Store:
             " m.sender_name, m.content, k.verdict, k.reason, k.method, k.task_id,"
             " k.bucket, k.event_class, k.category, k.action, k.summary, k.audience,"
             " k.deadline, k.details, k.confidence, k.event_id,"
+            " COALESCE(t.starred, 0) AS starred,"
             " %s AS kind" % _inbox_kind_expression()
             + " FROM messages AS m JOIN inbox_marks AS k ON k.msg_id = m.msg_id"
+            + " LEFT JOIN tasks AS t ON t.id = k.task_id"
             # 同一秒收到的一批消息要按入库顺序给出来（rowid 升序），否则「最近的几条」
             # 在同一个时间戳内会倒着排，翻页和截图都对不上。
             + " WHERE " + " AND ".join(clauses)
@@ -1110,8 +1114,28 @@ class Store:
         for row in rows:
             item = dict(row)
             item["details"] = _json_list(item.get("details"))
+            item["starred"] = bool(item.get("starred"))
             items.append(item)
         return items
+
+    def inbox_linked_task(self, msg_id: Any) -> dict[str, Any] | None:
+        """通知对应的待办：先认 inbox_marks.task_id，再认同 task_key 的自动建待办。"""
+        key = str(msg_id or "").strip()
+        if not key:
+            return None
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT t.* FROM inbox_marks AS k JOIN tasks AS t ON t.id = k.task_id"
+                " WHERE k.msg_id = ?",
+                (key,),
+            ).fetchone()
+            if row is None:
+                row = connection.execute(
+                    "SELECT * FROM tasks WHERE task_key = ?", (key,)
+                ).fetchone()
+            if row is None:
+                return None
+            return self._task_row(connection, row)
 
     def inbox_counts(self, *, include_noise: Any = False) -> dict[str, int]:
         with self._connect() as connection:
@@ -1279,6 +1303,7 @@ class Store:
         data["snooze_until"] = str(data.get("snooze_until") or "")
         data["duplicate_of"] = _as_int(data.get("duplicate_of"))
         data["pinned"] = bool(data.get("pinned"))
+        data["starred"] = bool(data.get("starred"))
         data["done"] = str(data.get("status") or "") == "done"
         data["importance"] = _as_int(data.get("importance"), 3)
         data["digest_id"] = _as_int(data.get("digest_id"))
@@ -1376,6 +1401,10 @@ class Store:
                 " WHERE status = 'open' AND deadline <> '' AND deadline < ?",
                 (iso(now_local()),),
             ).fetchone()
+            starred = connection.execute(
+                "SELECT COUNT(*) AS amount FROM tasks"
+                " WHERE status = 'open' AND starred = 1"
+            ).fetchone()
         counts = {str(row["status"] or ""): _as_int(row["amount"]) for row in rows}
         return {
             "total": sum(counts.values()),
@@ -1385,6 +1414,7 @@ class Store:
             "dismissed": counts.get("dismissed", 0),
             "expired": counts.get("expired", 0),
             "overdue": _as_int(overdue["amount"]) if overdue is not None else 0,
+            "starred": _as_int(starred["amount"]) if starred is not None else 0,
         }
 
     def task_metrics(self, *, start: Any, end: Any) -> dict[str, Any]:
@@ -1461,6 +1491,24 @@ class Store:
                 return {"ok": False, "error": "已完成的任务不能置顶"}
             connection.execute(
                 "UPDATE tasks SET pinned = ?, updated_at = ? WHERE id = ?",
+                (1 if value else 0, iso(now_local()), key),
+            )
+            fresh = connection.execute("SELECT * FROM tasks WHERE id = ?", (key,)).fetchone()
+            return {**self._task_row(connection, fresh), "ok": True}
+
+    def set_task_starred(self, task_id: Any, value: Any) -> dict[str, Any]:
+        """星标优先级。字段存电脑端库里，手机端经 /api/tasks 读同一份，不再只存本机。"""
+        if type(value) is not bool:
+            raise ValueError("星标值必须是 true 或 false")
+        key = _as_int(task_id)
+        with self._connect() as connection:
+            row = connection.execute("SELECT * FROM tasks WHERE id = ?", (key,)).fetchone()
+            if row is None:
+                return {"ok": False, "error": "任务不存在"}
+            if value and str(row["status"] or "") == "done":
+                return {"ok": False, "error": "已完成的任务不能加星标"}
+            connection.execute(
+                "UPDATE tasks SET starred = ?, updated_at = ? WHERE id = ?",
                 (1 if value else 0, iso(now_local()), key),
             )
             fresh = connection.execute("SELECT * FROM tasks WHERE id = ?", (key,)).fetchone()

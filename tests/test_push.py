@@ -22,6 +22,7 @@ if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
 from noti.application import schedule  # noqa: E402
+import noti.config as config  # noqa: E402
 from noti.config import Settings  # noqa: E402
 from noti.push import (  # noqa: E402
     PushError,
@@ -538,11 +539,42 @@ class BuildWebhookPushersTest(unittest.TestCase):
             group_whitelist=("g1",),
             webhook_urls=(FEISHU,),
         )
-        pushers = build_pushers(settings)
-        self.assertEqual([pusher.name for pusher in pushers], ["webhook"])
-        self.assertIsInstance(pushers[0], WebhookPusher)
-        self.assertEqual(pushers[0].kind, "feishu")
-        self.assertIn("webhook", settings.push_channels())
+        # 群机器人默认下架：地址保留，但不构建、不进渠道名单。
+        self.assertEqual(build_pushers(settings), [])
+        self.assertNotIn("webhook", settings.push_channels())
+        # 名单清空（恢复上线）后旧行为原样回来。
+        with mock.patch.object(config, "DISABLED_PUSH_CHANNELS", frozenset()):
+            pushers = build_pushers(settings)
+            self.assertEqual([pusher.name for pusher in pushers], ["webhook"])
+            self.assertIsInstance(pushers[0], WebhookPusher)
+            self.assertEqual(pushers[0].kind, "feishu")
+            self.assertIn("webhook", settings.push_channels())
+
+
+class DisabledPushChannelsBuildTest(unittest.TestCase):
+    def test_no_third_party_pusher_is_built_even_when_fully_configured(self) -> None:
+        """企微/WxPusher/Server酱/PushPlus/群机器人配齐了也不构建；QQ 私聊照常。"""
+        settings = Settings(
+            group_whitelist=("g1",),
+            appid="1", secret="x", push_c2c_openids=("u1",),
+            wxpusher_app_token="AT", wxpusher_uids=("UID",),
+            serverchan_keys=("k",), pushplus_tokens=("t",),
+            webhook_urls=(FEISHU, DINGTALK, WECOM),
+            wecom_bot_id="aib1", wecom_bot_secret="sec",
+        )
+        self.assertEqual(build_pushers(settings), [])
+        import asyncio
+
+        loop = asyncio.new_event_loop()
+        try:
+            pushers = build_pushers(settings, api=object(), loop=loop)
+        finally:
+            loop.close()
+        self.assertEqual([pusher.name for pusher in pushers], ["qq-bot"])
+        # 配置与 token 没被清掉，恢复上线不用重填。
+        self.assertTrue(settings.wxpusher_app_token and settings.serverchan_keys)
+        self.assertTrue(settings.pushplus_tokens and settings.webhook_urls)
+        self.assertTrue(settings.wecom_bot_secret)
 
 
 class ScheduleGroupNameFallbackTest(unittest.TestCase):

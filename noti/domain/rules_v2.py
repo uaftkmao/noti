@@ -32,7 +32,7 @@ import re
 from typing import Any, Iterable, Mapping, Sequence
 
 TZ = dt.timezone(dt.timedelta(hours=8))
-RULES_VERSION = "3.0"
+RULES_VERSION = "3.4"
 
 # --------------------------------------------------------------------------
 # 词表
@@ -71,12 +71,28 @@ TASK_VERBS = (
 )
 
 # 「交作业 / 交心得 / 填一下表」这类动宾短语没有统一的「提交」二字，用正则兜底。
+# 口语里动宾之间常插入课程名/证件名（交高数作业、交英语作文、填团员信息表、
+# 带学生证复印件），允许插入一段名词短语再接宾语；插入段不含虚词/动词，
+# 且「交谈/交流/交朋友/带队」这类复合词与社交说法被负向守卫挡住，防误报。
+_HAND_IN_OBJECT = (
+    r"(?:信息表|登记表|报名表|申请表|汇总表|统计表|调查表|承诺书|复印件|纸质版|电子版|"
+    r"材料费|住宿费|身份证|学生证|团员证|校园卡|一卡通|作业本|练习册|实验报告|"
+    r"团费|党费|学费|作业|作文|材料|表格|心得|体会|报告(?!厅)|论文|申请书|申请|照片|截图|"
+    r"回执|名单|作品|稿件|证明|手册|本子|档案|假条|问卷|信息(?!化|安全)|资料|数据|内容|"
+    r"志愿|原件|证件|表格|表(?!彰|现|扬|达|明|示|态)|费)"
+)
+_HAND_IN_INSERT = (
+    r"(?:(?![，。；、：:！？!?\s的了吗呢吧去来给到在和与跟把被请要想能会已未没不别先再还就都也"
+    r"写做看说聊谈朋])[\u4e00-\u9fffA-Za-z0-9]){0,8}?"
+)
 _HAND_IN_RE = re.compile(
-    r"交(?:一下|个|份|齐|完|好)?(?:团费|党费|费|作业|材料|表|心得|体会|报告|论文|申请|"
-    r"照片|截图|回执|名单|作品|稿件|证明|手册|本子|档案|登记表|汇总表|承诺书|纸质版|电子版|"
-    r"报名表|申请表|假条|材料费|学费|住宿费)"
-    r"|填(?:一下|个|份|好|写|报|完)(?:表|信息|问卷|资料|内容|数据)?"
-    r"|(?:收齐|收缴|催交|催填|补交|补填|补办|上交|扫码|签到|签退|打卡|评教|选课)"
+    r"交(?![谈流往接代警通换叉错锋心底易集点界配战涉融织替叠汇响谊情])"
+    r"(?:一下|一份|一个|个|份|齐|完|好)?" + _HAND_IN_INSERT + r"的?" + _HAND_IN_OBJECT
+    + r"|填(?![补平满充])"
+    r"(?:一下|一份|一个|个|份|好|写|报|完)?" + _HAND_IN_INSERT + r"的?" + _HAND_IN_OBJECT
+    + r"|带(?![队领动头货娃病薪电毒])"
+    r"(?:一下|一份|一个|个|份|齐|完|好|上)?" + _HAND_IN_INSERT + r"的?" + _HAND_IN_OBJECT
+    + r"|(?:收齐|收缴|催交|催填|补交|补填|补办|上交|扫码|签到|签退|打卡|评教|选课)"
 )
 
 # 只表示「人要到场」的软动作：活动/讲座类没有硬任务词时归可选，不硬塞成必须处理。
@@ -135,7 +151,9 @@ DEADLINE_MARKERS = (
     "截止", "截止到", "截至", "之前", "以前", "前完成", "前提交", "前交", "前填", "前报名",
     "前反馈", "前回复", "前确认", "前上传", "前发送", "前缴纳", "前缴费", "前选课", "前预约",
     "前到", "最晚", "不晚于", "不迟于", "最迟", "请于", "务必于", "须于", "需于",
-    "限于", "前将", "前把", "前发", "前传", "前报", "DDL",
+    "限于", "前将", "前把", "前发", "前传", "前报", "DDL", "公示期至", "公示至",
+    "延期至", "延期到", "延至", "推迟至", "推迟到", "顺延至", "改到", "改至",
+    "提前至", "提前到",
 )
 
 EVENT_START_HINTS = (
@@ -184,16 +202,24 @@ _DATE_RANGE_RE = re.compile(
     r"(?:\s*[（(][^）)]{1,12}[）)])?"
 )
 _WEEKDAY_RE = re.compile(
-    r"(?:(?P<prefix>下下周|下周|下星期|本周|这周|本星期|这星期)|(?P<unit>周|星期|礼拜))"
+    r"(?:(?P<prefix>下下周|下下星期|下下礼拜|下周|下星期|下礼拜|下个星期|下个礼拜|下个周|"
+    r"本周|这周|本星期|这星期|本礼拜|这礼拜|这个星期|这个礼拜)|(?P<unit>周|星期|礼拜))"
     r"\s*(?:周|星期|礼拜)?\s*(?P<day>[一二三四五六日天])"
 )
 _CLOCK_RE = re.compile(
     r"(?P<merid>凌晨|早晨|早上|上午|中午|下午|傍晚|晚上|今晚|明晚|夜里|夜间|晚)?\s*"
-    r"(?P<h>\d{1,2}|[一二两三四五六七八九十]{1,3})\s*"
+    r"(?P<h>\d{1,2}|[零一二两三四五六七八九十]{1,3})\s*"
     r"(?:(?:[:：]\s*(?P<m>\d{2})(?!\d)\s*分?)|(?:(?:点(?![击名滴子儿数])|时)\s*"
-    r"(?:(?P<half>半)|(?P<m2>\d{1,2})\s*分?)?))"
+    r"(?:(?P<half>半)|(?P<quarter>一刻|三刻)|"
+    r"(?P<m2>\d{1,2}|[零一二两三四五六七八九十]{1,3})\s*分?)?))"
 )
-_REL_HOURS_RE = re.compile(r"(?P<n>\d{1,2})\s*(?:个)?\s*(?:小时|h)\s*内", re.I)
+# 「三天内 / 两小时内 / 12h内 / 一周内 / 半小时内」相对期限。
+_REL_DEADLINE_RE = re.compile(
+    r"(?P<n>\d{1,3}|[一二两三四五六七八九十]{1,3}|半)\s*(?:个)?\s*"
+    r"(?P<unit>分钟|小时|星期|周|天|日|h)\s*(?:之|以)?内",
+    re.I,
+)
+_REL_HOURS_RE = _REL_DEADLINE_RE  # 旧名保留，避免外部引用断裂
 _DAY_ONLY_RE = re.compile(r"(?<![\d月])(?P<d>[12]?\d|3[01])\s*[日号]")
 
 _ROLE_WORDS_RE = (
@@ -256,6 +282,20 @@ _CANCEL_STRONG_RE = re.compile(
     rf"|(?:{_EVENT_SUBJECT})\s*(?:已|将|正式|全部)?\s*(?:取消|暂停|停办|停课|停止|终止|作废|撤销)"
     rf"|(?:取消|暂停|停办|停课|停止|终止)\s*(?:本次|原定|今天|明天|今晚|本周|下周|本学期)?(?:{_EVENT_SUBJECT})"
 )
+# 后果词：写明「不做会怎样」的句子是必看信号，不因「维护/通知」等
+# 中性词被降成知悉（「停机维护，未保存文档将丢失」）。
+_CONSEQUENCE_RE = re.compile(
+    r"将丢失|会丢失|数据丢失|计入考核|扣(?:平时)?分|视为缺勤|按缺勤|逾期退回|"
+    r"不得参加|取消(?:考试|参赛|评优)?资格|影响(?:成绩|毕业|评优|考核)|"
+    r"后果自负|不予补(?:交|办|考)|无法(?:查看成绩|参加考试|毕业)"
+)
+# 地点变更：旧地点是毒药，新地点必须进必看且摘要只留新地点+勿去旧地。
+_VENUE_CHANGE_RE = re.compile(
+    r"(?:由|从)\s*(?P<old>[^，。；\n]{1,16}?)\s*(?:改到|改至|改为|变更为|调整到|调整至|换到|改)\s*"
+    r"(?P<new>[^，。；\n]{1,16})"
+    r"|(?:地点|教室|会场)(?:改到|改至|改为|变更为|调整为)\s*(?P<new2>[^，。；\n]{1,16})"
+    r"|(?:勿再去|不要再去|别再去|勿去)\s*(?P<avoid>[^，。；\n]{1,16})"
+)
 _URL_RE = re.compile(r"https?://[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=%]+")
 _MENTION_RE = re.compile(
     r"(?<![A-Za-z0-9._%+-])@(?!(?:全体成员|all\b|所有人))[^\s@，。；,;：:（）()【】\[\]<>“”\"']{1,16}",
@@ -291,9 +331,10 @@ _ATTACHMENT_ACTION_WORDS = (
 )
 
 # 口语里只写「今晚/明天 + 交作业/交材料」也算截止；这里只认真正要交/填/办的动作。
+# 交/填/带动宾（含插入课程名）与 _HAND_IN_RE 共用同一套，避免两处口径漂移。
 _INFER_TASK_RE = re.compile(
-    r"交(?:一下|个|份|齐|完|好)?(?:团费|党费|费|作业|材料|表|心得|体会|报告|论文|申请|照片|截图|回执|名单|作品|稿件|证明|假条)|"
-    r"填(?:写|报|好|一下|表)|提交|上交|交到|交至|上传|发送|回复|确认|完成|缴纳|缴费|收缴|"
+    _HAND_IN_RE.pattern
+    + r"|填写|填报|提交|上交|交到|交至|上传|发送|回复|确认|完成|缴纳|缴费|收缴|"
     r"报名|申报|登记|统计|汇总|收集|收齐|打印|签字|盖章|领取|预约|投票|反馈|选课|评教|测评|"
     r"携带|带上|带好|准备|撰写|书写|扫码|截图|注册|绑定|办理|认证"
 )
@@ -351,6 +392,9 @@ class Deadline:
     text: str = ""
     precision: str = "unknown"    # minute / day / unknown
     unresolved: str = ""          # 「下次党课开始前」这类无法落地的表达
+    # 同一条通知里的其它截止（报名截止 + 材料截止）：主截止取最近的未来一个，
+    # 其余按时间升序放这里，不再互相吞掉。旧构造/旧 payload 无此字段时为空。
+    secondary: list["Deadline"] = dataclasses.field(default_factory=list)
 
 
 @dataclasses.dataclass
@@ -368,7 +412,7 @@ class Event:
     event_start: dt.datetime | None = None
     event_start_text: str = ""
     venue: str = ""
-    status: str = "active"        # active / updated / cancelled
+    status: str = "active"        # active / updated / cancelled / completed
     updates: list[str] = dataclasses.field(default_factory=list)
     source_ids: list[str] = dataclasses.field(default_factory=list)
     groups: list[str] = dataclasses.field(default_factory=list)
@@ -390,6 +434,9 @@ class Event:
     links: list[str] = dataclasses.field(default_factory=list)
     attachments: list[str] = dataclasses.field(default_factory=list)
     at_all: bool = False
+    # 多标签：主类别在首位，其余为次要面（如考试+报名、公示+反馈）。
+    # 旧构造/旧 payload 无此字段时由 category 兜底，见 event_from_payload。
+    categories: list[str] = dataclasses.field(default_factory=list)
 
 
 # --------------------------------------------------------------------------
@@ -574,12 +621,24 @@ def _same_iso_week(left_ts: str, right_ts: str) -> bool:
 
 
 def _cn_number(token: str) -> int:
-    table = {"一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6,
-             "七": 7, "八": 8, "九": 9, "十": 10, "十一": 11, "十二": 12,
-             "十三": 13, "十四": 14, "十五": 15, "十六": 16}
+    """中文数字（含二十/四十五这类组合式），供钟点、分钟、相对期限共用。"""
+    token = str(token or "").strip()
     if token.isdigit():
         return int(token)
-    return table.get(token, 0)
+    digits = {"零": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5,
+              "六": 6, "七": 7, "八": 8, "九": 9}
+    if token in digits:
+        return digits[token]
+    if "十" in token:
+        tens, _, ones = token.partition("十")
+        tens_value = digits.get(tens, 1) if tens else 1
+        ones_value = digits.get(ones, 0) if ones else 0
+        if (tens and tens not in digits) or (ones and ones not in digits):
+            return 0
+        return tens_value * 10 + ones_value
+    if token.startswith("零") and len(token) == 2 and token[1] in digits:
+        return digits[token[1]]  # 「零五分」= 5 分
+    return 0
 
 
 def _day_of_week(date: dt.datetime) -> int:
@@ -587,23 +646,36 @@ def _day_of_week(date: dt.datetime) -> int:
 
 
 def _nearest_weekday(base: dt.datetime, prefix: str, day_char: str) -> dt.datetime:
+    """周几换算以日历周（周一为一周之首）为锚：
+
+    - 下周X = 下个日历周的周X（周六说「下周五」是 6 天后、「下周一」是 2 天后）；
+    - 下下周X 同理再加一周；
+    - 本周/这周X = 本日历周的周X，哪怕已经过去（周六说「本周五」就是昨天，
+      不静默滚到下周五冒充未来截止；逾期与否由上层按过去日期处理）；
+    - 裸「周X」取最近的一次（含今天），但当天 18 点后说今天的周X按下一周算。
+    """
     target = {"一": 0, "二": 1, "三": 2, "四": 3, "五": 4, "六": 5, "日": 6, "天": 6}[day_char]
     current = _day_of_week(base)
+    monday = base.replace(hour=0, minute=0, second=0, microsecond=0) - dt.timedelta(days=current)
+    prefix = prefix or ""
+    if prefix.startswith("下下"):
+        return monday + dt.timedelta(days=14 + target)
+    if prefix.startswith("下"):
+        return monday + dt.timedelta(days=7 + target)
+    if prefix:  # 本周 / 这周 / 本星期 …
+        return monday + dt.timedelta(days=target)
     delta = (target - current) % 7
-    if prefix in ("下周", "下星期", "下礼拜"):
-        delta += 7
-    elif prefix in ("下下周",):
-        delta += 14
-    elif prefix in ("本周", "这周", "本星期", "这星期") and delta == 0:
-        delta = 0
-    elif not prefix and delta == 0 and base.hour >= 18:
+    if delta == 0 and base.hour >= 18:
         delta = 7
     return (base + dt.timedelta(days=delta)).replace(hour=0, minute=0, second=0, microsecond=0)
 
 
 def _apply_clock(date: dt.datetime, merid: str, hour: int, minute: int) -> dt.datetime:
+    # 分钟 >=60 的写法（如 14:99）在 find_clock 处已被拒绝，不会走到这里；
+    # 这里不做静默钳制，越界分钟按进位处理，避免悄悄改成 59 分。
     if hour == 24:
-        return (date + dt.timedelta(days=1)).replace(hour=0, minute=min(minute, 59), second=0, microsecond=0)
+        return (date + dt.timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0) \
+            + dt.timedelta(minutes=minute)
     if merid in ("下午", "傍晚", "晚上", "今晚", "明晚", "夜里", "夜间", "晚"):
         if hour < 12:
             hour += 12
@@ -615,34 +687,72 @@ def _apply_clock(date: dt.datetime, merid: str, hour: int, minute: int) -> dt.da
         hour += 12
     if merid == "凌晨" and hour == 12:
         hour = 0
-    return date.replace(hour=min(hour, 23), minute=min(minute, 59), second=0, microsecond=0)
+    if minute > 59 or hour > 23:
+        midnight = date.replace(hour=0, minute=0, second=0, microsecond=0)
+        return midnight + dt.timedelta(hours=hour, minutes=minute)
+    return date.replace(hour=hour, minute=minute, second=0, microsecond=0)
+
+
+# 无年份日期已过去超过这个天数，就按「下一年同日」理解（12 月消息里的
+# 「1月5日」指明年 1 月）；容忍窗口内的过去日期保留原样——公示期、刚过期
+# 不久的截止、回溯提及都不该被滚到明年。取 30 天：公示/反馈期通常数天，
+# 既有回归里「4月13日消息提3月18日截止」（过去 26 天）也须保留原年。
+_NO_YEAR_ROLL_TOLERANCE_DAYS = 30
+
+
+def _make_date(year: int, month: int, day: int) -> dt.datetime | None:
+    """构造日期；「4月31日」这类小月溢出顺延到下月（5月1日），不直接放弃。"""
+    if not 1 <= month <= 12 or not 1 <= day <= 31:
+        return None
+    try:
+        return dt.datetime(year, month, 1, tzinfo=TZ) + dt.timedelta(days=day - 1)
+    except ValueError:
+        return None
 
 
 def find_date(text: str, base: dt.datetime) -> tuple[dt.datetime | None, str]:
-    """在文本里找日期；返回（日期, 精度）。"""
+    """在文本里找日期；返回（日期, 精度）。
+
+    年份处理：
+    - 无年份且已过去超过容忍窗口 -> 滚到下一年（跨年滚动）；
+    - 显式年份一律原样保留（写明了就不猜）：「2025年12月30日」写在
+      2026 年消息里就是 2025 年，是否笔误由上层标 needs_review 交人核验，
+      不擅自改成今年冒充未来截止。唯一例外是日期范围（见
+      ``_range_end_date``）：报名期起止整段写旧年份、且起点就在消息当天
+      前后时，按旧年份笔误重算——那是「期间正在开启」的强信号。
+    """
     match = _DATE_CN_RE.search(text)
     if match:
         explicit_year = match.group("y") or match.group("y2")
         year = int(explicit_year or base.year)
         month = int(match.group("m") or match.group("m2") or 1)
         day = int(match.group("d") or match.group("d2") or 1)
-        try:
-            value = dt.datetime(year, month, day, tzinfo=TZ)
-        except ValueError:
+        value = _make_date(year, month, day)
+        if value is None:
             return None, "unknown"
-        if explicit_year and value < base - dt.timedelta(days=1) and year != base.year:
-            # 「2025年10月」写在 2026 年 10 月的通知里通常是旧年份笔误，按消息年重算。
-            try:
-                value = value.replace(year=base.year)
-            except ValueError:
-                pass
+        tolerance = dt.timedelta(days=_NO_YEAR_ROLL_TOLERANCE_DAYS)
+        base_day = base.replace(hour=0, minute=0, second=0, microsecond=0)
+        if not explicit_year and value < base_day - tolerance:
+            rolled = _make_date(year + 1, month, day)
+            if rolled is not None:
+                value = rolled
         return value, "day"
-    if re.search(r"今天|今晚|今日", text):
+    if re.search(r"大后天", text):
+        return (base + dt.timedelta(days=3)).replace(hour=0, minute=0, second=0, microsecond=0), "day"
+    if re.search(r"今天|今晚|今日|今早|今晨", text):
         return base.replace(hour=0, minute=0, second=0, microsecond=0), "day"
-    if re.search(r"明天|明晚|明日", text):
+    if re.search(r"明天|明晚|明日|明早|明晨", text):
         return (base + dt.timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0), "day"
     if "后天" in text:
         return (base + dt.timedelta(days=2)).replace(hour=0, minute=0, second=0, microsecond=0), "day"
+    month_end = re.search(r"(下个?月|本月|这个月)?\s*(?:月底|月末)", text)
+    if month_end:
+        # 「月底前提交」= 本月最后一天；「下月底」= 下月最后一天。
+        offset = 1 if (month_end.group(1) or "").startswith("下") else 0
+        first = _make_date(base.year, base.month, 1) + dt.timedelta(days=32 * (offset + 1))
+        return first.replace(day=1) - dt.timedelta(days=1), "day"
+    if "年底" in text or "年末" in text:
+        return dt.datetime(base.year, 12, 31, tzinfo=TZ), "day"
     match = _WEEKDAY_RE.search(text)
     if match:
         return _nearest_weekday(base, match.group("prefix") or "", match.group("day")), "day"
@@ -661,10 +771,37 @@ def find_clock(text: str) -> tuple[int, int, str] | None:
             continue
         hour = _cn_number(match.group("h"))
         if not 0 <= hour <= 24:
-            position = match.start() + 1
+            # 跳过整个无效钟点，避免「二十五点」被子匹配成「十五点」。
+            position = match.end()
             continue
-        minute = 30 if match.group("half") else int(match.group("m") or match.group("m2") or 0)
+        if match.group("half"):
+            minute = 30
+        elif match.group("quarter"):
+            minute = 15 if match.group("quarter") == "一刻" else 45
+        elif match.group("m"):
+            minute = int(match.group("m"))
+        elif match.group("m2"):
+            minute = _cn_number(match.group("m2"))
+        else:
+            minute = 0
+        if not 0 <= minute <= 59:
+            # 「14:99」是笔误：拒绝这个钟点，上层标 unresolved 交人核验，
+            # 不静默钳到 59 分、不擅自进位成 15:39、也不退回日期精度
+            # 伪造一个 23:59 截止。
+            position = match.end()
+            continue
         return hour, minute, (match.group("merid") or "")
+
+
+_INVALID_CLOCK_RE = re.compile(r"(?<![\d:])(?P<h>\d{1,2})\s*[:：]\s*(?P<m>\d{2})(?!\d)")
+
+
+def _invalid_clock_text(text: str) -> str:
+    """文本里有「18:99」这类越界钟点时返回原文片段，否则空串。"""
+    for match in _INVALID_CLOCK_RE.finditer(text):
+        if int(match.group("h")) > 24 or int(match.group("m")) > 59:
+            return match.group(0)
+    return ""
 
 
 def _sentences(text: str) -> list[str]:
@@ -672,6 +809,8 @@ def _sentences(text: str) -> list[str]:
 
 
 def _deadline_kind(sentence: str) -> str:
+    if re.search(r"还款|缴费|缴纳|支付|扣款|账单", sentence):
+        return "pay"
     if re.search(r"报名|申请|选课|预约|登记|注册|申报", sentence):
         return "register"
     if re.search(r"反馈|意见|修改|更正|核对|确认|异议", sentence):
@@ -690,17 +829,16 @@ def _day_only_spans(sentence: str, base: dt.datetime) -> list[tuple[int, int, dt
         day = int(match.group("d"))
         if not 1 <= day <= 31:
             continue
-        try:
-            candidate = base.replace(day=day, hour=0, minute=0, second=0, microsecond=0)
-        except ValueError:
+        # 小月没有 31 号时顺延到下月（4 月说「31号」= 5月1日），不直接放弃。
+        candidate = _make_date(base.year, base.month, day)
+        if candidate is None:
             continue
         if candidate.date() < base.date() - dt.timedelta(days=2):
             month = base.month + 1
             year = base.year + (1 if month > 12 else 0)
             month = 1 if month > 12 else month
-            try:
-                candidate = candidate.replace(year=year, month=month)
-            except ValueError:
+            candidate = _make_date(year, month, day)
+            if candidate is None:
                 continue
         spans.append((match.start(), match.end(), candidate, "day"))
     return spans
@@ -718,37 +856,48 @@ def _deadline_marker_in(sentence: str) -> str:
             ):
                 continue
         return word
-    if re.search(r"(?:\d|日|点|分|：|:)\s*前", sentence):
+    # 「还款日为1月5日」「到期日：…」本身就是截止标记，不必再带「前/截止」。
+    labelled = re.search(r"还款日|到期日|截止日|最后期限|缴费日|公示期|反馈期|异议期", sentence)
+    if labelled:
+        return labelled.group(0)
+    if re.search(r"(?:\d|日|点|分|月底|月末|年底|：|:)\s*前", sentence):
         return "前"
     return ""
 
 
 def _range_end_date(sentence: str, match: re.Match[str], base: dt.datetime) -> dt.datetime | None:
-    try:
-        year1 = int(match.group("y1") or base.year)
-        month1 = int(match.group("m1"))
-        day1 = int(match.group("d1"))
-        year2 = int(match.group("y2") or year1)
-        month2 = int(match.group("m2") or month1)
-        day2 = int(match.group("d2"))
-        start = dt.datetime(year1, month1, day1, tzinfo=TZ)
-        end = dt.datetime(year2, month2, day2, tzinfo=TZ)
-        if end < start and not match.group("y2"):
-            if not match.group("m2") and day2 < day1:
-                month2 = month1 + 1
-                year2 = year1 + (1 if month2 > 12 else 0)
-                month2 = 1 if month2 > 12 else month2
-            end = dt.datetime(year2, month2, day2, tzinfo=TZ)
-        if end < start:
-            end = end.replace(year=start.year + 1)
-        if end < base - dt.timedelta(days=1) and (match.group("y2") or match.group("y1")):
-            try:
-                end = end.replace(year=end.year + 1)
-            except ValueError:
-                pass
-        return end
-    except ValueError:
+    year1 = int(match.group("y1") or base.year)
+    month1 = int(match.group("m1"))
+    day1 = int(match.group("d1"))
+    year2 = int(match.group("y2") or year1)
+    month2 = int(match.group("m2") or month1)
+    day2 = int(match.group("d2"))
+    start = _make_date(year1, month1, day1)
+    end = _make_date(year2, month2, day2)
+    if start is None or end is None:
         return None
+    if end < start and not match.group("y2"):
+        if not match.group("m2") and day2 < day1:
+            month2 = month1 + 1
+            year2 = year1 + (1 if month2 > 12 else 0)
+            month2 = 1 if month2 > 12 else month2
+            end = _make_date(year2, month2, day2) or end
+    if end < start:
+        end = _make_date(start.year + 1, end.month, end.day) or end
+    # 与 find_date 同口径：无年份范围整体已过去较久 -> 滚到下一年；
+    # 显式旧年份笔误 -> 按消息年重算，仍过去较久再滚一年；容忍窗口内保留。
+    base_day = base.replace(hour=0, minute=0, second=0, microsecond=0)
+    tolerance = dt.timedelta(days=_NO_YEAR_ROLL_TOLERANCE_DAYS)
+    if end < base_day - tolerance:
+        if not match.group("y1") and not match.group("y2"):
+            end = _make_date(end.year + 1, end.month, end.day) or end
+        elif end.year < base.year:
+            candidate = _make_date(base.year, end.month, end.day)
+            if candidate is not None:
+                if candidate < base_day - tolerance:
+                    candidate = _make_date(base.year + 1, end.month, end.day) or candidate
+                end = candidate
+    return end
 
 
 def _date_spans(sentence: str, base: dt.datetime) -> list[tuple[int, int, dt.datetime, str]]:
@@ -773,7 +922,9 @@ def _date_spans(sentence: str, base: dt.datetime) -> list[tuple[int, int, dt.dat
         date, precision = find_date(sentence, base)
         if date is not None:
             token = next(
-                (word for word in ("大后天", "后天", "明天", "明日", "明晚", "明早", "今天", "今日", "今晚", "今早") if word in sentence),
+                (word for word in ("下个月底", "下月底", "本月底", "月底", "月末", "年底", "年末",
+                                   "大后天", "后天", "明天", "明日", "明晚", "明早", "今天", "今日", "今晚", "今早")
+                 if word in sentence),
                 "",
             )
             if token:
@@ -784,6 +935,12 @@ def _date_spans(sentence: str, base: dt.datetime) -> list[tuple[int, int, dt.dat
     return spans
 
 
+
+def _is_example_sentence(sentence: str) -> bool:
+    """示例/模板句里的日期不是真截止；但「【示例银行】」这类品牌名不算示例句。"""
+    return bool(re.search(r"示例\s*[:：]|示例如下|例如|参考方向|模板", sentence))
+
+
 def _infer_soft_deadline(body: str, base: dt.datetime) -> Deadline | None:
     """口语通知只写「今晚交心得」「明天下午四点交作业」时，把口语时间落成截止。"""
     tokens = (
@@ -791,7 +948,7 @@ def _infer_soft_deadline(body: str, base: dt.datetime) -> Deadline | None:
         ("今天", 0), ("今日", 0), ("今晚", 0), ("今早", 0),
     )
     for sentence in _sentences(body):
-        if any(word in sentence for word in ("示例", "参考方向", "模板", "例如")):
+        if _is_example_sentence(sentence):
             continue
         if re.search(r"将于|开播|(?:活动|讲座|会议|比赛|班会)时间|报名时间[^。；\n]{0,12}(?:开始|开启)", sentence):
             continue
@@ -838,29 +995,86 @@ def _infer_soft_deadline(body: str, base: dt.datetime) -> Deadline | None:
     return None
 
 
+def _relative_deadline(body: str, base: dt.datetime) -> Deadline | None:
+    """「三天内 / 两小时内 / 12h内 / 一周内」这类相对期限（以消息时间为起点）。"""
+    unit_minutes = {"分钟": 1, "小时": 60, "h": 60, "天": 1440, "日": 1440, "周": 10080, "星期": 10080}
+    for sentence in _sentences(body):
+        for rel in _REL_DEADLINE_RE.finditer(sentence):
+            # 坏语境按分句判断：「逾期三天内补交无效」里的三天内不是新截止，
+            # 但「请于三天内提交，逾期无效」前半句仍是真截止。
+            clause_start = max(sentence.rfind(ch, 0, rel.start()) for ch in "，,、；;") + 1
+            clause_ends = [sentence.find(ch, rel.end()) for ch in "，,、；;"]
+            clause_end = min((pos for pos in clause_ends if pos >= 0), default=len(sentence))
+            clause = sentence[clause_start:clause_end]
+            if re.search(r"开始前|成功后|逾期|黑名单|资格|报名后", clause):
+                continue
+            task_context = bool(re.search(r"(?:请于|务必于|须于|需于|截止|之前|以前|最晚)", sentence))
+            # 「验证码5分钟内有效」：时效本身就是截止，不要求带提交类动词。
+            submit_context = bool(re.search(r"反馈|提交|填写|上交|交|完成|有效|失效|过期作废|验证码", sentence))
+            if not (task_context or submit_context):
+                continue
+            amount = 0.5 if rel.group("n") == "半" else _cn_number(rel.group("n"))
+            if amount <= 0:
+                continue
+            moment = base + dt.timedelta(minutes=amount * unit_minutes[rel.group("unit").lower()])
+            kind = "feedback" if "反馈" in sentence else "submit"
+            return Deadline(moment, kind, rel.group(0), "minute")
+    return None
+
+
+def _select_deadline(candidates: list[Deadline], base: dt.datetime) -> Deadline:
+    """多候选选主截止：最近的未来（今天起算）一个，其余进 secondary。
+
+    过去日期不再污染主截止：有未来候选时过去候选直接丢弃；全部已过去时
+    取最近的过去一个作主截止（逾期信息仍保留，不假装没有截止）。
+    无法落地的相对表达（unresolved）保留在 secondary 里。
+    """
+    deduped: list[Deadline] = []
+    seen: set[tuple[Any, str]] = set()
+    for candidate in candidates:
+        key = (candidate.value, candidate.unresolved)
+        if key in seen:
+            continue
+        seen.add(key)
+        deduped.append(candidate)
+    dated = [item for item in deduped if item.value is not None]
+    unresolved = [item for item in deduped if item.value is None]
+    if not dated:
+        main = unresolved[0]
+        main.secondary = unresolved[1:]
+        return main
+    today_start = base.replace(hour=0, minute=0, second=0, microsecond=0)
+    current = sorted(
+        (item for item in dated if item.value >= today_start), key=lambda item: item.value
+    )
+    if current:
+        main = current[0]
+        main.secondary = current[1:] + unresolved
+        return main
+    past = sorted(dated, key=lambda item: item.value)
+    main = past[-1]
+    main.secondary = past[:-1] + unresolved
+    return main
+
+
 def extract_deadline(text: str, base: dt.datetime) -> Deadline:
     """抽取截止时间；认「日期/时刻附近有截止词」，也认口语里的「今晚交作业」。"""
     body = clean(text)
     if not body or re.fullmatch(r"\[(?:文件|图片|视频|语音|合并转发)[^\]]*\]", body.strip()):
         return Deadline()
-    rel = _REL_HOURS_RE.search(body)
-    if rel and re.search(r"(?:内|以内)", body):
-        rel_sentence = next((s for s in _sentences(body) if rel.group(0) in s), body)
-        task_context = bool(re.search(r"(?:请于|务必于|须于|需于|截止|之前|以前|最晚)", rel_sentence))
-        submit_context = bool(re.search(r"反馈|提交|填写|上交|交|完成", rel_sentence))
-        bad_context = bool(re.search(r"开始前|成功后|逾期|黑名单|资格|报名后", rel_sentence))
-        if task_context or (submit_context and not bad_context):
-            hours = int(rel.group("n"))
-            moment = base + dt.timedelta(hours=hours)
-            return Deadline(moment, "feedback" if "反馈" in body else "submit", rel.group(0), "minute")
+    relative = _relative_deadline(body, base)
 
     # 「下次党课开始前」「活动开始前」这类相对事件时间。
-    if re.search(r"(?:下次|活动|会议|党课|课程|上课|开班|培训)[^。；\n]{0,10}(?:开始|前)", body) and not re.search(r"\d", body):
+    if (
+        relative is None
+        and re.search(r"(?:下次|活动|会议|党课|课程|上课|开班|培训)[^。；\n]{0,10}(?:开始|前)", body)
+        and not re.search(r"\d", body)
+    ):
         return Deadline(None, "submit", "以活动开始时间为准", "unknown", "相对事件时间，未给出绝对时刻")
 
     candidates: list[Deadline] = []
     for sentence in _sentences(body):
-        if any(word in sentence for word in ("示例", "参考方向", "模板", "例如")):
+        if _is_example_sentence(sentence):
             continue
         if re.search(
             r"(?:报名时间|活动时间|选课时间)[^。；\n]{0,20}(?:开始|开启|开始于|起)\s*[。；]?\s*$",
@@ -882,6 +1096,11 @@ def extract_deadline(text: str, base: dt.datetime) -> Deadline:
         if not spans:
             clock = find_clock(sentence)
             marker = _deadline_marker_in(sentence)
+            if not clock and marker and _invalid_clock_text(sentence):
+                candidates.append(Deadline(
+                    None, _deadline_kind(sentence), sentence.strip()[:80], "unknown",
+                    f"时刻写法无法识别（{_invalid_clock_text(sentence)}），需核验"))
+                continue
             if clock and marker:
                 hour, minute, merid = clock
                 date = _apply_clock(base.replace(hour=0, minute=0, second=0, microsecond=0), merid, hour, minute)
@@ -902,9 +1121,25 @@ def extract_deadline(text: str, base: dt.datetime) -> Deadline:
                 cut_pos = max((between.rfind(ch) for ch in "，,；;"), default=-1)
                 if cut_pos >= 0:
                     right = end + cut_pos
+            # 左界也按分句切：前一分句的「下次党课开始前」/钟点不该污染本分句
+            # 的日期；但截止标记可能写在前一分句（「截止时间如下，12月30日」），
+            # 标记判定仍看完整窗口，种类/钟点/文本只看本分句窗口。
+            full_window = sentence[left:right]
+            left_segment = sentence[left:start]
+            left_cut = max((left_segment.rfind(ch) for ch in "，,；;"), default=-1)
+            if left_cut >= 0:
+                left = left + left_cut + 1
             window = sentence[left:right]
-            marker = _deadline_marker_in(window) or sentence_marker
+            marker = _deadline_marker_in(full_window) or sentence_marker
             if not marker:
+                continue
+            # 改期句里被作废的旧日期不是截止：「改到12月31日，原12月30日的截止作废」
+            # 旧日期更早，若不剔除会被 _select_deadline 当主截止选走。
+            clause = sentence[max(sentence.rfind(ch, 0, start) for ch in "，,；;") + 1:
+                              min([pos for pos in (sentence.find(ch, end) for ch in "，,；;") if pos >= 0]
+                                  or [len(sentence)])]
+            if re.search(r"作废|取消|不再|原定|原截止|原来", clause) and re.search(
+                    r"改到|改为|改至|延期|推迟|提前|调整|顺延|以此为准", body):
                 continue
             # 「下次党课开始前」这类笼统说法不当作具体时刻。
             if re.search(r"下次[^，。；]{0,8}开始前", window):
@@ -912,6 +1147,12 @@ def extract_deadline(text: str, base: dt.datetime) -> Deadline:
                 continue
             # 「活动时间：」「将于」这类是开始时间，不是截止。
             clock = find_clock(window)
+            if not clock and _invalid_clock_text(window):
+                # 日期旁的钟点写错（18:99）：不伪造 23:59，标待核验。
+                candidates.append(Deadline(
+                    None, _deadline_kind(window), window.strip()[:80], "unknown",
+                    f"时刻写法无法识别（{_invalid_clock_text(window)}），需核验"))
+                continue
             if clock:
                 hour, minute, merid = clock
                 if hour == 24:
@@ -927,14 +1168,51 @@ def extract_deadline(text: str, base: dt.datetime) -> Deadline:
                 date = date.replace(hour=23, minute=59)
                 precision = "day"
             candidates.append(Deadline(date, _deadline_kind(window), window.strip()[:80], precision))
+    if relative is not None:
+        candidates.append(relative)
+    if re.search(r"下次[^，。；\n]{0,8}开始前", body) and not any(
+        item.unresolved for item in candidates
+    ):
+        # 与绝对截止共存时保留为 secondary，不再把绝对截止吞掉。
+        candidates.append(
+            Deadline(None, "submit", "以活动开始时间为准", "unknown", "相对事件时间，未给出绝对时刻")
+        )
+    # 「答辩1月5日14点，答辩后一周交修改稿」：相对活动日的次要截止，
+    # 锚点取同句写明的活动日期，落成绝对时刻进 secondary，不只留第一个。
+    after_event = re.search(
+        r"(?:答辩|考试|会议|活动|面试|培训)后\s*(?P<when>一周|两周|(?P<days>\d{1,2})\s*天)"
+        r"[^。；\n]{0,10}(?:交|提交|上交|反馈|确认)",
+        body,
+    )
+    if after_event:
+        anchor = None
+        for span_start, _span_end, span_date, _precision in _date_spans(body, base):
+            if span_start < after_event.start():
+                anchor = span_date
+        if anchor is not None:
+            offset = 14 if after_event.group("when") == "两周" else (
+                7 if after_event.group("when") == "一周" else int(after_event.group("days"))
+            )
+            moment = (anchor + dt.timedelta(days=offset)).replace(hour=23, minute=59)
+            candidates.append(Deadline(moment, "submit", after_event.group(0)[:80], "day"))
+    # 「节后第一天请提交材料」：假期结束日不在文本里，无法落地为绝对时刻；
+    # 标 unresolved 待确认（进必看核验），不静默丢弃、也不猜一个日期。
+    # 要求带任务动词，避免「国庆节后课程调整通知」这类标题误触发。
+    holiday = re.search(
+        r"(?:节后|假期后|放假后|寒假后|暑假后|国庆后|春节后|五一后|元旦后|开学后)"
+        r"[^。；\n]{0,16}(?:提交|上交|填写|填报|报名|反馈|确认|完成|参加|到场|集合|交)",
+        body,
+    )
+    if holiday and not any(item.unresolved for item in candidates):
+        candidates.append(Deadline(
+            None, _deadline_kind(body), holiday.group(0)[:80], "unknown",
+            "节后/假期后时间未给出绝对日期，需核验"))
     if not candidates:
         inferred = _infer_soft_deadline(body, base)
         if inferred is not None:
             return inferred
         return Deadline()
-    # 多个候选时取最早的「非活动开始」时间。
-    candidates.sort(key=lambda item: item.value or dt.datetime.max.replace(tzinfo=TZ))
-    return candidates[0]
+    return _select_deadline(candidates, base)
 
 
 def extract_moment(text: str, base: dt.datetime) -> tuple[dt.datetime | None, str]:
@@ -1016,8 +1294,13 @@ def _event_start_units(text: str) -> list[str]:
     return units
 
 
-def extract_event_start(text: str, base: dt.datetime) -> tuple[dt.datetime | None, str]:
-    for unit in _event_start_units(text):
+_EVENT_NOUN_RE = re.compile(
+    r"讲座|讲堂|班会|例会|会议|考试|测试|比赛|面试|答辩|培训|上课|集合|体检|活动|典礼|晚会|宣讲|座谈|分享会"
+)
+
+
+def _event_start_in_units(units: Sequence[str], base: dt.datetime) -> tuple[dt.datetime | None, str]:
+    for unit in units:
         if _START_FORBIDDEN_RE.search(unit):
             continue
         bare_line = _EMOJI_RE.sub("", _LEAD_NOISE_RE.sub("", unit)).strip()
@@ -1025,14 +1308,31 @@ def extract_event_start(text: str, base: dt.datetime) -> tuple[dt.datetime | Non
         if re.match(r"^时间\s*[:：]", bare_line):
             has_label = True
         if not has_label:
+            # 口语短句没有「举办/时间：」标签：「明天下午2点讲座」也算活动时间；
+            # 要求事件名词 + 钟点同时出现，且不是交/填类任务句，防把截止当开始。
+            has_label = bool(
+                _EVENT_NOUN_RE.search(unit)
+                and find_clock(unit)
+                and not _HAND_IN_RE.search(unit)
+                and not re.search(r"提交|上交|填写|填报|截止|截至|之前|以前|最晚|不晚于|不迟于", unit)
+            )
+        if not has_label:
             continue
         matches: list[tuple[int, re.Match[str], str]] = []
         for pattern in (_DATE_CN_RE, _WEEKDAY_RE):
             for match in pattern.finditer(unit):
                 matches.append((match.start(), match, match.group(0)))
         if not matches:
+            # 相对日（明天/后天）回退分支同样套钟点：「明天下午2点举办讲座」
+            # 是明天 14:00，不是明天 00:00。
             date, _ = find_date(unit, base)
             if date is not None and not re.search(r"前|之前|以前|截止|截至|最晚|不晚于|不迟于", unit):
+                clock = find_clock(unit)
+                if clock:
+                    if clock[0] == 24:
+                        date = _apply_clock(date, clock[2], 23, 59)
+                    else:
+                        date = _apply_clock(date, clock[2], clock[0], clock[1])
                 return date, unit.strip()[:80]
             continue
         matches.sort(key=lambda item: item[0])
@@ -1054,6 +1354,21 @@ def extract_event_start(text: str, base: dt.datetime) -> tuple[dt.datetime | Non
                     date = _apply_clock(date, clock[2], clock[0], clock[1])
             return date, unit.strip()[:80]
     return None, ""
+
+
+def extract_event_start(text: str, base: dt.datetime) -> tuple[dt.datetime | None, str]:
+    units = _event_start_units(text)
+    result = _event_start_in_units(units, base)
+    if result[0] is not None:
+        return result
+    # 整行被「报名/提交」等截止词挡住时按分句重试：「讲座12月30日19:00
+    # 在报告厅举办，请于12月29日前报名」里活动时间在前一分句，不能因为
+    # 后一分句有报名截止就整行放弃（活动钟点也不能串到截止上）。
+    clauses = [part.strip() for unit in units
+               for part in re.split(r"[，,；;。]", unit) if part.strip()]
+    if clauses and clauses != units:
+        return _event_start_in_units(clauses, base)
+    return result
 
 
 _VENUE_LABEL_RE = re.compile(
@@ -1089,9 +1404,29 @@ def _venue_valid(value: str) -> bool:
     return True
 
 
+def _venue_change(text: str) -> tuple[str, str]:
+    """地点变更的 (新地点, 勿去旧地点)；旧地点是毒药，绝不作 venue。"""
+    body = clean(str(text or ""))
+    new_venue, avoid = "", ""
+    for match in _VENUE_CHANGE_RE.finditer(body):
+        groups = match.groupdict()
+        candidate = (groups.get("new") or groups.get("new2") or "").strip(" ，、；;。")
+        candidate = re.sub(r"(?:时间不变|请.*|勿.*|不要.*)$", "", candidate).strip()
+        if candidate and not new_venue:
+            new_venue = candidate[:24]
+        old = (groups.get("old") or groups.get("avoid") or "").strip(" ，、；;。")
+        old = re.sub(r"^(?:评审|会议|讲座|培训|活动|考试|上课|集合)", "", old).strip()
+        if old and not avoid:
+            avoid = old[:24]
+    return new_venue, avoid
+
+
 def extract_venue(text: str) -> str:
     raw = str(text or "").replace("\r\n", "\n").replace("\r", "\n")
     body = clean(raw)
+    changed, _avoid = _venue_change(body)
+    if changed:
+        return changed
     for match in _VENUE_LABEL_RE.finditer(body):
         value = _venue_clean(match.group(1))
         if not _venue_valid(value):
@@ -1434,9 +1769,21 @@ def extract_issuer(text: str) -> str:
     return ""
 
 
-def category_of(text: str) -> str:
-    body = clean(text)
-    best = ("other", 0)
+# 场所/机构复合词里的子串不是类别信号：「报告厅」含「报告」不等于作业类，
+# 「图书馆」含「图书」同理。计分前先遮罩，遮罩只影响类别判定不改原文。
+_CATEGORY_MASK_RE = re.compile(r"报告厅|图书馆")
+
+# 次要标签：不参与主类别竞争，只补一面（考试+报名、公示+反馈、活动+缴费）。
+_SECONDARY_LABELS = (
+    ("registration", ("报名", "申报", "申请参加", "注册报名")),
+    ("feedback", ("反馈", "意见征集", "征求意见", "异议")),
+    ("payment", ("缴费", "缴纳", "还款", "付款")),
+)
+
+
+def _category_scores(text: str) -> list[tuple[str, int]]:
+    body = _CATEGORY_MASK_RE.sub(" ", clean(text))
+    scored: list[tuple[str, int]] = []
     for name, words in _CATEGORY_LEXICON:
         score = 0
         for word in words:
@@ -1445,9 +1792,36 @@ def category_of(text: str) -> str:
         # 泛泛的「通知/安排」只在没有更具体类别时兜底。
         if name == "announcement":
             score = int(score * 0.6)
-        if score > best[1]:
-            best = (name, score)
-    return best[0]
+        if score > 0:
+            scored.append((name, score))
+    # 同分时保持词表顺序（稳定排序），与旧单标签口径一致。
+    scored.sort(key=lambda item: -item[1])
+    return scored
+
+
+def category_of(text: str) -> str:
+    scored = _category_scores(text)
+    return scored[0][0] if scored else "other"
+
+
+def categories_of(text: str) -> list[str]:
+    """多标签：主类别 + 得分够格的次类别 + 次要面标签，去重保序。
+
+    次类别门槛：得分 ≥2 且不低于主类别一半，避免一个偶然子串就多挂一面；
+    次要面（报名/反馈/缴费）是动作面而非主题面，命中即补。
+    """
+    scored = _category_scores(text)
+    if not scored:
+        labels = ["other"]
+    else:
+        top = scored[0][1]
+        labels = [name for name, score in scored
+                  if name == scored[0][0] or (score >= 2 and score * 2 >= top)]
+    body = clean(text)
+    for label, words in _SECONDARY_LABELS:
+        if label not in labels and any(word in body for word in words):
+            labels.append(label)
+    return labels
 
 
 _LEAD_NOISE_RE = re.compile(
@@ -1705,17 +2079,45 @@ def message_features(
         features.reasons.append("提醒/催办")
 
     if _is_cancel(signal_text):
-        features.score += 1
+        # 「会议取消」这种极短取消也是通知，不能按闲聊丢弃。
+        features.score += 3
         features.reasons.append("取消/停办通知")
+    if _VENUE_CHANGE_RE.search(signal_text):
+        features.score += 4
+        features.has_action = True
+        features.reasons.append("地点变更")
+    if _CONSEQUENCE_RE.search(signal_text) and (
+        features.has_deadline or features.has_action
+        or re.search(r"\d{1,2}[:：]\d{2}|今晚|明天|今天", signal_text)
+    ):
+        features.score += 4
+        features.reasons.append("后果明确")
+    if re.search(r"公示|拟获奖名单|结果公布|名单公布|通报|予以公布|现将.{0,30}(?:名单|结果|决定)",
+                 signal_text):
+        # 公示/结果公布没有动作要求也属知悉类通知，不能当闲聊丢弃。
+        features.score += 3
+        features.reasons.append("公示/结果公布")
     if is_ack(display):
         features.score -= 5
         features.kind = "ack"
     if features.attachment_only and not filename_notice and not features.has_action and not features.structured:
         features.score -= 2
-    if display.rstrip().endswith(("?", "？")) and not features.has_action:
-        features.score -= 2
-        features.kind = "chat"
-        return features
+    if display.rstrip().endswith(("?", "？")):
+        # 提问不是通知，哪怕带动作词（「作业交错了能重新提交吗？」）。
+        # 例外：带截止/强制要求/@全体/结构化排版的，多半是通知里
+        # 夹的反问或确认句，仍按通知走。
+        interrogative = bool(re.search(
+            r"吗|呢|么|是否|能否|能不能|可不可以|可以吗|怎么|为什么|哪|谁|何时|什么时候|请问",
+            display,
+        ))
+        directive = bool(
+            features.has_deadline or features.at_all or features.structured
+            or re.search(r"请于|务必|必须|截止|截至|最晚|不晚于", display)
+        )
+        if not features.has_action or (interrogative and not directive):
+            features.score -= 2
+            features.kind = "chat"
+            return features
     if len(display) <= 8 and not features.has_action and not filename_notice:
         features.score -= 2
     if (
@@ -1854,10 +2256,37 @@ _AD_SIGNAL_PATTERNS = (
 )
 
 
+# 通用商业信号：价格优惠/抢购话术。单个信号不算广告（学校通知也会
+# 「名额有限、扫码报名」），须多个商业信号叠加且无发布方/对象背书。
+_COMMERCIAL_PATTERNS = (
+    r"限时优惠|限时抢购|秒杀|拼团|团购价|抢购",
+    r"立减\s*\d|满\s*\d+\s*减\s*\d|优惠券|折扣|打\s*\d\s*折|直降\s*\d",
+    r"扫码报名[^。；\n]{0,12}(?:立减|优惠|送|赠)|报名[^。；\n]{0,8}送[^。；\n]{0,8}(?:资料|礼包|课程|包)",
+    r"速来|名额有限速|错过等一年|最后\s*\d+\s*个名额|仅剩\s*\d+\s*(?:个)?名额",
+    r"下单|购买课程|付费课程|课程顾问|招生顾问|咨询热线|加微信咨询",
+    r"免费领取[^。；\n]{0,10}(?:资料包|课程|礼包)|赠送[^。；\n]{0,8}资料包",
+    r"全场[^。；\n]{0,8}(?:折|优惠|促销)|[一二三四五六七八九\d]\s*折|仅限今日|今日特价|清仓",
+)
+
+
 def _is_marketing_ad(text: str, event: Event) -> bool:
     body = str(text or "")
     hits = sum(1 for pattern in _AD_SIGNAL_PATTERNS if re.search(pattern, body, re.I))
     if hits >= 2:
+        return True
+    commercial = sum(1 for pattern in _COMMERCIAL_PATTERNS if re.search(pattern, body, re.I))
+    if (
+        commercial >= 1
+        and re.search(r"紧急|限时|仅限|速来|抢购", body)
+        and not event.issuer and not event.audience and not event.deadline.value
+    ):
+        # 广告情绪词（紧急/限时）降权：没有发布方、对象和个人截止的
+        # 「紧急通知全场五折」是促销，不是必看。
+        return True
+    if commercial >= 2 and not event.issuer and not event.audience:
+        # 「【紧急】限时优惠！考研课程扫码报名立减500元…速来抢购」：
+        # 紧急标题 + 商业话术骗不过必看/知悉，直接过滤。
+        # 有明确发布方或适用对象的按真通知处理，不误杀。
         return True
     if (
         "vip.chaojibiaoge.com" in body
@@ -1891,18 +2320,25 @@ def relevance_of(event: Event, user: UserProfile) -> tuple[str, list[str]]:
     )
     grades = set(re.findall(r"(20\d{2})级", audience_text))
     grade_matched = False
-    if grades and user.grade:
-        if user.grade in grades:
-            reasons.append(f"年级匹配（{user.grade}级）")
+    user_grade_match = re.search(r"20\d{2}", str(user.grade or ""))
+    user_grade = user_grade_match.group(0) if user_grade_match else str(user.grade or "").strip()
+    if grades and not user_grade and not inclusive:
+        # 画像未配置：宁可进 B 待核验，不可按别人的年级误判 E 过滤。
+        return "unknown", [f"对象是 {'/'.join(sorted(grades))} 级，本人年级未配置，需核验"]
+    if grades and user_grade:
+        if user_grade in grades:
+            reasons.append(f"年级匹配（{user_grade}级）")
             grade_matched = True
         elif inclusive:
             reasons.append("对象含高年级/感兴趣等开放条件")
         else:
-            return "unrelated", [f"对象是 {'/'.join(sorted(grades))}，本人是 {user.grade} 级"]
+            return "unrelated", [f"对象是 {'/'.join(sorted(grades))}，本人是 {user_grade} 级"]
 
     level = _user_level(event, user)
     levels = {word for word in ("大一", "大二", "大三", "大四", "大五") if word in audience_text}
     level_matched = False
+    if levels and not level and not inclusive and not grade_matched:
+        return "unknown", [f"对象是 {'/'.join(sorted(levels))}，本人年级未配置，需核验"]
     if levels and level:
         if level in levels:
             reasons.append(f"年级匹配（{level}）")
@@ -1912,18 +2348,22 @@ def relevance_of(event: Event, user: UserProfile) -> tuple[str, list[str]]:
         else:
             return "unrelated", [f"对象是 {'/'.join(sorted(levels))}，本人是 {level}"]
 
-    if "新生" in audience_text and user.grade and not inclusive and not generic and not grade_matched and not level_matched:
+    if "新生" in audience_text and not user_grade and not inclusive and not generic:
+        return "unknown", ["对象是新生，本人年级未配置，需核验"]
+    if "新生" in audience_text and user_grade and not inclusive and not generic and not grade_matched and not level_matched:
         stamp = parse_ts(event.first_ts)
         year = stamp.year if stamp else dt.datetime.now(TZ).year
         freshman_grade = str(year - 1)
-        if str(user.grade) != freshman_grade:
-            return "unrelated", [f"对象是新生，本人是 {user.grade} 级"]
+        if user_grade != freshman_grade:
+            return "unrelated", [f"对象是新生，本人是 {user_grade} 级"]
 
     college_tokens = [
         token for token in event.audience
         if token.endswith(("学院", "学部")) and len(token) <= 12 and not _ORG_NOISE_RE.search(token)
     ]
-    if college_tokens and not generic:
+    if college_tokens:
+        if not user.college:
+            return "unknown", [f"对象是 {'/'.join(sorted(set(college_tokens)))}，本人学院未配置，需核验"]
         if user.college and any(token in user.college or user.college in token for token in college_tokens):
             reasons.append("学院匹配")
         elif user.college:
@@ -1947,9 +2387,16 @@ def relevance_of(event: Event, user: UserProfile) -> tuple[str, list[str]]:
 
     class_tokens = [
         token for token in event.audience
-        if re.search(r"班$", token) or re.fullmatch(r"[\u4e00-\u9fff]{1,6}\d{2,4}", token)
+        if token not in ("各班", "班级", "各班级", "班支", "各班班支")
+        and (
+            (re.search(r"\d", token) and re.search(r"班$", token))
+            or re.fullmatch(r"[\u4e00-\u9fff]{1,6}\d{2,4}", token)
+            or (re.search(r"班$", token) and len(token) >= 4)
+        )
     ]
-    if class_tokens and user.class_name and not generic:
+    if class_tokens and not user.class_name:
+        return "unknown", [f"对象是 {'/'.join(class_tokens)}，本人班级未配置，需核验"]
+    if class_tokens and user.class_name:
         if any(token in user.class_name or user.class_name in token for token in class_tokens):
             reasons.append("班级匹配（%s）" % user.class_name)
         else:
@@ -2099,9 +2546,11 @@ def extract_event(
         deadline = Deadline()
     start, start_text = extract_event_start(text, base)
     action = action_of(text)
-    category = category_of(text)
+    categories = categories_of(text)
+    category = categories[0]
     if category == "other" and filename_notice:
-        category = category_of(filename_base)
+        categories = categories_of(filename_base)
+        category = categories[0]
     audience = extract_audience(text)
     if not audience and filename:
         audience = extract_audience(filename)
@@ -2141,23 +2590,38 @@ def extract_event(
     strong_required = any(
         word in text
         for word in ("务必参加", "必须参加", "全体必须", "不得缺席", "务必到场", "全员参加", "必须完成", "务必完成", "所有人必须")
-    ) or bool(re.search(r"必须[^。；\n]{0,6}(?:参加|报名|完成|提交|上交|到场)", text))
+    ) or bool(re.search(
+        r"必须[^。；\n]{0,6}(?:参加|报名|完成|提交|上交|到场|签到|签退|打卡|审批|统计|上报|评教|填写|确认)"
+        r"|(?:全体|全员|所有人|各位同学|全体同学)[^。；\n]{0,8}必须",
+        text,
+    ))
     class_level_quota = bool(re.search(
         r"每班(?:至少|至多)?\s*\d+\s*人|"
-        r"(?:各班|每班)[^。；\n]{0,8}(?:确认|统计|安排|上报|推荐)[^。；\n]{0,6}(?:参与)?(?:人员|名单|人选)?|"
+        r"(?:各班|每班)[^。；\n]{0,8}(?:确认|安排|推荐|统计参与|上报参与)[^。；\n]{0,6}(?:参与)?(?:人员|名单|人选)|"
         r"每班至少",
         text,
     ))
     optional = optional or (class_level_quota and not strong_required)
 
     def core_unconditional_task(sentence: str) -> bool:
+        # 「统计未交名单」里的未交是统计对象，不是条件参与，不算 conditional。
+        conditional_text = re.sub(
+            r"(?:统计|上报|汇总|收集|核对|登记)[^。；\n]{0,8}未(?:交|填|提交|完成|报名)",
+            "",
+            sentence,
+        )
+        # 「结果已上传，请查阅」里的上传是发布方已做的事，不是读者的任务。
+        conditional_text = re.sub(
+            r"已(?:上传|发布|发送|下发|公示|公布|结束|提交|完成)", "", conditional_text
+        )
         return (
-            positive_mandatory_sentence(sentence)
-            and not _CONDITIONAL_RE.search(sentence)
+            positive_mandatory_sentence(conditional_text)
+            and not _CONDITIONAL_RE.search(conditional_text)
             and bool(re.search(
                 r"提交|上交|交到|交至|交给|回传|上传|报送|上报|填写|填好|填报|报名|申报|"
-                r"缴纳|缴费|支付|打印|签字|盖章|登记|汇总|截图|接龙|回复|截止|截至",
-                sentence,
+                r"缴纳|缴费|支付|打印|签字|盖章|登记|汇总|截图|接龙|回复|截止|截至|"
+                r"统计|完成|审批|评教|核对|确认|收集|领取|选课|签到",
+                conditional_text,
             ))
         )
 
@@ -2220,6 +2684,12 @@ def extract_event(
     verification_task = any(is_verification_sentence(sentence) for sentence in sentences)
     if verification_task:
         action_class = "mandatory"
+    # 后果词强制必看、地点变更强制必看：不因「维护/评审」等中性词降级，
+    # 也不被后面的可选活动信号盖掉（见 optional_activity 的守卫）。
+    consequence_task = bool(_CONSEQUENCE_RE.search(text)) and not strong_optional
+    venue_change_task = bool(_VENUE_CHANGE_RE.search(text))
+    if consequence_task or venue_change_task:
+        action_class = "mandatory"
 
     # 讲座/比赛/招募类：没有必须到场的强制说法和硬性提交要求时，归可选参加。
     optional_activity_signal = bool(re.search(
@@ -2240,13 +2710,26 @@ def extract_event(
         text,
     )) and not re.search(r"全体|每人都|所有同学都|必须|务必参加", text)
     if category in ("activity", "volunteer", "meeting") and action_class in ("mandatory", "unknown"):
-        if not strong_required and not hard_requirement and optional_activity_signal:
+        if not strong_required and not hard_requirement and optional_activity_signal \
+                and not consequence_task and not venue_change_task:
             action_class = "optional"
-    if self_exam_signal and action_class in ("mandatory", "unknown"):
+    if self_exam_signal and action_class in ("mandatory", "unknown") \
+            and not consequence_task and not venue_change_task:
         action_class = "optional"
     if source.role in ("community", "social"):
-        # 技术/兴趣社群永远不进必看；最多作为了解知悉。
-        action_class = "info"
+        # 社群/社交群不一刀切降知悉：动作+截止+对象（或权威/@全体）齐全的
+        # 明确通知与通知群同判（课程群/emoji 群名/数字群名不决定定性）；
+        # 证据不足（闲聊、营销、无对象无截止）仍只作了解知悉，不进必看。
+        strong_evidence = (
+            bool(deadline.value or deadline.unresolved)
+            and bool(audience or features.at_all or features.authority)
+        ) or (
+            strong_required and bool(audience or features.at_all)
+        ) or (
+            core_task and bool(audience) and features.authority
+        )
+        if not strong_evidence:
+            action_class = "info"
 
     title = _title_from(text)
     topic = topic_of(text)
@@ -2272,7 +2755,8 @@ def extract_event(
         senders=[str(message.get("sender_name") or "")],
         first_ts=str(message.get("ts") or ""),
         last_ts=str(message.get("ts") or ""),
-        evidence=evidence_text[:600],
+        # 证据上限要罩得住超长必看的尾部要点/截止，600 字会把后半截丢掉。
+        evidence=evidence_text[:2400],
         notice_kind=features.kind,
         week=event_week(text, message.get("ts")),
         issuer=issuer,
@@ -2280,9 +2764,36 @@ def extract_event(
         links=links,
         attachments=[filename] if filename else [],
         at_all=features.at_all,
+        categories=categories,
     )
     event.eligibility_strict = _strict_eligibility(text, eligibility)
-    if _is_cancel(text):
+    # 同名责任人带部门消歧：「张伟财务已审批，张伟行政待确认」待办指向
+    # 行政张伟，不合并成一个人；已审批的一方不进对象。
+    for dept, name in re.findall(
+        r"(财务|行政|人事|教务|学工|后勤|科研|招生|就业)([\u4e00-\u9fff]{2,3})"
+        r"(?:待确认|待审批|待审核|请确认|请审批)",
+        text,
+    ):
+        label = f"{dept}{name.rstrip("于在请")}"
+        if label not in event.audience:
+            event.audience.append(label)
+    for dept, name in re.findall(
+        r"请(财务|行政|人事|教务|学工|后勤|科研|招生|就业)([\u4e00-\u9fff]{2,3})"
+        r"[^。；\n]{0,12}(?:确认|审批|审核|反馈)",
+        text,
+    ):
+        label = f"{dept}{name.rstrip("于在请")}"
+        if label not in event.audience:
+            event.audience.append(label)
+    _new_venue, _avoid_venue = _venue_change(text)
+    if _avoid_venue:
+        note = f"地点变更：勿去{_avoid_venue}"
+        if note not in event.updates:
+            event.updates.append(note)
+    if _is_completed(text):
+        event.status = "completed"
+        event.action_class = "info"
+    elif _is_cancel(text):
         event.status = "cancelled"
         event.action_class = "info"
     if not event.topic and re.match(r"^[\s\d①-⑳⭐✅⏰📍❗️]+", event.action or ""):
@@ -2320,13 +2831,14 @@ def extract_event(
         len(text) <= 30
         and not deadline.value
         and not filename_notice
-        and action_class != "info"
+        and action_class not in ("info", "optional")
     )
     explicit_years = [int(value) for value in re.findall(r"(20\d{2})\s*[年/-]", text)]
-    rolled_year = (
-        bool(deadline.value)
-        and deadline.value.year == base.year
-        and any(year < base.year for year in explicit_years)
+    # 显式旧年份：单日期原样保留（不改写），范围重算后年份回到消息年；
+    # 两种都标待核验，让人确认是不是笔误，而不是系统替人猜。
+    rolled_year = bool(deadline.value) and any(year < base.year for year in explicit_years) and (
+        deadline.value.year == base.year
+        or deadline.value < base - dt.timedelta(days=_NO_YEAR_ROLL_TOLERANCE_DAYS)
     )
     event.needs_review = (
         event.relevance != "related"
@@ -2337,7 +2849,7 @@ def extract_event(
         or short_reminder
     )
     if rolled_year:
-        event.reasons.append("年份早于消息时间，已按消息年推算")
+        event.reasons.append("截止年份早于消息时间，请核验是否笔误")
     if conditional and action_class in ("optional", "unknown"):
         event.reasons.append("条件参与：需要本人判断是否符合")
     return event
@@ -2427,8 +2939,121 @@ def _is_generic_topic(text: str) -> bool:
     ))
 
 
+
+# --------------------------------------------------------------------------
+# 合并实体守卫：同模板不同事项（高数作业 vs 英语作业）不许并成一件。
+# --------------------------------------------------------------------------
+
+_ENTITY_OBJECTS = (
+    "实验报告", "课程设计", "思想汇报", "读书报告", "调研报告", "申请表", "报名表",
+    "登记表", "汇总表", "统计表", "信息表", "承诺书", "作业", "作文", "报告", "论文",
+    "心得", "体会", "材料", "表格", "名单", "问卷", "考试", "测验", "讲座", "比赛",
+    "竞赛", "活动", "会议", "班会", "培训", "课程", "实验", "实习", "评教", "招募",
+    "申请", "总结", "稿件", "作品", "证明", "回执", "截图", "照片",
+)
+_ENTITY_OBJECT_RE = re.compile("|".join(_ENTITY_OBJECTS))
+_ENTITY_GENERIC = {
+    "本次", "本周", "上周", "下周", "课程", "相关", "全部", "所有", "全体", "各位",
+    "同学", "同学们", "大家", "活动", "通知", "材料", "作业", "提交", "参加",
+    "学术", "重要", "紧急", "最新", "以下", "上述", "这个", "那个", "个人",
+}
+_ENTITY_LEAD_CUT = (
+    "请全体同学", "请各位同学", "全体同学", "各位同学", "请同学们", "同学们",
+    "请大家", "大家", "请", "提交", "上交", "交", "填写", "填", "完成", "参加",
+    "报名", "统计", "上报", "收集", "汇总", "登记", "领取", "缴纳", "准备",
+    "携带", "带", "关于", "转发", "提醒", "再次提醒", "通知", "于", "在", "将",
+    "把", "的", "了", "前", "后", "至", "到", "为", "是",
+)
+
+
+def _entity_tokens(event: Event) -> set[str]:
+    """抽「修饰词+事项名词」实体，如高数作业/英语作业/就业讲座。
+
+    只取事项名词前紧邻的一段中文，剥掉动作/对象套话；剥完是泛称或太短
+    就不算实体（宁可不守卫，也不误拦真合并）。
+    """
+    text = clean(event.evidence or f"{event.title} {event.action}")
+    tokens: set[str] = set()
+    for match in _ENTITY_OBJECT_RE.finditer(text):
+        obj = match.group(0)
+        if obj == "报告" and text[match.end():match.end() + 1] == "厅":
+            continue
+        lookback = text[max(0, match.start() - 10):match.start()]
+        # 只保留紧邻的中文尾巴，日期/标点/数字之前的内容不算修饰词。
+        tail_match = re.search(r"[\u4e00-\u9fff]+$", lookback)
+        tail = tail_match.group(0) if tail_match else ""
+        changed = True
+        while changed and tail:
+            changed = False
+            for lead in _ENTITY_LEAD_CUT:
+                if tail.startswith(lead) and len(tail) > len(lead):
+                    tail = tail[len(lead):]
+                    changed = True
+            # 「12月30日前提交高数」这类尾巴里混着截止套话，截到最后一个动作词后。
+            for verb in ("提交", "上交", "填写", "完成", "参加", "报名", "统计", "上报", "收集"):
+                if verb in tail:
+                    tail = tail.rsplit(verb, 1)[-1]
+                    changed = True
+        if tail.endswith("的"):
+            tail = tail[:-1]
+        if 2 <= len(tail) <= 6 and tail not in _ENTITY_GENERIC:
+            tokens.add(tail + obj)
+    for quoted in re.findall(r"《([^》]{2,30})》", text):
+        tokens.add("《" + quoted.strip() + "》")
+    return tokens
+
+
+def _audience_conflict(left: Event, right: Event) -> bool:
+    """同模板不同对象不合并：年级/班级/学院/角色两边都写明且不重叠。"""
+    def grades(event: Event) -> set[str]:
+        return set(re.findall(r"(20\d{2})级", " ".join(event.audience)))
+
+    def colleges(event: Event) -> set[str]:
+        return {t for t in event.audience if t.endswith(("学院", "学部"))}
+
+    def classes(event: Event) -> set[str]:
+        return {t for t in event.audience
+                if re.fullmatch(r"[\u4e00-\u9fff]{1,6}\d{2,4}", t)}
+
+    def roles(event: Event) -> set[str]:
+        # 角色别名归一：体委=体育委员、学委=学习委员等，同一对象不算冲突。
+        aliases = {
+            "体育委员": "体委", "学习委员": "学委", "团支书": "支书",
+            "团支部书记": "支书", "青协委员": "青委", "纪律委员": "纪委",
+            "生活委员": "生委", "心理委员": "心委", "宣传委员": "宣委",
+        }
+        text = " ".join(event.audience)
+        return {aliases.get(t, t) for t in _ROLE_TOKENS if t in text and t not in ("学员",)}
+
+    for extract in (grades, colleges, classes, roles):
+        a, b = extract(left), extract(right)
+        if a and b and not (a & b):
+            return True
+    return False
+
+
+def _entity_conflict(left: Event, right: Event) -> bool:
+    """实体冲突守卫：两边都有实体且无交集，或对象冲突，或活动日期不同。"""
+    left_entities, right_entities = _entity_tokens(left), _entity_tokens(right)
+    if left_entities and right_entities and not (left_entities & right_entities):
+        return True
+    if _audience_conflict(left, right):
+        return True
+    if (
+        left.event_start and right.event_start
+        and left.event_start.date() != right.event_start.date()
+        and not _is_update(right.evidence or "")
+        and not _is_cancel(right.evidence or "")
+    ):
+        # 同名讲座/活动不同日期是两场；明确改期/取消的更新消息除外。
+        return True
+    return False
+
+
 def _same_event(left: Event, right: Event) -> bool:
     if left.category != right.category:
+        return False
+    if _entity_conflict(left, right):
         return False
     # 每周重复的通知（查寝/晨读）必须按周分开。
     if left.week != right.week and (left.week or right.week):
@@ -2441,6 +3066,23 @@ def _same_event(left: Event, right: Event) -> bool:
     left_topic = left.topic or left.title
     right_topic = right.topic or right.title
     action_score = _similarity(left.action, right.action)
+    shared_entities = _entity_tokens(left) & _entity_tokens(right)
+    if shared_entities:
+        same_sender = bool(set(left.senders) & set(right.senders))
+        same_group = bool(set(left.groups) & set(right.groups))
+        same_deadline = bool(
+            left.deadline.value and right.deadline.value
+            and left.deadline.value == right.deadline.value
+        )
+        one_deadline_missing = not (left.deadline.value and right.deadline.value)
+        left_verbs = {v for v in TASK_VERBS if v in (left.evidence or left.action)}
+        right_verbs = {v for v in TASK_VERBS if v in (right.evidence or right.action)}
+        if (
+            (same_sender or same_group or same_deadline)
+            and (same_deadline or one_deadline_missing or _is_update(right.evidence or ""))
+            and (left_verbs & right_verbs or _is_update(right.evidence or ""))
+        ):
+            return True
     if _is_generic_topic(left_topic) or _is_generic_topic(right_topic):
         # 「各位同学」这类泛标题不能互相吸；只有动作高度一致且同发送者/同截止才认。
         same_sender = bool(set(left.senders) & set(right.senders))
@@ -2465,6 +3107,23 @@ def _same_event(left: Event, right: Event) -> bool:
         return True
     score = topic_score * 0.65 + action_score * 0.35
     return score >= 0.62 and (topic_score >= 0.48 or action_score >= 0.58)
+
+
+def _is_completed(text: str) -> bool:
+    """整件事已办完的宣告：「已全部收齐」「本次收集已完成，大家不用再交了」。
+
+    条件句不算：「已完成学习的同学无需重复」只是对一部分人的豁免，
+    事项本身对其他人仍有效，不能据此把整件事标完成。
+    """
+    body = clean(text)
+    if re.search(r"已完成[^。；\n]{0,12}的同学|已提交[^。；\n]{0,12}的同学|已填写[^。；\n]{0,12}的同学", body):
+        return False
+    return bool(re.search(
+        r"已全部(?:收齐|提交|完成|统计|交齐)|全部(?:收齐|交齐)|已收齐|已交齐|"
+        r"(?:本次|本轮|此次)[^。；\n]{0,16}(?:已完成|已结束|收集完成|统计完成)|"
+        r"(?:收集|统计|报名|登记)[^。；\n]{0,8}已(?:完成|结束)|"
+        r"不用再(?:交|提交|填|报名)了|无需再(?:交|提交|填|报名)",
+        body))
 
 
 def _is_cancel(text: str) -> bool:
@@ -2540,7 +3199,8 @@ def aggregate(events: Sequence[Event], *, merge_window_days: int = 21) -> list[E
     for event in sorted(events, key=lambda item: item.first_ts):
         target = None
         for candidate in reversed(merged):
-            if candidate.status == "cancelled":
+            if candidate.status in ("cancelled", "completed"):
+                # 已取消/已完成的旧事项不吸收新消息，免得新提醒被旧状态吞掉。
                 continue
             try:
                 delta = parse_ts(event.first_ts) - parse_ts(candidate.last_ts)  # type: ignore[operator]
@@ -2551,6 +3211,17 @@ def aggregate(events: Sequence[Event], *, merge_window_days: int = 21) -> list[E
                 gap_hours = 0.0
             if gap > merge_window_days:
                 continue
+            if _entity_conflict(candidate, event):
+                continue
+            if _is_completed(event.evidence) and bool(set(candidate.groups) & set(event.groups)) and gap <= 21:
+                overlap = _cancel_topic_overlap(candidate.topic or candidate.title,
+                                                event.topic or event.title or event.evidence)
+                topic_sim = _similarity(candidate.topic or candidate.title,
+                                        event.topic or event.title)
+                if topic_sim >= 0.35 or overlap >= 2 or (
+                        set(candidate.senders) & set(event.senders) and overlap >= 1):
+                    target = candidate
+                    break
             if _is_cancel(event.evidence) and bool(set(candidate.groups) & set(event.groups)) and gap <= 10:
                 candidate_topic = candidate.topic or candidate.title
                 cancel_core = re.sub(
@@ -2636,6 +3307,14 @@ def aggregate(events: Sequence[Event], *, merge_window_days: int = 21) -> list[E
         target.groups = list(dict.fromkeys(target.groups + event.groups))
         target.senders = list(dict.fromkeys(target.senders + event.senders))
         target.last_ts = max(target.last_ts, event.last_ts)
+        target.categories = list(dict.fromkeys(
+            (target.categories or [target.category]) + (event.categories or [event.category])))
+        if event.status == "completed":
+            target.status = "completed"
+            target.updates.append("已完成：%s" % text[:60])
+            if event.topic and not target.topic:
+                target.topic = event.topic
+            continue
         if _is_cancel(text):
             target.status = "cancelled"
             target.updates.append("取消：%s" % text[:60])
@@ -2704,6 +3383,9 @@ CLASS_WEIGHT = {"A": 50, "B": 35, "C": 20, "D": 10, "E": 0}
 
 
 def final_class(event: Event) -> str:
+    if event.status == "completed":
+        # 已完成的不再提醒：归已过滤，不进必看/推送/待办。
+        return "E"
     if event.status == "cancelled":
         # 取消一条与本人相关的安排，属于必须知悉；对象不明确进核验，无关取消才过滤。
         if event.relevance == "related":
@@ -2713,6 +3395,9 @@ def final_class(event: Event) -> str:
         return "E"
     if event.relevance == "unrelated":
         return "E"
+    if event.needs_review:
+        # 待核验优先于可选/知悉降级：对象不明、截止未落地等先让人确认。
+        return "B"
     if event.action_class == "optional":
         # 可选活动即使对象是青委/体委，也只是「折叠可查」；
         # 但带教师资格/证书/名额等硬资格时，进 B 让用户确认。
@@ -2735,7 +3420,14 @@ def priority_of(event: Event, now: dt.datetime) -> int:
     if deadline:
         delta = (deadline - now).total_seconds() / 3600
         if delta < 0:
-            score += 30
+            # 逾期不是最高档：刚逾期仍急，逾期越久越沉底，
+            # 不能压过今天/明天就要截止的事。
+            if delta >= -24:
+                score += 20
+            elif delta >= -72:
+                score += 12
+            elif delta >= -168:
+                score += 4
         elif delta <= 24:
             score += 25
         elif delta <= 72:
@@ -2798,6 +3490,7 @@ def event_to_payload(event: Event) -> dict[str, Any]:
     return {
         "event_id": event.event_id,
         "category": event.category,
+        "categories": list(event.categories or [event.category]),
         "title": event.title,
         "topic": event.topic,
         "content": event.content,
@@ -2812,6 +3505,16 @@ def event_to_payload(event: Event) -> dict[str, Any]:
         "deadline_text": event.deadline.text,
         "deadline_precision": event.deadline.precision,
         "deadline_unresolved": event.deadline.unresolved,
+        "deadline_secondary": [
+            {
+                "value": item.value.isoformat(timespec="minutes") if item.value else "",
+                "kind": item.kind,
+                "text": item.text,
+                "precision": item.precision,
+                "unresolved": item.unresolved,
+            }
+            for item in event.deadline.secondary
+        ],
         "event_start": event.event_start.isoformat(timespec="minutes") if event.event_start else "",
         "event_start_text": event.event_start_text,
         "venue": event.venue,
@@ -2841,12 +3544,25 @@ def event_from_payload(data: Mapping[str, Any] | None) -> Event | None:
     if not isinstance(data, Mapping) or not data.get("category"):
         return None
     deadline_value = parse_ts(data.get("deadline")) if data.get("deadline") else None
+    secondary: list[Deadline] = []
+    for item in data.get("deadline_secondary") or ():
+        if not isinstance(item, Mapping):
+            continue
+        item_value = parse_ts(item.get("value")) if item.get("value") else None
+        secondary.append(Deadline(
+            value=item_value,
+            kind=str(item.get("kind") or ""),
+            text=str(item.get("text") or ""),
+            precision=str(item.get("precision") or ("minute" if item_value else "unknown")),
+            unresolved=str(item.get("unresolved") or ""),
+        ))
     deadline = Deadline(
         value=deadline_value,
         kind=str(data.get("deadline_kind") or ""),
         text=str(data.get("deadline_text") or ""),
         precision=str(data.get("deadline_precision") or ("minute" if deadline_value else "unknown")),
         unresolved=str(data.get("deadline_unresolved") or ""),
+        secondary=secondary,
     )
     source_ids = _list_of_text(data.get("source_ids"))
     event = Event(
@@ -2885,6 +3601,7 @@ def event_from_payload(data: Mapping[str, Any] | None) -> Event | None:
         links=_list_of_text(data.get("links")),
         attachments=_list_of_text(data.get("attachments")),
         at_all=bool(data.get("at_all")),
+        categories=_list_of_text(data.get("categories")) or [str(data.get("category") or "other")],
     )
     return event
 
@@ -2942,7 +3659,7 @@ def _deadline_line(event: Event, now: dt.datetime) -> str:
         return f"截止：未写明（{deadline.unresolved}）"
     if not deadline.value:
         return "截止：未写明"
-    kind = {"register": "报名", "feedback": "反馈", "attend": "活动", "submit": "提交"}.get(deadline.kind, "")
+    kind = {"register": "报名", "feedback": "反馈", "attend": "活动", "submit": "提交", "pay": "缴费/还款"}.get(deadline.kind, "")
     precision = "（仅日期）" if deadline.precision == "day" else ""
     return f"截止：{_clock(deadline.value, now)}{precision}" + (f" · {kind}" if kind else "")
 
@@ -2975,23 +3692,265 @@ def _role_variants(event: Event) -> list[tuple[str, str]]:
     ]
 
 
+_KEY_FACT_PATTERNS = (
+    (re.compile(r"验证码[为是：:\s]*(\d{4,8})"), "验证码{}"),
+    (re.compile(r"取件码[为是：:\s]*([0-9A-Za-z][0-9A-Za-z\-]{2,20})"), "取件码{}"),
+    (re.compile(r"(?:动态码|口令|密码)[为是：:\s]*([0-9A-Za-z]{4,12})"), "口令{}"),
+    (re.compile(r"(?:应还|还款金额|账单金额|应缴|应交)[^0-9]{0,6}(\d+(?:\.\d{1,2})?)\s*元"), "应还{}元"),
+)
+
+
+def _key_facts(event: Event) -> list[str]:
+    """验证码/取件码/应还金额这类「丢了就没法办」的事实，摘要必须保真。
+
+    标题/动作抽取常把它们吞掉（只剩发送方名），这里从原文证据里
+    原样捞回，渲染时拼进一句话摘要。
+    """
+    facts: list[str] = []
+    for pattern, template in _KEY_FACT_PATTERNS:
+        match = pattern.search(event.evidence or "")
+        if match:
+            fact = template.format(match.group(1))
+            if fact not in facts:
+                facts.append(fact)
+    return facts
+
+
+_POINT_KEYWORD_RE = re.compile(
+    r"未|不得|禁止|不参加|请假|缺席|扣|逾期|无效|作废|否则|须|必须|"
+    r"不少于|不超过|格式|纸质版|电子版|联系|答疑|附件|另行通知|提前"
+)
+
+
+def _summary_points(event: Event, limit: int = 5) -> list[str]:
+    """长消息/多分句的要点：编号条目逐条保留，否定与后果分句不丢。
+
+    一句话摘要只截首个动作句，后半的「不参加须请假、不得缺席」
+    「字数不少于3000、纸质版交到…、扣10分、答疑时间」会整段丢失；
+    这里把它们抽成要点行跟在摘要后面（去重、限长，不复述动作句）。
+    """
+    body = re.sub(r"\[(?:文件|图片|视频|语音|合并转发)[^\]]*\]", "", clean(event.evidence))
+    if not body:
+        return []
+    covered = normalize(f"{event.action} {event.title}")
+    points: list[str] = []
+
+    def add(raw: str) -> None:
+        text = re.sub(r"\s+", " ", raw).strip(" ，、；;。")
+        text = re.sub(r"^(?:通知|提醒)[:：]\s*", "", text)
+        if len(text) < 4 or len(text) > 90:
+            text = text[:90].rstrip() if len(text) > 90 else text
+        if len(text) < 4:
+            return
+        if normalize(text) in covered:
+            return
+        if any(normalize(text) in normalize(point) or normalize(point) in normalize(text)
+               for point in points):
+            return
+        points.append(text)
+
+    numbered = re.findall(r"(?:^|[；;。\n])\s*\d{1,2}\s*[.、)）]\s*([^；;。\n]+)", body)
+    if len(numbered) >= 2:
+        for segment in numbered:
+            add(segment)
+            if len(points) >= limit:
+                break
+        return points
+    for sentence in re.split(r"[；;。\n]", body):
+        for clause in re.split(r"[，,]", sentence):
+            if _POINT_KEYWORD_RE.search(clause):
+                add(clause)
+            if len(points) >= limit:
+                return points
+    return points
+
+
+# 摘要规则（3.4）：必看直接显示原文（汇总列表超长折叠，见 _folded_summary）；
+# 非必看关键词摘要的保真白名单（码值/金额/截止/地点/否定/责任人）不计长度配额。
+# 必看的每句都可能有
+# 后果，压掉任何一句都是风险；非必看只给关键词短摘要，硬约束长度
+# 不超过原文 60% 且绝对上限 48 字，超长降级截断。旧版把「群名+发送者
+# 发了：」前缀、动作句、截止、地点、链接全拼起来，短通知摘要比原文还长。
+SUMMARY_MAX_CHARS = 48
+SUMMARY_MAX_RATIO = 0.6
+
+_CATEGORY_KEYWORDS = {
+    "homework": "作业", "exam": "考试", "signup": "报名", "meeting": "会议",
+    "material": "材料", "lecture": "讲座", "activity": "活动",
+    "announcement": "公示通知", "life": "生活服务", "survey": "评教",
+    "notice": "通知", "other": "",
+}
+
+
+def bucket_sublabel(event: Event) -> str:
+    """四类之下的细标：必看分必须处理/需要核验，取消/完成单独标状态。"""
+    if event.status == "completed":
+        return "已完成"
+    if event.status == "cancelled":
+        return "已取消"
+    return {"A": "必须处理", "B": "需要核验"}.get(final_class(event), "")
+
+
+def _original_text(event: Event) -> str:
+    text = re.sub(r"\s+", " ", clean(event.evidence or "")).strip()
+    return text or (event.action or event.title or "").strip()
+
+
+def _fidelity_bits(event: Event, original: str) -> list[str]:
+    """保真白名单（3.4）：码值/金额方向/截止/地点/否定/责任人不计长度。
+
+    摘要「明显短于原文」与保真打架时保真赢：这些事实丢了就没法办，
+    或会把人带去旧地点、把否定读反。白名单词条不占 60%/48 字配额，
+    其余主题词仍受硬约束。
+    """
+    bits: list[str] = []
+
+    def add(bit: str) -> None:
+        bit = re.sub(r"\s+", " ", str(bit or "")).strip(" ，、；;。：:")
+        if bit and bit not in bits and not any(bit in kept or kept in bit for kept in bits):
+            bits.append(bit)
+
+    for fact in _key_facts(event):
+        add(fact)
+    # 金额带方向：整分句保留（退款…原路返回 / …待支付），不串位、不只留一个。
+    for clause in re.split(r"[；;。\n]", original):
+        if re.search(r"\d+(?:\.\d+)?\s*元", clause) and re.search(
+            r"退款|到账|待支付|应还|应缴|应交|缴纳|支付|扣款|返还|原路", clause
+        ):
+            add(clause.strip()[:26])
+    # 截止：主截止 + 次要截止全留；活动开始时间同样保真。
+    if event.deadline.value and event.status != "completed":
+        add(event.deadline.value.strftime("%m-%d") + "截止")
+        for secondary in event.deadline.secondary:
+            if secondary.value:
+                add(secondary.value.strftime("%m-%d") + "截止")
+    if event.event_start:
+        add(event.event_start.strftime("%m-%d %H:%M"))
+    # 地点：只留新地点，旧地点只以「勿去」出现。
+    new_venue, avoid_venue = _venue_change(original)
+    if new_venue:
+        add(new_venue[:16])
+    elif event.venue:
+        add(event.venue[:16])
+    if avoid_venue:
+        add(f"勿去{avoid_venue[:16]}")
+    # 否定与义务成对保留：「不需要考试」不能抽成「培训考试签到」。
+    for clause in re.split(r"[，,；;。\n]", original):
+        clause = clause.strip()
+        if len(clause) > 22:
+            continue
+        if avoid_venue and avoid_venue[:4] in clause:
+            continue  # 「勿再去A楼」已由地点保真条覆盖，不重复
+        if re.search(
+            r"不需要|无需|不用|不必|勿|不得|禁止|未[^，。；]{0,8}视为|不参加[^，。；]{0,8}请假",
+            clause,
+        ):
+            add(clause)
+    # 责任人带部门消歧。
+    for label in event.audience:
+        if re.fullmatch(r"(?:财务|行政|人事|教务|学工|后勤|科研|招生|就业)[\u4e00-\u9fff]{2,3}", label):
+            add(label)
+    return bits
+
+
+def _keyword_summary(event: Event, original: str) -> str:
+    """非必看的关键词短摘要：主题词受长度硬约束，保真白名单不计配额。"""
+    if len(original) <= 12:
+        # 极短原文摘要等于原文：「会议取消」压成「会议」是反噬。
+        return original
+    cap = max(6, min(SUMMARY_MAX_CHARS, int(len(original) * SUMMARY_MAX_RATIO)))
+    bits: list[str] = []
+
+    def add(bit: str) -> None:
+        bit = re.sub(r"\s+", " ", str(bit or "")).strip(" ，、；;。：:")
+        if bit and bit not in bits and not any(bit in kept or kept in bit for kept in bits):
+            bits.append(bit)
+
+    if event.status == "completed":
+        add("已完成")
+        subject = event.topic
+        if not subject:
+            for update in event.updates:
+                match = re.search(r"已完成[:：]\s*(.{2,14}?)(?:已全部|已收齐|已交齐|，|。)", update)
+                if match:
+                    subject = match.group(1)
+                    break
+        if subject:
+            add(subject[:14])
+    # 主题：标题优先，但标题常是整句，截到短语长度。
+    title = re.sub(r"^(?:通知|提醒|公告)[:：]\s*", "", event.title or "")
+    title = re.split(r"[，。；;]", title)[0].strip()
+    _changed_venue, _avoid = _venue_change(original)
+    if _changed_venue:
+        # 标题里带着旧地点（评审由A楼301改…），旧地点是毒药，换成中性主题。
+        subject = re.split(r"(?:由|从)", title)[0].strip()
+        add(f"{subject}地点变更"[:18] if subject else "地点变更")
+    elif title:
+        add(title[:18])
+    if not bits:
+        add(_CATEGORY_KEYWORDS.get(event.category, ""))
+    # 原文里的数字事实（人数/百分比）是关键词摘要的信息骨架；
+    # 金额已由保真白名单带方向保留，这里不再裸加金额。
+    for num in re.findall(r"\d+(?:\.\d+)?\s*(?:人|%|分|字|名|个|次)", original):
+        add(num.replace(" ", ""))
+        if len(bits) >= 5:
+            break
+    if event.status == "cancelled":
+        add("已取消")
+    fidelity = _fidelity_bits(event, original)
+    # 非保真词条按配额装配：装不下的整条丢弃，不切半截词。
+    kept: list[str] = []
+    for bit in bits:
+        if any(bit in fact or fact in bit for fact in fidelity):
+            continue
+        candidate = " · ".join(kept + [bit])
+        if len(candidate) <= cap:
+            kept.append(bit)
+    if not kept and bits and not fidelity:
+        kept = [bits[0][:cap].rstrip(" ·、，；;") + "…"]
+        if len(kept[0]) > cap:
+            kept = [kept[0][:cap]]
+    merged = kept + [fact for fact in fidelity
+                     if not any(fact in kept_bit for kept_bit in kept)]
+    return " · ".join(merged) or original[:cap]
+
+
+MUST_FOLD_CHARS = 180
+
+
+def _folded_summary(event: Event, now: dt.datetime | None = None) -> str:
+    """推送/报告里的展示摘要：必看原文超长时折叠，截止与要点置顶保留。
+
+    display_summary 本身仍是原文（详情页看全文）；汇总列表里一条
+    2000 字必看不能占满整屏、顶走其他必看。
+    """
+    summary = display_summary(event, now)
+    if len(summary) <= MUST_FOLD_CHARS:
+        return summary
+    head = summary[:90].rstrip(" ，、；;。")
+    points = _summary_points(event, limit=5)
+    parts = [head + "…"]
+    if points:
+        parts.append("要点：" + "；".join(points))
+    parts.append(f"（原文{len(summary)}字，已折叠）")
+    return " ".join(parts)
+
+
+def display_summary(event: Event, now: dt.datetime | None = None) -> str:
+    """展示用摘要：必看=原文，非必看=关键词短摘要（明显短于原文）。"""
+    original = _original_text(event)
+    if bucket_of(event) == "must":
+        return original
+    return _keyword_summary(event, original)
+
+
 def _one_line(event: Event, now: dt.datetime) -> str:
-    group = event.groups[0] if event.groups else "群"
-    sender = event.senders[0] if event.senders else "有人"
-    action = _short_action(event, 60) or event.title[:60]
-    bits = [f"{group}的{sender}发了：{action}"]
-    if event.deadline.value:
-        bits.append(_clock(event.deadline.value, now))
-    if event.venue:
-        bits.append(event.venue)
-    links = re.findall(r"https?://[^\s，。；)）]+", event.evidence)
-    if links:
-        bits.append(links[0])
-    return "；".join(bits)
+    return display_summary(event, now)
 
 
 def one_line(event: Event, now: dt.datetime | None = None) -> str:
-    return _one_line(event, now or dt.datetime.now(TZ))
+    """兼容旧调用名；语义已改为 display_summary（必看原文/非必看关键词）。"""
+    return display_summary(event, now)
 
 
 def render_push_text(
@@ -3024,9 +3983,16 @@ def render_push_text(
             if event.status == "cancelled":
                 flags.append("已取消")
             flag = f"［{'·'.join(flags)}］" if flags else ""
-            lines.append(f"{index}. {one_line(event, moment)}{flag}")
+            # 必看显示原文、非必看关键词摘要（display_summary）；不再另拼
+            # 要点行，旧版摘要+要点+截止叠起来比原文还长。
+            lines.append(f"{index}. {_folded_summary(event, moment)}{flag}")
+            if event.attachments:
+                lines.append(f"   附件：{'、'.join(dict.fromkeys(event.attachments))}")
             if event.deadline.value or event.deadline.unresolved:
                 lines.append(f"   {_deadline_line(event, moment)}")
+            venue_notes = [u for u in event.updates if u.startswith("地点变更")]
+            if venue_notes:
+                lines.append(f"   地点：{event.venue}（{venue_notes[-1].split('：', 1)[-1]}）")
             if event.audience:
                 lines.append(f"   对象：{'、'.join(event.audience[:6])}")
             if event.materials:
@@ -3060,6 +4026,8 @@ def select_current(
     overdue_start = moment - dt.timedelta(days=overdue_days)
 
     def in_window(event: Event) -> bool:
+        if event.status == "completed":
+            return False
         deadline = event.deadline.value
         if deadline:
             if deadline < overdue_start:
@@ -3119,7 +4087,10 @@ def render_report(
                 flags.append("已逾期")
             flag_text = f"［{' · '.join(flags)}］" if flags else ""
             lines.append(f"{index}. **{event.action or event.title}**{flag_text}")
-            lines.append(f"   - 一句话：{_one_line(event, moment)}")
+            label = "原文" if bucket_of(event) == "must" else "关键词"
+            lines.append(f"   - {label}：{_folded_summary(event, moment)}")
+            if event.attachments:
+                lines.append(f"   - 附件：{'、'.join(dict.fromkeys(event.attachments))}")
             lines.append(f"   - {_deadline_line(event, moment)}")
             if event.event_start:
                 lines.append(f"   - 活动时间：{_clock(event.event_start, moment)}")
@@ -3366,6 +4337,7 @@ def report(
     *,
     now: dt.datetime | None = None,
 ) -> str:
-    profile = user or UserProfile(grade="2024", college="工商管理学院", roles=("团员", "入党积极分子", "学员"))
+    # 未传画像就按未配置处理（相关性只判待核验），不写死任何人的年级/学院/角色。
+    profile = user or UserProfile()
     events, _profiles = analyse(rows, profile, now=now)
     return render_report(events, now=now)

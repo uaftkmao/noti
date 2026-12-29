@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from typing import Any, Iterable
 
 from noti.infrastructure.notify import PushManager
-from .config import Settings
+from .config import Settings, push_channel_disabled
 
 LOGGER = logging.getLogger(__name__)
 
@@ -343,7 +343,9 @@ def build_pushers(settings: Settings, *, api: Any = None, loop: asyncio.Abstract
     elif settings.push_c2c_openids:
         LOGGER.warning("已配置 QQ 私聊推送，但机器人尚未启动，跳过 QQ 通道。")
 
-    if settings.wxpusher_app_token and (settings.wxpusher_uids or settings.wxpusher_topic_ids):
+    # 下架名单（config.DISABLED_PUSH_CHANNELS）里的第三方渠道一律不构建：
+    # 配置和 token 还在 .env 里，但推送、测试推送都不会碰它们。
+    if not push_channel_disabled("wxpusher") and settings.wxpusher_app_token and (settings.wxpusher_uids or settings.wxpusher_topic_ids):
         pushers.append(
             WxPusherPusher(
                 settings.wxpusher_app_token,
@@ -352,11 +354,11 @@ def build_pushers(settings: Settings, *, api: Any = None, loop: asyncio.Abstract
                 timeout=settings.http_timeout,
             )
         )
-    for key in settings.serverchan_keys:
+    for key in (() if push_channel_disabled("serverchan") else settings.serverchan_keys):
         pushers.append(ServerChanPusher(key, settings.http_timeout))
-    for token in settings.pushplus_tokens:
+    for token in (() if push_channel_disabled("pushplus") else settings.pushplus_tokens):
         pushers.append(PushPlusPusher(token, settings.http_timeout))
-    for url in settings.webhook_urls:
+    for url in (() if push_channel_disabled("webhook") else settings.webhook_urls):
         pushers.append(WebhookPusher(url, settings.http_timeout))
 
     if not any(pusher.tier == 0 for pusher in pushers):

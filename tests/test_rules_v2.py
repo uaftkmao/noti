@@ -687,6 +687,32 @@ class RulesV3CalibrationRegressionTests(unittest.TestCase):
         self.assertEqual(r.extract_venue("讲座将于11月20日18:30在910会议室召开"), "910会议室")
         self.assertEqual(r.extract_venue("地点：麦庐大礼堂"), "麦庐大礼堂")
 
+    def test_categories_multi_label_roundtrip(self):
+        cats = r.categories_of("期末考试报名通知：请于12月30日前报名参加期末考试。")
+        self.assertEqual(cats[0], "exam")
+        self.assertIn("registration", cats)
+        # 报告厅是场所不是作业类。
+        self.assertEqual(r.category_of("就业讲座在报告厅举办，欢迎参加。"), "meeting")
+        event = r.Event(event_id="x", category="exam", title="考试报名",
+                        action="报名", categories=cats)
+        restored = r.event_from_payload(r.event_to_payload(event))
+        self.assertEqual(restored.categories, cats)
+        # 旧 payload 无 categories 时由主类别兜底。
+        legacy = r.event_to_payload(event)
+        del legacy["categories"]
+        self.assertEqual(r.event_from_payload(legacy).categories, ["exam"])
+
+    def test_completed_event_not_reminded_or_absorbing(self):
+        done = r.Event(event_id="d", category="homework", title="高数作业",
+                       action="提交高数作业", action_class="mandatory",
+                       relevance="related", status="completed",
+                       first_ts="2026-12-28T09:00:00+08:00",
+                       last_ts="2026-12-28T09:00:00+08:00", source_ids=["d1"])
+        self.assertEqual(r.final_class(done), "E")
+        now = dt.datetime(2026, 12, 28, 12, 0, tzinfo=TZ)
+        self.assertNotIn("高数作业", r.render_push_text([done], now=now))
+        self.assertEqual(r.select_current([done], now=now), [])
+
 
 if __name__ == "__main__":
     unittest.main()

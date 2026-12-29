@@ -50,7 +50,10 @@ class RulesV2DigestTests(unittest.TestCase):
         ]
         digest = build_digest(self.settings(), records, now=NOW)
         self.assertIn("A 必须处理", digest.body)
-        self.assertIn("学院通知群的辅导员发了", digest.body)
+        # 3.3：必看显示原文，来源单独一行，不再拼「群的发送者发了：」前缀。
+        self.assertIn("请全体同学于11月20日18:00前提交材料。", digest.body)
+        self.assertIn("学院通知群 · 辅导员", digest.body)
+        self.assertNotIn("发了：", digest.body)
         self.assertIn("志愿者", digest.body)
         self.assertEqual(digest.message_count, 4)
         self.assertEqual(len(digest.message_ids), 4)
@@ -78,7 +81,7 @@ class RulesV2DigestTests(unittest.TestCase):
             record("t4", "哈哈哈哈", minutes_ago=5),
         ]
         digest = build_digest(self.settings(), records, now=NOW)
-        self.assertEqual(digest.algorithm, "rules-v3.0")
+        self.assertEqual(digest.algorithm, "rules-v3.4")
         buckets = {item["bucket"] for item in digest.items}
         self.assertTrue({"must", "optional", "info"}.issubset(buckets), buckets)
         payload = digest.payload()

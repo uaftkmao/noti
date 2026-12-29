@@ -21,6 +21,7 @@ from noti.application.tasks import (  # noqa: E402
     create_task,
     list_task_board,
     set_task_pinned,
+    set_task_starred,
     set_task_urgent,
     task_id_text,
     task_stats,
@@ -223,6 +224,104 @@ class SetTaskPinnedTest(unittest.TestCase):
         self.assertEqual(result, {"ok": False, "error": "任务不存在"})
 
 
+class SetTaskStarredTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.store = Store(Path(self.tmp.name) / "tasks.sqlite3")
+        self.task_id = self.store.upsert_task(task_key="s1", summary="交报告", category="action")
+
+    def test_toggles_star_and_rejects_bad_value(self) -> None:
+        starred = set_task_starred(self.store, str(self.task_id), True)
+        self.assertTrue(starred["ok"])
+        self.assertTrue(starred["starred"])
+        cleared = set_task_starred(self.store, str(self.task_id), False)
+        self.assertFalse(cleared["starred"])
+        with self.assertRaises(ValueError) as caught:
+            set_task_starred(self.store, str(self.task_id), 1)  # type: ignore[arg-type]
+        self.assertEqual(str(caught.exception), "starred 必须是 true 或 false")
+
+    def test_done_and_missing_task(self) -> None:
+        self.store.set_task_status(self.task_id, True)
+        self.assertEqual(
+            set_task_starred(self.store, str(self.task_id), True),
+            {"ok": False, "error": "已完成的任务不能加星标"},
+        )
+        self.assertEqual(
+            set_task_starred(self.store, "999999999", True),
+            {"ok": False, "error": "任务不存在"},
+        )
+
+    def test_starred_sorts_first_in_its_group(self) -> None:
+        # 同组三条：截止更早的普通件、紧急件、星标件（截止最晚）→ 星标仍排最前。
+        now = dt.datetime(2026, 9, 30, 9, 0)
+        early = self.store.upsert_task(task_key="early", summary="早截止", category="action",
+                                       deadline=iso(now + dt.timedelta(hours=1)))
+        urgent = self.store.upsert_task(task_key="urgent", summary="紧急", category="urgent",
+                                        deadline=iso(now + dt.timedelta(hours=2)))
+        late = self.store.upsert_task(task_key="late", summary="晚截止但星标", category="action",
+                                      deadline=iso(now + dt.timedelta(hours=5)))
+        set_task_starred(self.store, str(late), True)
+        board = list_task_board(self.store, Settings(), now=now)
+        self.assertEqual([t["id"] for t in board["today"]], [late, urgent, early])
+        self.assertTrue(board["today"][0]["starred"])
+
+    def test_star_four_tiers_and_same_tier_deadline_order(self) -> None:
+        now = dt.datetime(2026, 9, 30, 9, 0)
+        plain = self.store.upsert_task(
+            task_key="plain", summary="普通", category="action",
+            deadline=iso(now + dt.timedelta(days=1)),
+        )
+        urgent = self.store.upsert_task(
+            task_key="urgent", summary="必看", category="urgent",
+            deadline=iso(now + dt.timedelta(days=2)),
+        )
+        starred = self.store.upsert_task(
+            task_key="starred", summary="星标", category="action",
+            deadline=iso(now + dt.timedelta(days=3)),
+        )
+        starred_urgent = self.store.upsert_task(
+            task_key="starred-urgent", summary="星标必看", category="urgent",
+            deadline=iso(now + dt.timedelta(days=4)),
+        )
+        set_task_starred(self.store, str(starred), True)
+        set_task_starred(self.store, str(starred_urgent), True)
+        board = list_task_board(self.store, Settings(), now=now)
+        ordered = [t["id"] for t in board["week"]]
+        self.assertEqual(ordered, [starred_urgent, starred, urgent, plain])
+        self.assertEqual(board["stats"]["starred"], 2)
+
+    def test_snoozed_starred_stays_in_snoozed_group(self) -> None:
+        now = dt.datetime(2026, 9, 30, 9, 0)
+        apply_task_action(
+            self.store, self.task_id, "snooze",
+            until=iso(now + dt.timedelta(days=1)), settings=Settings(), now=now,
+        )
+        set_task_starred(self.store, str(self.task_id), True)
+        board = list_task_board(self.store, Settings(), now=now)
+        self.assertEqual([t["id"] for t in board["snoozed"]], [self.task_id])
+        self.assertTrue(board["snoozed"][0]["starred"])
+        self.assertTrue(board["snoozed"][0]["snoozed"])
+        self.assertEqual(board["today"], [])
+
+    def test_pinned_sorted_with_star_first(self) -> None:
+        now = dt.datetime(2026, 9, 30, 9, 0)
+        early = self.store.upsert_task(
+            task_key="pin-early", summary="置顶早截止", category="action",
+            deadline=iso(now + dt.timedelta(hours=1)),
+        )
+        starred = self.store.upsert_task(
+            task_key="pin-starred", summary="置顶星标", category="action",
+            deadline=iso(now + dt.timedelta(days=2)),
+        )
+        set_task_pinned(self.store, str(early), True)
+        set_task_pinned(self.store, str(starred), True)
+        set_task_starred(self.store, str(starred), True)
+        board = list_task_board(self.store, Settings(), now=now)
+        self.assertEqual([t["id"] for t in board["pinned"]], [starred, early])
+        self.assertTrue(board["pinned"][0]["starred"])
+
+
 class ListTaskBoardTest(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
@@ -253,7 +352,7 @@ class ListTaskBoardTest(unittest.TestCase):
         board = list_task_board(self.store, self.settings, now=self.now)
         for key in (
             "headline", "subline", "progress", "stats",
-            "candidates", "today", "week", "later", "done", "pinned",
+            "candidates", "today", "week", "later", "snoozed", "done", "pinned",
         ):
             self.assertIn(key, board)
         self.assertEqual(board["today"][0]["groups"], ["学院通知群"])
@@ -261,6 +360,6 @@ class ListTaskBoardTest(unittest.TestCase):
         self.assertIn("今天", board["headline"])
         self.assertEqual(
             set(board["stats"]),
-            {"total", "candidate", "open", "done", "dismissed", "expired", "overdue"},
+            {"total", "candidate", "open", "done", "dismissed", "expired", "overdue", "starred"},
         )
         self.assertEqual(board["stats"], task_stats(self.store))

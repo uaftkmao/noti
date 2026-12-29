@@ -3,16 +3,16 @@
 ## 当前版本
 
 ```text
-规则层：rules-v3.0
+规则层：rules-v3.4
 AI 接入：ai-policy-v1
 摘要链路：summarizer.build_digest_v2（由 NOTI_RULES_V2=1 启用，默认开启）
 ```
 
 版本常量：
 
-- `noti/domain/rules_v2.py` → `RULES_VERSION = "3.0"`（模块名沿用 `rules_v2`）
+- `noti/domain/rules_v2.py` → `RULES_VERSION = "3.4"`（模块名沿用 `rules_v2`）
 - `noti/domain/ai_policy.py` → `PROMPT_VERSION = "ai-policy-v1"`
-- `Digest.algorithm` → `"rules-v3.0"`
+- `Digest.algorithm` → `"rules-v3.4"`
 
 v3 把消息还原成事件：抽取对象、内容、动作、截止/活动时间、地点、材料、链接、发布方；规范分桶为
 「必看（A 必须处理 / B 需要核验）」「可选参加（C）」「了解知悉（D）」「已过滤（E）」。

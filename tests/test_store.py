@@ -410,6 +410,25 @@ class StoreTest(TestCase):
         self.assertFalse(reopened.set_task_pinned(task_id, False)["pinned"])
         self.assertFalse(reopened.get_task(task_id)["pinned"])
 
+    def test_task_starred_is_persisted_listed_and_survives_reupsert(self):
+        path = self.root / "star.sqlite3"
+        first = Store(path)
+        task_id = first.upsert_task(task_key="star-me", summary="要星标", category="action")
+        self.assertFalse(first.get_task(task_id)["starred"])
+        result = first.set_task_starred(task_id, True)
+        self.assertTrue(result["ok"])
+        self.assertTrue(result["starred"])
+        self.assertTrue(first.list_tasks()[0]["starred"])
+        # 同一通知再次汇总（upsert）不能把用户星标冲掉
+        first.upsert_task(task_key="star-me", summary="要星标（更新）", category="action")
+        self.assertTrue(first.get_task(task_id)["starred"])
+        reopened = Store(path)
+        self.assertTrue(reopened.get_task(task_id)["starred"])
+        self.assertFalse(reopened.set_task_starred(task_id, False)["starred"])
+        with self.assertRaises(ValueError):
+            reopened.set_task_starred(task_id, 1)
+        self.assertFalse(reopened.set_task_starred(999999, True)["ok"])
+
     # ------------------------------------------------------------- 待办
     def test_task_keeps_structured_details_and_full_source_text(self):
         source = "原文完整内容：刚转专业同学需要注意，其他同学也要注意。" + "附件细节" * 300

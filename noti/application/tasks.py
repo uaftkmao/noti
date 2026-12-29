@@ -134,6 +134,14 @@ def set_task_pinned(store: Any, task_id: str, pinned: bool) -> dict[str, Any]:
     return store.set_task_pinned(parsed, pinned)
 
 
+def set_task_starred(store: Any, task_id: str, starred: bool) -> dict[str, Any]:
+    """加/取消星标。已完成任务的拒绝文案留在 Store。"""
+    parsed = task_id_text(task_id)
+    if type(starred) is not bool:
+        raise ValueError("starred 必须是 true 或 false")
+    return store.set_task_starred(parsed, starred)
+
+
 def deadline_label(value: dt.datetime | None, now: dt.datetime) -> tuple[str, bool]:
     if not isinstance(value, dt.datetime):
         return "", False
@@ -174,14 +182,39 @@ def wechat_group_label(
     return key[:8]
 
 
+def _star_tier(task: Mapping[str, Any], now: dt.datetime) -> int:
+    """星标四层：星标+必看/逾期今日 > 星标 > 必看 > 普通（规格第 2 节）。"""
+    deadline = parse_iso(task.get("deadline"))
+    urgent = effective_urgent(task) or (
+        isinstance(deadline, dt.datetime) and deadline.date() <= now.date()
+    )
+    if task.get("starred"):
+        return 0 if urgent else 1
+    return 2 if effective_urgent(task) else 3
+
+
+def _star_sort_key(task: Mapping[str, Any], now: dt.datetime) -> tuple[Any, ...]:
+    """同层内：有截止在前按截止升序，无截止在后按创建时间倒序。"""
+    deadline = parse_iso(task.get("deadline"))
+    created = parse_iso(task.get("created_at"))
+    return (
+        _star_tier(task, now),
+        deadline is None,
+        deadline or dt.datetime.max,
+        -(created.timestamp() if isinstance(created, dt.datetime) else 0.0),
+        -int(task.get("id") or 0),
+    )
+
+
 def group_tasks(tasks: list[dict[str, Any]], now: dt.datetime) -> dict[str, Any]:
     candidate: list[dict[str, Any]] = []
     today: list[dict[str, Any]] = []
     week: list[dict[str, Any]] = []
     later: list[dict[str, Any]] = []
+    snoozed: list[dict[str, Any]] = []
     done: list[dict[str, Any]] = []
     horizon = now + dt.timedelta(days=7)
-    for task in sorted(tasks, key=lambda item: not effective_urgent(item)):
+    for task in tasks:
         status = str(task.get("status") or "open")
         if status in {"dismissed", "expired"}:
             continue
@@ -208,7 +241,10 @@ def group_tasks(tasks: list[dict[str, Any]], now: dt.datetime) -> dict[str, Any]
         if payload["done"]:
             done.append(payload)
             continue
-        if deadline is None:
+        if payload["snoozed"]:
+            # 稍后区独立成组：加星不取消稍后，到点后自然回到未完成区排序。
+            snoozed.append(payload)
+        elif deadline is None:
             later.append(payload)
         elif deadline.date() <= now.date():
             today.append(payload)
@@ -216,12 +252,15 @@ def group_tasks(tasks: list[dict[str, Any]], now: dt.datetime) -> dict[str, Any]
             week.append(payload)
         else:
             later.append(payload)
+    for group in (candidate, today, week, later, snoozed):
+        group.sort(key=lambda item: _star_sort_key(item, now))
     done.sort(key=lambda item: str(item.get("done_at") or ""), reverse=True)
     return {
         "candidates": candidate[:40],
         "today": today[:40],
         "week": week[:40],
         "later": later[:40],
+        "snoozed": snoozed[:40],
         "done": done[:20],
     }
 
@@ -273,6 +312,7 @@ def task_stats(store: Any) -> dict[str, int]:
         "dismissed": int(stats["dismissed"]),
         "expired": int(stats["expired"]),
         "overdue": int(stats["overdue"]),
+        "starred": int(stats.get("starred") or 0),
     }
 
 
@@ -295,12 +335,13 @@ def list_task_board(store: Any, settings: Any, *, now: dt.datetime | None = None
     payload = overview(tasks, grouped, stamp)
     payload["stats"] = task_stats(store)
     payload.update(grouped)
-    payload["pinned"] = sorted(
-        (task for task in tasks if task.get("pinned")),
-        key=lambda task: (
-            str(task.get("deadline") or "9999-99-99"),
-            -int(task.get("importance") or 0),
-            -int(task.get("id") or 0),
-        ),
-    )
+    pinned = []
+    for task in tasks:
+        if not task.get("pinned"):
+            continue
+        item = dict(task)
+        item["effective_urgent"] = effective_urgent(task)
+        item["deadline_text"], item["overdue"] = deadline_label(parse_iso(task.get("deadline")), stamp)
+        pinned.append(item)
+    payload["pinned"] = sorted(pinned, key=lambda task: _star_sort_key(task, stamp))
     return payload

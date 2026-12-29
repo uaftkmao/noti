@@ -683,11 +683,16 @@ def build_digest(
 def _v2_user(settings: Any):
     from .domain import rules_v2
 
+    roles = getattr(settings, "self_roles", ()) or ()
+    if isinstance(roles, str):
+        roles = tuple(item.strip() for item in roles.replace("、", ",").replace("，", ",").split(",") if item.strip())
+    grade = str(getattr(settings, "self_grade", "") or "").strip()
+    grade_match = re.search(r"20\d{2}", grade)
     return rules_v2.UserProfile(
-        grade=str(getattr(settings, "self_grade", "") or "2024"),
-        college=str(getattr(settings, "self_college", "") or "工商管理学院"),
-        class_name=str(getattr(settings, "self_class_name", "") or "工商242"),
-        roles=tuple(getattr(settings, "self_roles", ()) or ("团员", "入党积极分子", "学员")),
+        grade=grade_match.group(0) if grade_match else grade.removesuffix("级"),
+        college=str(getattr(settings, "self_college", "") or "").strip(),
+        class_name=str(getattr(settings, "self_class_name", "") or "").strip(),
+        roles=tuple(str(role).strip() for role in roles if str(role).strip()),
     )
 
 

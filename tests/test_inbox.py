@@ -48,6 +48,37 @@ class InboxTests(unittest.TestCase):
         finally:
             td.cleanup()
 
+    def test_inbox_star_creates_task_once_and_unstar_keeps_both(self):
+        from noti.application.inbox_item import set_inbox_starred
+        td, s, settings = self._setup()
+        try:
+            s.save_mark("0", "notice", extra={"summary": "交作业"})
+            promote_fn = lambda msg_id, title, due: promote(settings, s, msg_id, title=title, due=due)
+            first = set_inbox_starred(s, "0", True, promote=promote_fn)
+            self.assertTrue(first["ok"]); self.assertTrue(first["starred"])
+            task_id = first["task_id"]
+            self.assertTrue(s.get_task(task_id)["starred"])
+            item = next(x for x in s.inbox_items(limit=20) if x["msg_id"] == "0")
+            self.assertTrue(item["starred"]); self.assertEqual(item["task_id"], task_id)
+            # 再标一次不重复建待办
+            again = set_inbox_starred(s, "0", True, promote=promote_fn)
+            self.assertEqual(again["task_id"], task_id)
+            self.assertEqual(len([t for t in s.list_tasks() if t["task_key"] == "0"]), 1)
+            # 取消星标只去星，待办和通知都在
+            cleared = set_inbox_starred(s, "0", False, promote=promote_fn)
+            self.assertTrue(cleared["ok"]); self.assertFalse(cleared["starred"])
+            self.assertIsNotNone(s.get_task(task_id))
+            self.assertFalse(s.get_task(task_id)["starred"])
+            item = next(x for x in s.inbox_items(limit=20) if x["msg_id"] == "0")
+            self.assertFalse(item["starred"])
+            # 没对应待办时取消星标不建待办
+            noop = set_inbox_starred(s, "1", False, promote=promote_fn)
+            self.assertTrue(noop["ok"]); self.assertIsNone(noop["task_id"])
+            with self.assertRaises(ValueError):
+                set_inbox_starred(s, "0", 1, promote=promote_fn)
+        finally:
+            td.cleanup()
+
     def test_heuristic_has_all_three_verdicts(self):
         td,s,settings=self._setup()
         try:
@@ -322,7 +353,8 @@ class InboxRulesV3Tests(unittest.TestCase):
         self.assertEqual(task["verdict"], "notice")
         self.assertIn("提交材料", task["action"])
         self.assertTrue(task["deadline"].startswith("2026-11-20T18:00"))
-        self.assertIn("辅导员", task["summary"])
+        # 3.3：必看摘要=原文，不拼发送者前缀。
+        self.assertEqual(task["summary"], "请全体同学于11月20日18:00前提交材料。")
         self.assertIsInstance(task["details"], list)
         info = rows["info-1"]
         self.assertEqual(info["event_class"], "D")

@@ -118,7 +118,9 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(settings.update_channel, "")
         self.assertTrue(settings.data_dir.as_posix().endswith("qq-digest-test-data"))
         self.assertTrue(str(settings.log_dir).endswith("logs"))
-        self.assertEqual(settings.push_channels(), ["qq-bot", "wxpusher"])
+        # WxPusher 已下架：配置照读（token/UID/topic 都在），但不进渠道名单。
+        self.assertEqual(settings.wxpusher_app_token, "AT_x")
+        self.assertEqual(settings.push_channels(), ["qq-bot"])
 
     def test_settings_reads_self_identity(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -263,19 +265,44 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(settings.snowluma_api_url, "http://127.0.0.1:3000")
         self.assertEqual(settings.snowluma_api_token, "tok")
         self.assertFalse(settings.official_bot_enabled)
-        self.assertEqual(settings.push_channels(), ["wxpusher"])
+        # 官方机器人关掉后只剩已下架的 WxPusher：名单为空，配置仍保留。
+        self.assertEqual(settings.wxpusher_app_token, "AT")
+        self.assertEqual(settings.push_channels(), [])
         self.assertTrue(settings.catchup_enabled)
         self.assertEqual(settings.catchup_hours, 12)
         self.assertEqual(settings.catchup_count, 25)
 
+    def test_third_party_push_channels_are_disabled_by_default(self) -> None:
+        """企微/WxPusher/Server酱/PushPlus/群机器人默认下架：配齐了也不进名单，
+        但配置与 token 原样保留；QQ 机器人私聊不受影响。"""
+        settings = Settings(
+            appid="1", secret="x", push_c2c_openids=("u1",),
+            wxpusher_app_token="AT", wxpusher_uids=("UID",),
+            serverchan_keys=("k",), pushplus_tokens=("t",),
+            webhook_urls=("https://open.feishu.cn/open-apis/bot/v2/hook/abc",),
+            wecom_bot_id="aib1", wecom_bot_secret="sec",
+        )
+        self.assertEqual(
+            config.DISABLED_PUSH_CHANNELS,
+            frozenset({"wecom", "wxpusher", "serverchan", "pushplus", "webhook"}),
+        )
+        self.assertEqual(settings.push_channels(), ["qq-bot"])
+        self.assertEqual(settings.push_channel_names(), ["QQ 机器人"])
+        self.assertTrue(settings.wxpusher_app_token and settings.serverchan_keys)
+        self.assertTrue(settings.pushplus_tokens and settings.webhook_urls)
+        self.assertTrue(settings.wecom_bot_secret)
+
     def test_push_channels_put_wecom_first_when_configured(self) -> None:
+        # 下架名单清空（恢复上线）后，旧的排序行为原样回来。
         settings = Settings.from_env(env={
             "WXPUSHER_APP_TOKEN": "AT",
             "WXPUSHER_UIDS": "UID",
             "NOTI_WECOM_BOT_ID": "aib1",
             "NOTI_WECOM_BOT_SECRET": "sec",
         })
-        self.assertEqual(settings.push_channels(), ["wecom", "wxpusher"])
+        self.assertEqual(settings.push_channels(), [])
+        with mock.patch.object(config, "DISABLED_PUSH_CHANNELS", frozenset()):
+            self.assertEqual(settings.push_channels(), ["wecom", "wxpusher"])
 
     def test_push_channels_skip_wecom_without_credentials(self) -> None:
         settings = Settings.from_env(env={"WXPUSHER_APP_TOKEN": "AT", "WXPUSHER_UIDS": "UID"})
@@ -294,11 +321,15 @@ class ConfigTest(unittest.TestCase):
                 "https://open.feishu.cn/open-apis/bot/v2/hook/333"
             ),
         })
-        self.assertEqual(settings.push_channels(), ["wecom", "wxpusher", "webhook"])
-        self.assertEqual(
-            settings.push_channel_names(),
-            ["企业微信", "WxPusher", "企业微信机器人", "钉钉机器人", "飞书机器人"],
-        )
+        # 默认下架时一个都不露；名单清空后旧的展示名与识别逻辑原样回来。
+        self.assertEqual(settings.push_channels(), [])
+        self.assertEqual(settings.push_channel_names(), [])
+        with mock.patch.object(config, "DISABLED_PUSH_CHANNELS", frozenset()):
+            self.assertEqual(settings.push_channels(), ["wecom", "wxpusher", "webhook"])
+            self.assertEqual(
+                settings.push_channel_names(),
+                ["企业微信", "WxPusher", "企业微信机器人", "钉钉机器人", "飞书机器人"],
+            )
 
     def test_frozen_defaults_use_runtime_root(self) -> None:
         original = config.RUNTIME_ROOT

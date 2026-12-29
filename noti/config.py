@@ -275,6 +275,22 @@ PUSH_CHANNEL_LABELS: dict[str, str] = {
     "webhook": "自定义机器人",
 }
 
+# 第三方通知渠道下架名单（默认下架）：企微机器人、WxPusher、Server 酱、
+# PushPlus、钉钉/飞书/自定义群机器人（webhook）。名单里的渠道不进
+# push_channels()/push_channel_names()，build_pushers() 也不构建它们，
+# 设置页入口隐藏（见 web_static/js/settings.js 的同名名单与 page.html 导航）。
+# 代码、.env 配置与 token、设置保存/测试接口、已有测试全部保留；
+# 以后恢复上线时把对应 id 从这里（和前端名单）移除即可，配置不用重填。
+# QQ 机器人私聊（qq-bot）不在名单里，照常推送。
+DISABLED_PUSH_CHANNELS: frozenset[str] = frozenset(
+    {"wecom", "wxpusher", "serverchan", "pushplus", "webhook"}
+)
+
+
+def push_channel_disabled(channel: str) -> bool:
+    """该通知渠道是否在下架名单里。读模块全局，恢复/测试时改名单即生效。"""
+    return str(channel or "") in DISABLED_PUSH_CHANNELS
+
 
 def webhook_channel_label(url: str) -> str:
     """群机器人地址 → 用户能看懂的名字（钉钉 / 企业微信 / 飞书 / 自定义）。
@@ -483,6 +499,14 @@ class Settings:
     # 待回清单用来认「我」：QQ 号与昵称，都可留空，不写死。
     self_qq: str = ""
     self_nickname: str = ""
+    # 本人画像（.env: NOTI_SELF_GRADE / NOTI_SELF_COLLEGE /
+    # NOTI_SELF_CLASS_NAME / NOTI_SELF_ROLES，角色逗号分隔）：相关性判定用，
+    # 全部可留空；未配置时写明年级/学院/班级/角色的通知只判「待核验」，
+    # 不会按别人的画像误判为不相关而过滤。没有写死任何人的默认值。
+    self_grade: str = ""
+    self_college: str = ""
+    self_class_name: str = ""
+    self_roles: tuple[str, ...] = ()
 
     http_timeout: int = 15
     llm_timeout: int = 60
@@ -570,17 +594,17 @@ class Settings:
     def push_channels(self) -> list[str]:
         channels: list[str] = []
         # 企业微信排在最前：设置页里它就是「方式一」，自检与运行信息要跟这个顺序一致。
-        if self.wecom_push_ready:
+        if self.wecom_push_ready and not push_channel_disabled("wecom"):
             channels.append("wecom")
         if self.official_bot_enabled and self.push_c2c_openids and self.appid and self.secret:
             channels.append("qq-bot")
-        if self.wxpusher_app_token and (self.wxpusher_uids or self.wxpusher_topic_ids):
+        if self.wxpusher_app_token and (self.wxpusher_uids or self.wxpusher_topic_ids) and not push_channel_disabled("wxpusher"):
             channels.append("wxpusher")
-        if self.serverchan_keys:
+        if self.serverchan_keys and not push_channel_disabled("serverchan"):
             channels.append("serverchan")
-        if self.pushplus_tokens:
+        if self.pushplus_tokens and not push_channel_disabled("pushplus"):
             channels.append("pushplus")
-        if self.webhook_urls:
+        if self.webhook_urls and not push_channel_disabled("webhook"):
             channels.append("webhook")
         return channels
 
@@ -591,17 +615,17 @@ class Settings:
         按 host 识别成钉钉 / 企业微信 / 飞书，避免配了企微还只显示「自定义机器人」。
         """
         names: list[str] = []
-        if self.wecom_push_ready:
+        if self.wecom_push_ready and not push_channel_disabled("wecom"):
             names.append(PUSH_CHANNEL_LABELS["wecom"])
         if self.official_bot_enabled and self.push_c2c_openids and self.appid and self.secret:
             names.append(PUSH_CHANNEL_LABELS["qq-bot"])
-        if self.wxpusher_app_token and (self.wxpusher_uids or self.wxpusher_topic_ids):
+        if self.wxpusher_app_token and (self.wxpusher_uids or self.wxpusher_topic_ids) and not push_channel_disabled("wxpusher"):
             names.append(PUSH_CHANNEL_LABELS["wxpusher"])
-        if self.serverchan_keys:
+        if self.serverchan_keys and not push_channel_disabled("serverchan"):
             names.append(PUSH_CHANNEL_LABELS["serverchan"])
-        if self.pushplus_tokens:
+        if self.pushplus_tokens and not push_channel_disabled("pushplus"):
             names.append(PUSH_CHANNEL_LABELS["pushplus"])
-        for url in self.webhook_urls:
+        for url in (() if push_channel_disabled("webhook") else self.webhook_urls):
             label = webhook_channel_label(url)
             if label not in names:
                 names.append(label)
@@ -613,7 +637,7 @@ class Settings:
         if self.official_bot_enabled and (not self.appid or not self.secret):
             issues.append("缺少 QQ_BOT_APPID / QQ_BOT_SECRET，官方机器人无法登录。")
         if not self.push_channels():
-            issues.append("未配置任何通知渠道（QQ 私聊 openid / WxPusher / Server酱 / PushPlus / Webhook）。")
+            issues.append("未配置任何通知渠道（QQ 私聊 openid）。")
         if not self.group_whitelist:
             issues.append("NOTI_GROUPS 未配置：不会处理任何群；请在 .env 填写要监控的群号。")
         if self.onebot_enabled and not self.onebot_token:
