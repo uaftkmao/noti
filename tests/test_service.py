@@ -18,6 +18,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+import noti.config as config  # noqa: E402
 from noti.config import Settings  # noqa: E402
 from noti.event_extract import extract_events  # noqa: E402
 from noti.push import Pusher  # noqa: E402
@@ -679,7 +680,11 @@ class ServiceTest(unittest.TestCase):
         )
         store = Store(self.path / "meta-channels.sqlite3")
         svc = DigestService(settings, store=store)
-        self.assertEqual(svc._meta_info()["channels"], ["企业微信", "WxPusher"])
+        # 企微与 WxPusher 默认下架：运行信息不再把它们报成已配置渠道；
+        # 名单清空后旧展示原样回来。
+        self.assertEqual(svc._meta_info()["channels"], [])
+        with mock.patch.object(config, "DISABLED_PUSH_CHANNELS", frozenset()):
+            self.assertEqual(svc._meta_info()["channels"], ["企业微信", "WxPusher"])
 
     def test_start_and_stop_with_injected_bot(self) -> None:
         self.svc.start(start_bot=False)

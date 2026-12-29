@@ -55,6 +55,7 @@ from . import routes
 from . import pairing
 from . import selfcheck
 from . import cloudflare
+from . import cloud_sync
 from . import tunnel
 from . import ttl_cache
 from . import update_sources
@@ -1277,7 +1278,7 @@ def _static_text(name: str) -> str:
 MANIFEST_JSON = _static_text("manifest.webmanifest")
 ICON_SVG = _static_text("icon.svg")
 
-SERVICE_WORKER_JS = """const CACHE = 'noti-shell-1';
+SERVICE_WORKER_JS = """const CACHE = 'noti-shell-2.0.0';
 const PRECACHE = ['/manifest.webmanifest', '/icon.svg'];
 
 async function precache() {
@@ -1926,7 +1927,7 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
         self._reply(302, b"", "text/plain; charset=utf-8", None, [("Location", location)])
 
     def _html(self, body: str, status: int = 200) -> None:
-        self._reply(status, body.encode("utf-8"), "text/html; charset=utf-8")
+        self._reply(status, body.encode("utf-8"), "text/html; charset=utf-8", "no-store")
 
     def _ics(self, body: str) -> None:
         # 页面里的「测试地址」按钮要从浏览器直接 fetch 这个订阅地址（跨源），
@@ -2816,6 +2817,115 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
     # GET /sw.js
     def _route_get_sw_js(self, path: str) -> None:  # noqa: N802 - 路由处理
         self._asset(SERVICE_WORKER_JS, "text/javascript; charset=utf-8")
+        return
+
+    # GET /api/cloud/status
+    def _route_get_api_cloud_status(self, path: str) -> None:
+        self._json(200, cloud_sync.status(self.server.settings.data_dir))  # type: ignore[attr-defined]
+        return
+
+    # POST /api/cloud/login
+    def _route_post_api_cloud_login(self, path: str) -> None:
+        payload = self._read_payload()
+        if payload is None:
+            return
+        try:
+            result = cloud_sync.login(
+                self.server.settings.data_dir,  # type: ignore[attr-defined]
+                str(payload.get("username") or ""),
+                str(payload.get("password") or ""))
+        except cloud_sync.CloudSyncError as error:
+            self._json(400, {"ok": False, "error": str(error)})
+            return
+        # 登录成功立刻同步一轮，手机端马上能看到电脑端数据
+        try:
+            result["sync"] = cloud_sync.sync_now(
+                self.server.settings.data_dir, self.store,  # type: ignore[attr-defined]
+                settings=self.server.settings)  # type: ignore[attr-defined]
+        except cloud_sync.CloudSyncError as error:
+            result["sync_error"] = str(error)
+        self._json(200, result)
+        return
+
+    # POST /api/cloud/register
+    def _route_post_api_cloud_register(self, path: str) -> None:
+        payload = self._read_payload()
+        if payload is None:
+            return
+        try:
+            result = cloud_sync.register(
+                self.server.settings.data_dir,  # type: ignore[attr-defined]
+                str(payload.get("username") or ""), str(payload.get("password") or ""))
+        except cloud_sync.CloudSyncError as error:
+            self._json(400, {"ok": False, "error": str(error)})
+            return
+        self._json(200, result)
+        return
+
+    # POST /api/cloud/change-password
+    def _route_post_api_cloud_change_password(self, path: str) -> None:
+        payload = self._read_payload()
+        if payload is None:
+            return
+        try:
+            result = cloud_sync.change_password(
+                self.server.settings.data_dir,  # type: ignore[attr-defined]
+                str(payload.get("current_password") or ""),
+                str(payload.get("new_password") or ""))
+        except cloud_sync.CloudSyncError as error:
+            self._json(400, {"ok": False, "error": str(error)})
+            return
+        self._json(200, result)
+        return
+
+    # POST /api/cloud/logout
+    def _route_post_api_cloud_logout(self, path: str) -> None:
+        if self._read_payload() is None:
+            return
+        self._json(200, cloud_sync.logout(self.server.settings.data_dir))  # type: ignore[attr-defined]
+        return
+
+    # POST /api/cloud/sync
+    def _route_post_api_cloud_sync(self, path: str) -> None:
+        if self._read_payload() is None:
+            return
+        try:
+            result = cloud_sync.sync_now(
+                self.server.settings.data_dir, self.store,  # type: ignore[attr-defined]
+                settings=self.server.settings)  # type: ignore[attr-defined]
+        except cloud_sync.CloudSyncError as error:
+            self._json(400, {"ok": False, "error": str(error)})
+            return
+        self._json(200, result)
+        return
+
+    # GET /api/cloud/profile
+    def _route_get_api_cloud_profile(self, path: str) -> None:
+        self._json(200, cloud_sync.get_profile(
+            self.server.settings.data_dir))  # type: ignore[attr-defined]
+        return
+
+    # POST /api/cloud/profile
+    def _route_post_api_cloud_profile(self, path: str) -> None:
+        payload = self._read_payload()
+        if payload is None:
+            return
+        settings = self.server.settings  # type: ignore[attr-defined]
+        try:
+            result = cloud_sync.save_profile(settings.data_dir, payload)
+        except cloud_sync.CloudSyncError as error:
+            self._json(400, {"ok": False, "error": str(error)})
+            return
+        # 保存即同步一轮：先拉手机端的改动，再推这次改的字段。
+        # 没登录/同步失败不算保存失败，资料先存本机，登录后下轮同步带上。
+        if result["logged_in"]:
+            try:
+                result["sync"] = cloud_sync.sync_now(
+                    settings.data_dir, self.store, settings=settings)
+                result.update(cloud_sync.get_profile(settings.data_dir))
+            except cloud_sync.CloudSyncError as error:
+                result["sync_error"] = str(error)
+        self._json(200, result)
         return
 
     # GET /api/donate/qr.png
@@ -4646,6 +4756,39 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
         except Exception as error:  # noqa: BLE001
             LOGGER.exception("保存任务置顶失败")
             self._json(500, {"ok": False, "error": str(error) or "置顶设置保存失败"})
+            return
+        self._json(200 if result.get("ok") else 404, result)
+        return
+
+    # POST /api/tasks/star
+    def _route_post_api_tasks_star(self, path: str) -> None:  # noqa: N802 - 路由处理
+        from noti.application.tasks import set_task_starred
+
+        try:
+            payload = self._json_body()
+            if "starred" not in payload:
+                raise ValueError("starred 必须是 true 或 false")
+            if payload.get("msg_id"):
+                # 收件箱通知星标：无对应待办时自动建待办并加星，取消只去星。
+                from noti.application.inbox_item import set_inbox_starred
+
+                if inbox is None:
+                    self._json(503, {"ok": False, "task_id": None, "error": "通知判定模块暂不可用"}); return
+                settings = self.server.settings  # type: ignore[attr-defined]
+                result = set_inbox_starred(
+                    self.store,
+                    payload.get("msg_id"),
+                    payload.get("starred"),
+                    promote=lambda msg_id, title, due: inbox.promote(settings, self.store, msg_id, title=title, due=due),  # type: ignore[attr-defined]
+                )
+            else:
+                result = set_task_starred(self.store, payload.get("task_id"), payload.get("starred"))
+        except ValueError as error:
+            self._json(400, {"ok": False, "error": str(error)})
+            return
+        except Exception as error:  # noqa: BLE001
+            LOGGER.exception("保存任务星标失败")
+            self._json(500, {"ok": False, "error": str(error) or "星标保存失败"})
             return
         self._json(200 if result.get("ok") else 404, result)
         return

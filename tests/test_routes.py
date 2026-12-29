@@ -19,6 +19,7 @@ BASELINE_GET = (
     '/api/announcements',
     '/api/app/qr.png',
     '/api/backup',
+    '/api/cloud/status',
     '/api/chaoxing/cookie/status',
     '/api/chaoxing/courses',
     '/api/chaoxing/status',
@@ -85,6 +86,11 @@ BASELINE_GET = (
     '/sw.js',
 )
 BASELINE_POST = (
+    '/api/cloud/login',
+    '/api/cloud/register',
+    '/api/cloud/change-password',
+    '/api/cloud/logout',
+    '/api/cloud/sync',
     '/api/chaoxing/auto_cookie',
     '/api/chaoxing/cookie/validate',
     '/api/dingtalk/scan',
@@ -121,6 +127,7 @@ BASELINE_POST = (
     '/api/tasks/clear-finished',
     '/api/tasks/create',
     '/api/tasks/pin',
+    '/api/tasks/star',
     '/api/tasks/urgent',
     '/api/tunnel/start',
     '/api/tunnel/stop',
@@ -141,6 +148,9 @@ BASELINE_POST = (
 
 # 基线漏登、但改造前代码确实有的 POST：/api/dingtalk/scan 与 /api/wechat/scan 共用同一个分支。
 BASELINE_MISSED = {"/api/wechat/scan"}
+# 基线之后新增的路由（账号资料读写，2026-12-29）：GET/POST 各一条。
+ADDED_GET = {"/api/cloud/profile"}
+ADDED_POST = {"/api/cloud/profile"}
 
 # 免鉴权 = 鉴权点之前的精确路径（GET 12 条 + /js/* 前缀 + POST 3 条）。
 # /api/session/exchange 必须免鉴权：它本身就是「用令牌换 HttpOnly Cookie」的入口。
@@ -209,16 +219,17 @@ class RoutesTableTests(unittest.TestCase):
         self.assertEqual(sorted(set(BASELINE_POST) - _labels("POST")), [], "POST 表里缺 path")
 
     def test_only_documented_extra_post_route(self) -> None:
-        self.assertEqual(_labels("POST") - set(BASELINE_POST), BASELINE_MISSED)
-        self.assertEqual(_labels("GET") - set(BASELINE_GET), set())
+        self.assertEqual(_labels("POST") - set(BASELINE_POST),
+                         BASELINE_MISSED | ADDED_POST)
+        self.assertEqual(_labels("GET") - set(BASELINE_GET), ADDED_GET)
 
     def test_counts(self) -> None:
-        self.assertEqual(len(routes.GET_ROUTES), 67)  # 移除了社区在线数后 -1，支付宝收款码 +1
-        self.assertEqual(len(routes.POST_ROUTES), 52)  # + 微信一键接入
+        self.assertEqual(len(routes.GET_ROUTES), 69)  # 移除了社区在线数后 -1，支付宝收款码 +1，账号资料 +1
+        self.assertEqual(len(routes.POST_ROUTES), 59)  # + 微信一键接入 + 待办星标 + 账号资料 + 注册/改密
         self.assertEqual(len(routes.GET_PATTERN_ROUTES), 1)   # /js/*
         self.assertEqual(len(routes.POST_PATTERN_ROUTES), 1)  # /api/tasks/<id>
-        self.assertEqual(len(_labels("GET")), 68)  # 67 + /js/* 前缀
-        self.assertEqual(len(_labels("POST")), 53)  # 52 + /api/tasks/<id>，另含基线漏登的 wechat/scan
+        self.assertEqual(len(_labels("GET")), 70)  # 69 + /js/* 前缀
+        self.assertEqual(len(_labels("POST")), 60)  # 59 + /api/tasks/<id>，另含基线漏登的 wechat/scan
 
     def test_every_registered_handler_exists(self) -> None:
         handlers = {name for name, _ in routes.GET_ROUTES.values()} | {
@@ -229,7 +240,7 @@ class RoutesTableTests(unittest.TestCase):
             *((p, h, pub, lab) for p, h, pub, lab in routes.POST_PATTERN_ROUTES),
         ):
             handlers.add(handler)
-        self.assertEqual(len(handlers), 115, "113 个普通 handler + 2 个前缀 handler")
+        self.assertEqual(len(handlers), 124, "122 个普通 handler + 2 个前缀 handler")
         for name in handlers:
             _handler_node(name)
 

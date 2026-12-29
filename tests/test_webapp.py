@@ -33,6 +33,7 @@ from noti import host_actions, webapp  # noqa: E402
 from noti import updater  # noqa: E402
 from noti import ics  # noqa: E402
 from noti import pairing  # noqa: E402
+import noti.config as config  # noqa: E402
 from noti.config import Settings  # noqa: E402
 from noti.qr import matrix  # noqa: E402
 from noti.store import Store  # noqa: E402
@@ -233,7 +234,7 @@ class PageStructureTest(unittest.TestCase):
         self.assertEqual(nav, [
             "qq", "wechat", "chaoxing", "dingtalk", "push",
             "hosting", "health", "runtime", "insights",
-            "update", "backup",
+            "update", "backup", "profile",
             "appearance", "announcements", "about",
         ])
         # QQ → 微信 连在一起，学习通第三、钉钉第四；通知渠道紧跟消息源。
@@ -1172,8 +1173,15 @@ class DashboardThemeTest(unittest.TestCase):
         render_start = PAGE_SOURCE.index("function render(data)")
         render_end = PAGE_SOURCE.index("function syncTasks()", render_start)
         renderer = PAGE_SOURCE[render_start:render_end]
-        self.assertRegex(renderer, r"var blocks = \[todayBlock,\s*calendarPanel,\s*overdueBlock")
-        self.assertIn("section('已过期', overdue, {className: 'overdue', collapsed: true})", renderer)
+        # 默认（非只看星标）顺序仍是今天→月历→已过期；只看星标时月历让位。
+        self.assertRegex(
+            renderer,
+            r": \[todayBlock, calendarPanel, overdueBlock, weekBlock, candidateBlock, laterBlock, snoozedBlock, doneBlock\]",
+        )
+        self.assertIn(
+            "section('已过期', starOnly(overdue), {className: 'overdue', collapsed: !starFilterOnly})",
+            renderer,
+        )
         # 版心：一条 --measure 管桌面；待办页签不再分「主列 + 侧栏」，月历跟在主视图下面。
         base_css = css.split("@media(max-width:1100px)", 1)[0]
         calendar_rules = re.findall(r"\.calendar-day\{([^}]*)\}", base_css)
@@ -5821,13 +5829,52 @@ class TaskApiTest(unittest.TestCase):
         self.assertEqual(json.loads(body), {"ok": False, "error": "已完成的任务不能置顶"})
         self.assertFalse(self.store.get_task(done_id)["pinned"])
 
+    def test_star_endpoint_toggles_and_sorts_starred_first(self) -> None:
+        early_id = self.store.upsert_task(
+            task_key="star-early", summary="早截止", category="action",
+            deadline=iso(dt.datetime(2026, 9, 30, 10, 0)),
+        )
+        late_id = self.store.upsert_task(
+            task_key="star-late", summary="晚截止但星标", category="action",
+            deadline=iso(dt.datetime(2026, 9, 30, 18, 0)),
+        )
+        status, _, body = self._raw_request("/api/tasks/star", "POST", {"task_id": str(late_id), "starred": True})
+        self.assertEqual(status, 200)
+        self.assertTrue(json.loads(body)["starred"])
+        with mock.patch("noti.webapp.now_local", return_value=NOW):
+            data = self._get("/api/tasks", token="secret")
+        today_ids = [item["id"] for item in data["today"]]
+        self.assertLess(today_ids.index(late_id), today_ids.index(early_id))
+        self.assertTrue(next(item for item in data["today"] if item["id"] == late_id)["starred"])
+        status, _, body = self._raw_request("/api/tasks/star", "POST", {"task_id": str(late_id), "starred": False})
+        self.assertEqual(status, 200)
+        self.assertFalse(json.loads(body)["starred"])
+
+    def test_star_endpoint_validates_values_and_done_tasks(self) -> None:
+        for payload in (
+            {"task_id": str(self.task_id), "starred": 1},
+            {"task_id": str(self.task_id)},
+            {"task_id": "not-an-id", "starred": True},
+        ):
+            status, _, body = self._raw_request("/api/tasks/star", "POST", payload)
+            self.assertEqual(status, 400)
+            self.assertFalse(json.loads(body)["ok"])
+        status, _, body = self._raw_request("/api/tasks/star", "POST", {"task_id": "999999999", "starred": True})
+        self.assertEqual(status, 404)
+        done_id = self.store.upsert_task(task_key="star-done-api", summary="已经做完", category="action")
+        self.store.set_task_status(done_id, True)
+        status, _, body = self._raw_request("/api/tasks/star", "POST", {"task_id": str(done_id), "starred": True})
+        self.assertEqual(status, 404)
+        self.assertEqual(json.loads(body), {"ok": False, "error": "已完成的任务不能加星标"})
+        self.assertFalse(self.store.get_task(done_id)["starred"])
+
     def test_task_stats_are_the_same_on_tasks_and_meta(self) -> None:
         tasks = self._get("/api/tasks", token="secret")
         meta = self._get("/api/meta", token="secret")
         self.assertEqual(tasks["stats"], meta["stats"])
         self.assertEqual(
             set(tasks["stats"]),
-            {"total", "candidate", "open", "done", "dismissed", "expired", "overdue"},
+            {"total", "candidate", "open", "done", "dismissed", "expired", "overdue", "starred"},
         )
 
     def test_create_endpoint_adds_manual_task_with_and_without_deadline(self) -> None:
@@ -7491,7 +7538,8 @@ class TaskApiTest(unittest.TestCase):
             },
         )
         self.assertTrue(result["ok"])
-        self.assertEqual(result["channels"], ["wxpusher", "serverchan", "pushplus", "webhook"])
+        # 第三方渠道默认下架：配齐了也不进名单，但下面的热生效断言证明配置原样保留。
+        self.assertEqual(result["channels"], [])
         # 热生效：同一个进程里的 Settings 立刻反映新通道，不必重启
         self.assertEqual(self.settings.wxpusher_app_token, "AT_abcdefgh1234")
         self.assertEqual(self.settings.wxpusher_uids, ("UID_1111", "UID_2222"))
@@ -7514,9 +7562,13 @@ class TaskApiTest(unittest.TestCase):
         self.assertEqual(masked_token[0].count("*"), len("AT_abcdefgh1234") - 4)
         meta = self._get("/api/meta", "secret")
         self.assertIn("push", meta)
-        # 已配置列表按 id 渲染编辑/移除；channels 是展示名，不能拿来当 id 用
+        # 已配置列表按 id 渲染编辑/移除；channels 是展示名，不能拿来当 id 用。
+        # 默认下架时名单为空；下架名单清空（恢复上线）后旧列表原样回来。
+        self.assertEqual(meta["push_channel_ids"], [])
+        with mock.patch.object(config, "DISABLED_PUSH_CHANNELS", frozenset()):
+            restored = self._get("/api/meta", "secret")
         self.assertEqual(
-            meta["push_channel_ids"], ["wxpusher", "serverchan", "pushplus", "webhook"]
+            restored["push_channel_ids"], ["wxpusher", "serverchan", "pushplus", "webhook"]
         )
         self.assertNotIn("AT_abcdefgh1234", json.dumps(meta))
         # 留空的项不动，清除必须显式提交空串
@@ -7524,6 +7576,12 @@ class TaskApiTest(unittest.TestCase):
         self.assertTrue(cleared["ok"])
         self.assertEqual(self.settings.webhook_urls, ())
         self.assertNotIn("webhook", cleared["channels"])
+        # 名单清空后看得见清除效果：webhook 没了，其余三个还在。
+        with mock.patch.object(config, "DISABLED_PUSH_CHANNELS", frozenset()):
+            after_clear = self._get("/api/meta", "secret")
+        self.assertEqual(
+            after_clear["push_channel_ids"], ["wxpusher", "serverchan", "pushplus"]
+        )
         self.assertNotIn("NOTI_WEBHOOKS=https://example.com/hook/abcd", env_path.read_text(encoding="utf-8"))
 
     def test_push_settings_reject_invalid_values_without_writing(self) -> None:
@@ -7679,7 +7737,7 @@ class TaskApiTest(unittest.TestCase):
         self.assertIn("确定通知", html)
         self.assertIn("疑似通知", html)
         self.assertIn("启动时自动回溯最近 N 天", PAGE_SOURCE)
-        self.assertIn("var order = ['tasks', 'notices', 'inbox', 'settings'];", html)
+        self.assertIn("var order = ['tasks', 'notices', 'inbox', 'xiaonuo', 'settings'];", html)
         # 外链资源（脚本/字体/图片）会拖慢或泄露本机状态，一律不许引入；
         # 学习通登录页那种“用户点了才跳转”的 <a href> 不算资源，单独排除后再检查。
         without_user_links = re.sub(r'<a\s[^>]*href="https://[^"]*"[^>]*>', "", html)

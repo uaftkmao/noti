@@ -15,6 +15,8 @@ GET_ROUTES: dict[str, tuple[str, bool]] = {
     '/api/announcements': ('_route_get_api_announcements', False),  # GET
     '/api/app/qr.png': ('_route_get_api_app_qr_png', False),  # GET
     '/api/backup': ('_route_get_api_backup', False),  # GET
+    '/api/cloud/status': ('_route_get_api_cloud_status', False),  # GET
+    '/api/cloud/profile': ('_route_get_api_cloud_profile', False),  # GET
     '/api/chaoxing/cookie/status': ('_route_get_api_chaoxing_cookie_status', False),  # GET
     '/api/chaoxing/courses': ('_route_get_api_chaoxing_courses', False),  # GET
     '/api/chaoxing/status': ('_route_get_api_chaoxing_status', False),  # GET
@@ -81,6 +83,12 @@ GET_ROUTES: dict[str, tuple[str, bool]] = {
 }
 
 POST_ROUTES: dict[str, tuple[str, bool]] = {
+    '/api/cloud/login': ('_route_post_api_cloud_login', False),  # POST
+    '/api/cloud/register': ('_route_post_api_cloud_register', False),  # POST
+    '/api/cloud/change-password': ('_route_post_api_cloud_change_password', False),  # POST
+    '/api/cloud/logout': ('_route_post_api_cloud_logout', False),  # POST
+    '/api/cloud/sync': ('_route_post_api_cloud_sync', False),  # POST
+    '/api/cloud/profile': ('_route_post_api_cloud_profile', False),  # POST
     '/api/chaoxing/auto_cookie': ('_route_post_api_chaoxing_auto_cookie', False),  # POST
     '/api/chaoxing/cookie/validate': ('_route_post_api_chaoxing_cookie_validate', False),  # POST
     '/api/dingtalk/scan': ('_route_post_api_dingtalk_scan', False),  # POST
@@ -116,6 +124,7 @@ POST_ROUTES: dict[str, tuple[str, bool]] = {
     '/api/tasks/create': ('_route_post_api_tasks_create', False),  # POST
     '/api/tasks/clear-finished': ('_route_post_api_tasks_clear_finished', False),  # POST
     '/api/tasks/pin': ('_route_post_api_tasks_pin', False),  # POST
+    '/api/tasks/star': ('_route_post_api_tasks_star', False),  # POST
     '/api/tasks/urgent': ('_route_post_api_tasks_urgent', False),  # POST
     '/api/tunnel/start': ('_route_post_api_tunnel_start', False),  # POST
     '/api/tunnel/stop': ('_route_post_api_tunnel_stop', False),  # POST

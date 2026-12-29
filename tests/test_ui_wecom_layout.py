@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """推送渠道管理界面的结构：静态读文件，不依赖浏览器。
 
-设置页只留「通知渠道」入口行；配置表单收进「管理推送渠道」弹窗，
+第三方通知渠道默认下架：入口隐藏、代码保留（见 DISABLED_PUSH_CHANNELS）。
+恢复后设置页只留「通知渠道」入口行；配置表单收进「管理推送渠道」弹窗，
 渠道与企微小节都用页签切换，不再用折叠三角摊在设置页上。
 已配置渠道有列表，可编辑、可逐个移除。
 """
@@ -20,6 +21,26 @@ class PushManagerLayoutTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.page = (WEB / "page.html").read_text(encoding="utf-8")
         cls.settings = (WEB / "js" / "settings.js").read_text(encoding="utf-8")
+
+    def test_third_party_channels_hidden_by_default_but_code_kept(self) -> None:
+        """下架名单里的渠道入口隐藏：面板默认 hidden、导航带 hidden、
+        企微状态不再主动请求；表单与页签代码保留，恢复时去掉名单即可。"""
+        self.assertIn(
+            "var DISABLED_PUSH_CHANNELS = ['wecom', 'wxpusher', 'serverchan', 'pushplus', 'custom'];",
+            self.settings,
+        )
+        self.assertIn("if (PUSH_CHANNELS_ALL_DISABLED) pushPanel.hidden = true;", self.settings)
+        self.assertIn(
+            "if (DISABLED_PUSH_CHANNELS.indexOf('wecom') < 0) refreshWecomStatus();",
+            self.settings,
+        )
+        self.assertIn('<button type="button" data-goto="push" hidden>通知渠道</button>', self.page)
+        # 代码没删：入口、弹窗、五个页签都还在源码里。
+        for text in ('id="push-open-manager"', 'id="push-manager-dialog"',
+                     'data-push-tab="wecom"', 'data-push-tab="wxpusher"',
+                     'data-push-tab="serverchan"', 'data-push-tab="pushplus"',
+                     'data-push-tab="custom"'):
+            self.assertIn(text, self.settings, text)
 
     def test_no_longer_a_standalone_card(self) -> None:
         self.assertNotIn("wecomPanel.dataset.settingAnchor = 'wecom'", self.settings)
