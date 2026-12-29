@@ -128,7 +128,10 @@
 | `NOTI_HOSTING_RESTORE_QQ` | `1` | 结束托管时把 QQ 开回来 |
 | `NOTI_HOSTING_AUTO_ON_START` | `0` | 一启动就进托管 |
 | `NOTI_AUTOSTART` | `0` | 开机自启（只写当前用户启动项） |
-| `NOTI_FLOATBALL_ENABLED` | `0` | 桌面浮球开关（设置页「桌面浮球」勾选即写这一项） |
+| `NOTI_FLOATBALL_ENABLED` | `1` | 桌面悬浮球开关（设置页勾选即写这一项） |
+| `NOTI_FLOATBALL_SIZE` | `medium` | 悬浮球尺寸：`small` / `medium` / `large` |
+| `NOTI_FLOATBALL_OPACITY` | `medium` | 悬浮球闲置透明度：`low` / `medium` / `high` |
+| `NOTI_FLOATBALL_EDGE_HIDE` | `1` | 悬浮球贴边半隐藏 |
 | `NOTI_PATCH_AUTO` | `1` | 自动接收同版本修复包：后台下好、托盘提示，用户点「重启并更新」才装。设 `0` 只是不自动下载，仍可手动检查 |
 
 > 修复包是同一版本号的重发包，补丁号记在程序里的 `APP_PATCH`，不进 `.env`。设置页版本号后面的「修复 N」就是它。装之前会把上一版备份到 `data\updates\rollback\`，出问题在设置页点「回到上一版」。
